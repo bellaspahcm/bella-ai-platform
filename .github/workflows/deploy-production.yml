@@ -91,7 +91,7 @@ jobs:
     name: Apply Reviewed Production Migrations
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment:
       name: Production
     permissions:
@@ -124,12 +124,9 @@ jobs:
           sudo apt-get install -y postgresql-client-17
           mkdir -p /tmp/backups
           /usr/lib/postgresql/17/bin/pg_dump "$PRODUCTION_SUPABASE_DB_URL" --format=custom --no-owner --no-acl --file="/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump"
-          /usr/lib/postgresql/17/bin/pg_dump "$PRODUCTION_SUPABASE_DB_URL" --no-owner --no-acl --file="/tmp/backups/production_pre_migration_${GITHUB_SHA}.sql"
           test -s "/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump"
-          test -s "/tmp/backups/production_pre_migration_${GITHUB_SHA}.sql"
           /usr/lib/postgresql/17/bin/pg_restore --list "/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump" >/dev/null
-          grep -q "PostgreSQL database dump" "/tmp/backups/production_pre_migration_${GITHUB_SHA}.sql"
-          ls -lh "/tmp/backups/production_pre_migration_${GITHUB_SHA}."*
+          ls -lh "/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump"
       - name: Upload verified pre-migration Production backup
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
