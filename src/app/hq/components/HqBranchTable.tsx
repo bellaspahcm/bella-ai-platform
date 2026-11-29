@@ -32,6 +32,13 @@ function getTenantBusinessModuleBadge(tenant: HqTenantRecord) {
     };
   }
 
+  if (moduleKey === 'bella_interior') {
+    return {
+      label: 'Bella Interior',
+      className: 'bg-amber-50 text-amber-800 border-amber-100',
+    };
+  }
+
   return {
     label: 'Mẹ & Bé',
     className: 'bg-sky-50 text-sky-700 border-sky-100',

@@ -4,7 +4,7 @@ import { Search, Filter, X } from 'lucide-react';
 
 type BranchTypeFilter = 'all' | 'direct' | 'franchise';
 type BranchStatusFilter = 'all' | 'active' | 'suspended';
-type BranchModuleFilter = 'all' | 'babycare' | 'beauty_spa';
+export type BranchModuleFilter = 'all' | 'babycare' | 'beauty_spa' | 'bella_interior';
 
 interface HqBranchFiltersProps {
   searchTerm: string;
@@ -100,6 +100,7 @@ export function HqBranchFilters({
             <option value="all">Tất cả</option>
             <option value="beauty_spa">Beauty Spa</option>
             <option value="babycare">Mẹ & Bé</option>
+            <option value="bella_interior">Bella Interior</option>
           </select>
         </div>
 
@@ -167,7 +168,7 @@ export function HqBranchFilters({
 
           {moduleFilter !== 'all' && (
             <span className="px-3 py-1 bg-purple-50 text-purple-700 border border-purple-200 rounded-xl text-xs font-black inline-flex items-center gap-1.5">
-              <span>{moduleFilter === 'beauty_spa' ? 'Beauty Spa' : 'Mẹ & Bé'}</span>
+              <span>{moduleFilter === 'beauty_spa' ? 'Beauty Spa' : moduleFilter === 'bella_interior' ? 'Bella Interior' : 'Mẹ & Bé'}</span>
               <X size={13} className="cursor-pointer hover:text-purple-900" onClick={() => onModuleFilterChange('all')} />
             </span>
           )}
@@ -207,4 +208,4 @@ export function HqBranchFilters({
   );
 }
 
-export type { BranchModuleFilter, BranchStatusFilter, BranchTypeFilter };
+export type { BranchStatusFilter, BranchTypeFilter };

@@ -19,6 +19,7 @@ type TenantProductKey =
   | 'bella_haircut'
   | 'bella_nail'
   | 'bella_manufacturing'
+  | 'bella_interior'
   | 'bella_preschool'
   | 'bella_english_center'
   | 'bella_hospitality';
@@ -32,7 +33,7 @@ export type HqBranchRegistrationInput = {
   adminEmail: string;
   adminPassword: string;
   productKey: TenantProductKey;
-  businessModule: 'babycare' | 'beauty_spa' | 'manufacturing' | 'bella_education' | 'hospitality';
+  businessModule: 'babycare' | 'beauty_spa' | 'manufacturing' | 'bella_education' | 'bella_interior' | 'hospitality';
   hospitality?: {
     profileId: HospitalityProfileId;
     configuration: HospitalityTenantConfiguration;
@@ -107,6 +108,13 @@ const productOptions: Array<{
     businessModule: 'manufacturing',
     label: 'Bella Manufacturing',
     description: 'Quản lý sản xuất và thi công nội thất',
+    icon: Building2,
+  },
+  {
+    productKey: 'bella_interior',
+    businessModule: 'bella_interior',
+    label: 'Bella Interior',
+    description: 'Quản lý thiết kế, dự toán và thi công nội thất',
     icon: Building2,
   },
 ];
