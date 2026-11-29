@@ -58,9 +58,11 @@ const DEFAULT_TICKET_FORM: TicketFormState = {
 
 export default function WarrantyDashboardPage() {
   const searchParams = useSearchParams();
+  const initialProjectId = searchParams.get('projectId') || 'all';
   const [data, setData] = useState<WarrantyOverviewResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const selectedProjectId = searchParams.get('projectId');
+  const [projects, setProjects] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(initialProjectId);
   const [activeTab, setActiveTab] = useState<'certificates' | 'tickets'>('certificates');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string>('all');
@@ -74,10 +76,35 @@ export default function WarrantyDashboardPage() {
   const [ticketSubmitting, setTicketSubmitting] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const fetchProjects = useCallback(async () => {
+    try {
+      const res = await fetch('/api/interior/projects', { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: { projects?: Array<{ id?: string; code?: string; name?: string }> };
+      };
+      if (json.success && Array.isArray(json.data?.projects)) {
+        setProjects(
+          json.data.projects
+            .filter((p): p is { id: string; code?: string; name?: string } => Boolean(p.id))
+            .map((p) => ({
+              id: p.id,
+              code: p.code || '',
+              name: p.name || p.code || p.id,
+            })),
+        );
+      }
+    } catch {
+      // Optional project selector list; overview still loads without it
+    }
+  }, []);
+
   const fetchOverview = useCallback(async (projectId?: string) => {
     try {
       setLoading(true);
-      const url = `/api/interior/warranty/analytics${projectId ? `?projectId=${projectId}` : ''}`;
+      const effectiveParam = projectId && projectId !== 'all' ? `?projectId=${encodeURIComponent(projectId)}` : '';
+      const url = `/api/interior/warranty/analytics${effectiveParam}`;
       const res = await fetch(url, { cache: 'no-store' });
       const json = await res.json() as { success?: boolean; data?: { overview?: WarrantyOverviewResponse } };
       if (json.success && json.data?.overview) {
@@ -94,8 +121,11 @@ export default function WarrantyDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (selectedProjectId) void fetchOverview(selectedProjectId);
-    else setLoading(false);
+    void fetchProjects();
+  }, [fetchProjects]);
+
+  useEffect(() => {
+    void fetchOverview(selectedProjectId);
   }, [fetchOverview, selectedProjectId]);
 
   const showToast = (msg: string) => {
@@ -104,7 +134,15 @@ export default function WarrantyDashboardPage() {
   };
 
   const handleSubmitWarrantyTicket = useCallback(async () => {
-    if (!selectedProjectId || !ticketForm.certificateId || !ticketForm.description.trim()) return;
+    const matchedCert = data?.certificates.find((c) => c.certificateNo === ticketForm.certificateId);
+    const matchedProject = matchedCert
+      ? projects.find((p) => p.name === matchedCert.project || `${p.name} (${p.code})` === matchedCert.project)
+      : undefined;
+    const targetProjectId = selectedProjectId !== 'all' ? selectedProjectId : (matchedProject?.id ?? '');
+    if (!targetProjectId || !ticketForm.certificateId || !ticketForm.description.trim()) {
+      showToast('Vui lòng chọn dự án và chứng thư bảo hành hợp lệ trước khi tạo phiếu.');
+      return;
+    }
     setTicketSubmitting(true);
     try {
       const res = await fetch('/api/interior/delivery/warranty', {
@@ -112,7 +150,7 @@ export default function WarrantyDashboardPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           warrantyId: ticketForm.certificateId,
-          projectId: selectedProjectId,
+          projectId: targetProjectId,
           issueCategory: ticketForm.issueCategory,
           priority: ticketForm.priority,
           description: ticketForm.description.trim(),
@@ -133,23 +171,7 @@ export default function WarrantyDashboardPage() {
     } finally {
       setTicketSubmitting(false);
     }
-  }, [selectedProjectId, ticketForm, fetchOverview]);
-
-  if (!selectedProjectId) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] p-6 flex items-center justify-center">
-        <section className="max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white">Chọn dự án để xem bảo hành</h1>
-          <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
-            Mở một dự án trong danh sách, sau đó chọn mục Nghiệm thu &amp; Bảo hành.
-          </p>
-          <Link href="/dashboard/interior/projects" className="mt-5 inline-flex items-center rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white">
-            Xem danh sách dự án
-          </Link>
-        </section>
-      </div>
-    );
-  }
+  }, [selectedProjectId, ticketForm, fetchOverview, data, projects]);
 
   if (loading && !data) {
     return (
@@ -221,23 +243,29 @@ export default function WarrantyDashboardPage() {
 
           <div className="flex items-center space-x-2 text-sm text-slate-600">
             <span className="font-medium text-slate-500">Dự án:</span>
-            <div className="relative">
-              <button
-                type="button"
-                className="flex items-center space-x-2.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm hover:border-slate-300 text-sm font-semibold text-slate-800 transition"
+            <div className="flex items-center space-x-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm hover:border-slate-300 transition">
+              <div className="w-6 h-6 rounded-md overflow-hidden bg-slate-100 flex-shrink-0 relative">
+                <Image
+                  src={data.project.thumbnailUrl}
+                  alt={data.project.name}
+                  fill
+                  sizes="24px"
+                  className="object-cover"
+                />
+              </div>
+              <select
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                aria-label="Chọn dự án bảo hành"
+                className="bg-transparent text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer pr-2"
               >
-                <div className="w-6 h-6 rounded-md overflow-hidden bg-slate-100 flex-shrink-0 relative">
-                  <Image
-                    src={data.project.thumbnailUrl}
-                    alt={data.project.name}
-                    width={24}
-                    height={24}
-                    className="object-cover"
-                  />
-                </div>
-                <span>{data.project.name}</span>
-                <ChevronDown className="w-4 h-4 text-slate-400 ml-1" />
-              </button>
+                <option value="all">Tất cả dự án (Tổng quan)</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}{p.code ? ` (${p.code})` : ''}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>

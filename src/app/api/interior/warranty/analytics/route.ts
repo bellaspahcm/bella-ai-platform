@@ -10,18 +10,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!ctx.ok) return ctx.response;
 
   const projectIdParam = request.nextUrl.searchParams.get('projectId');
-  const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
+  let effectiveProjectId: string | undefined;
 
-  if (!projectResult.ok && projectResult.error === 'AMBIGUOUS_PROJECT_SELECTION') {
-    return NextResponse.json({
-      success: false,
-      error: projectResult.error,
-      message: projectResult.message,
-      availableProjects: projectResult.availableProjects,
-    }, { status: 400 });
+  if (projectIdParam && projectIdParam !== 'all') {
+    const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
+
+    if (!projectResult.ok && projectResult.error === 'AMBIGUOUS_PROJECT_SELECTION') {
+      return NextResponse.json({
+        success: false,
+        error: projectResult.error,
+        message: projectResult.message,
+        availableProjects: projectResult.availableProjects,
+      }, { status: 400 });
+    }
+
+    effectiveProjectId = projectResult.ok ? projectResult.projectId : undefined;
   }
-
-  const effectiveProjectId = projectResult.ok ? projectResult.projectId : undefined;
 
   try {
     const overview = await InteriorWarrantyAnalyticsService.getWarrantyOverview(ctx.tenantId, effectiveProjectId, ctx.supabase);

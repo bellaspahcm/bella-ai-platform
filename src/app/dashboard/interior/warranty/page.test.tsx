@@ -45,22 +45,33 @@ describe('Warranty project entry', () => {
     jest.restoreAllMocks();
   });
 
-  it('asks for a project instead of showing a load failure or fetching ambiguous data', () => {
-    const fetchMock = jest.fn();
+  it('loads tenant-wide warranty overview directly when no projectId is in the URL', async () => {
+    const overview = await InteriorWarrantyAnalyticsService.getWarrantyOverview('test-tenant');
+    const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/interior/projects') {
+        return { ok: true, json: async () => ({ success: true, data: { projects: [] } }) };
+      }
+      return { ok: true, json: async () => ({ success: true, data: { overview } }) };
+    });
     globalThis.fetch = fetchMock;
     render(<WarrantyDashboardPage />);
 
-    expect(screen.getByRole('heading', { name: 'Chọn dự án để xem bảo hành' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Xem danh sách dự án' })).toHaveAttribute('href', '/dashboard/interior/projects');
-    expect(screen.queryByText('Không thể tải dữ liệu bảo hành.')).not.toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/interior/warranty/analytics',
+      { cache: 'no-store' },
+    ));
+    expect(await screen.findByText('Warranty & Aftercare')).toBeInTheDocument();
+    expect(screen.getByLabelText('Chọn dự án bảo hành')).toHaveValue('all');
   });
 
   it('renders the warranty overview and enables service ticket creation for a selected project', async () => {
     projectId = '123e4567-e89b-42d3-a456-426614174000';
     const overview = await InteriorWarrantyAnalyticsService.getWarrantyOverview('test-tenant', projectId);
-    const fetchMock = jest.fn().mockResolvedValue({
-      json: async () => ({ success: true, data: { overview } }),
+    const fetchMock = jest.fn().mockImplementation(async (url: string) => {
+      if (url === '/api/interior/projects') {
+        return { ok: true, json: async () => ({ success: true, data: { projects: [] } }) };
+      }
+      return { ok: true, json: async () => ({ success: true, data: { overview } }) };
     });
     globalThis.fetch = fetchMock;
     render(<WarrantyDashboardPage />);
