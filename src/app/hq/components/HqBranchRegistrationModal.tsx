@@ -107,7 +107,7 @@ const productOptions: Array<{
     productKey: 'bella_manufacturing',
     businessModule: 'manufacturing',
     label: 'Manufacturing',
-    description: 'Quản lý sản xuất và thi công nội thất',
+    description: 'Quản lý xưởng sản xuất, lệnh sản xuất, BOM và kho vật tư',
     icon: Building2,
   },
   {
