@@ -10,7 +10,7 @@ const { normalizeMigrationSql, normalizeRecordedMigrationStatements } = require(
 
 const EXPECTED_VERSION = '20261129034440';
 const EXPECTED_NAME = 'onboard_bella_interior_tenant_without_demo_data';
-const EXPECTED_SHA256 = '82453641AABFC1CD386E1CA120234F36F2EB94A591A8583F83D6EB0E935C3DBF';
+const EXPECTED_SHA256 = '4EFF73534CA2D6B376616365C319647D283046F587C285BF71A8C9312B438B23';
 const MIGRATION_PATH = join(process.cwd(), 'supabase', 'migrations', `${EXPECTED_VERSION}_${EXPECTED_NAME}.sql`);
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
