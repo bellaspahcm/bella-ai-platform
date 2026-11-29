@@ -8,9 +8,9 @@ const { rootCertificates } = require('node:tls');
 const { assertProductionTarget } = require('./apply-platform-health-probe-migration.cjs');
 const { normalizeMigrationSql, normalizeRecordedMigrationStatements } = require('./apply-e2e-pr-migrations.cjs');
 
-const EXPECTED_VERSION = '20261128145534';
-const EXPECTED_NAME = 'interior_design_approval_sets_active_revision';
-const EXPECTED_SHA256 = '04E7A3B68151D80F348652A55469F103B1BA5E046982B1326E63FD062459CFD7';
+const EXPECTED_VERSION = '20261128233000';
+const EXPECTED_NAME = 'interior_design_approval_requires_technical_drawing';
+const EXPECTED_SHA256 = '03A454288284009FFB97F8FD6D004388871F7D44E9C37EA3F48741A56683CEE7';
 const MIGRATION_PATH = join(process.cwd(), 'supabase', 'migrations', `${EXPECTED_VERSION}_${EXPECTED_NAME}.sql`);
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
@@ -44,14 +44,15 @@ function productionClientConfig(databaseUrl) {
 }
 
 async function verifyProductionFunctions(client) {
-  const functions = await client.query(`WITH expected(oid) AS (VALUES
-      (to_regprocedure('public.interior_approve_design_revision(uuid,text)')),
-      (to_regprocedure('public.interior_list_design_revisions(uuid)')),
-      (to_regprocedure('public.interior_list_design_portfolio_summaries(uuid[])'))
+  const functions = await client.query(`WITH expected(oid,requires_drawing_gate) AS (VALUES
+      (to_regprocedure('public.interior_approve_design_revision(uuid,text)'),true),
+      (to_regprocedure('public.interior_list_design_revisions(uuid)'),false),
+      (to_regprocedure('public.interior_list_design_portfolio_summaries(uuid[])'),false)
     )
     SELECT count(*)::integer AS function_count,
       coalesce(bool_and(p.oid IS NOT NULL AND p.prosecdef
         AND coalesce(p.proconfig,ARRAY[]::text[]) @> ARRAY['search_path=""']
+        AND (NOT e.requires_drawing_gate OR position('TECHNICAL_DRAWING_REQUIRED' IN p.prosrc)>0)
         AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
         AND has_function_privilege('authenticated',p.oid,'EXECUTE')
         AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
@@ -62,6 +63,32 @@ async function verifyProductionFunctions(client) {
     CROSS JOIN pg_database d WHERE d.datname=current_database()`);
   if (functions.rows.length !== 1 || functions.rows[0].function_count !== 3 || !functions.rows[0].functions_secure) {
     throw new Error('Interior RPC security read-back did not match the reviewed ACL contract.');
+  }
+
+  const guard = await client.query(`SELECT p.oid IS NOT NULL AS function_exists,
+      p.prorettype='trigger'::regtype AS is_trigger_function,
+      p.prosecdef AS security_definer,
+      coalesce(p.proconfig,ARRAY[]::text[]) @> ARRAY['search_path=""'] AS pinned_search_path,
+      position('TECHNICAL_DRAWING_REQUIRED' IN p.prosrc)>0 AS checks_drawing,
+      NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
+        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS function_acl_secure,
+      t.oid IS NOT NULL AND t.tgenabled='O'
+        AND position('INSERT' IN pg_get_triggerdef(t.oid))>0
+        AND position('UPDATE OF status' IN pg_get_triggerdef(t.oid))>0 AS trigger_enabled
+    FROM (SELECT to_regprocedure('public.interior_require_technical_drawing_for_approval()') AS oid) expected
+    LEFT JOIN pg_proc p ON p.oid=expected.oid
+    LEFT JOIN pg_trigger t ON t.tgfoid=p.oid
+      AND t.tgrelid='public.interior_design_revisions'::regclass
+      AND t.tgname='interior_design_revision_requires_technical_drawing'
+      AND NOT t.tgisinternal`);
+  const row = guard.rows[0];
+  if (guard.rows.length !== 1 || !row.function_exists || !row.is_trigger_function ||
+      !row.security_definer || !row.pinned_search_path || !row.checks_drawing ||
+      !row.function_acl_secure || !row.trigger_enabled) {
+    throw new Error('Interior drawing approval guard read-back did not match the reviewed trigger contract.');
   }
 }
 
@@ -193,7 +220,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch(error => {
-    const known = /^(Production migration can run only from the protected main release workflow\.|Invalid GitHub release SHA\.|Main changed; refusing Production migration\.|Interior migration content does not match the reviewed SHA-256\.|Secure Production database configuration is required\.|Production database target does not match the approved Supabase project\.|Reviewed Supabase root certificate fingerprint mismatch\.|Production database executor identity or privileges rejected\.|Interior migration version exists with a different ledger record\.|Interior migration SQL is already recorded under another version\.|Interior RPC security read-back did not match the reviewed ACL contract\.|Interior migration ledger transaction read-back failed\.|COMMIT outcome unknown; inspect Production ledger before retry\.|COMMIT acknowledged but Production migration read-back failed; inspect before retry\.)/;
+    const known = /^(Production migration can run only from the protected main release workflow\.|Invalid GitHub release SHA\.|Main changed; refusing Production migration\.|Interior migration content does not match the reviewed SHA-256\.|Secure Production database configuration is required\.|Production database target does not match the approved Supabase project\.|Reviewed Supabase root certificate fingerprint mismatch\.|Production database executor identity or privileges rejected\.|Interior migration version exists with a different ledger record\.|Interior migration SQL is already recorded under another version\.|Interior RPC security read-back did not match the reviewed ACL contract\.|Interior drawing approval guard read-back did not match the reviewed trigger contract\.|Interior migration ledger transaction read-back failed\.|COMMIT outcome unknown; inspect Production ledger before retry\.|COMMIT acknowledged but Production migration read-back failed; inspect before retry\.)/;
     const message = known.test(error.message) ? error.message : 'Interior migration runner failed; inspect Production ledger before retry.';
     console.error(`${message} stage=${executionStage} code=${safeErrorCode(error)}`);
     process.exitCode = 1;

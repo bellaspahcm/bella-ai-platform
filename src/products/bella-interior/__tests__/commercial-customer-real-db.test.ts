@@ -162,9 +162,21 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
     await db.query(
       `INSERT INTO public.interior_design_revisions (
         id, tenant_id, project_id, version_number, title, status, submitted_by,
-        approved_by, approved_at, submitted_by_user_id, approved_by_user_id
-      ) VALUES ($1::uuid,$2::uuid,$3::uuid,1,'E2E approved revision','approved',$4::text,$5::text,clock_timestamp(),$4::uuid,$5::uuid)`,
-      [designRevisionId, tenantId, projectId, staffPreparerId, staffApproverId],
+        submitted_by_user_id
+      ) VALUES ($1::uuid,$2::uuid,$3::uuid,1,'E2E approved revision','draft',$4::text,$4::uuid)`,
+      [designRevisionId, tenantId, projectId, staffPreparerId],
+    );
+    await db.query(
+      `INSERT INTO public.interior_design_assets (
+        tenant_id, revision_id, asset_type, title, file_url
+      ) VALUES ($1::uuid,$2::uuid,'technical_2d','E2E technical drawing',$3)`,
+      [tenantId, designRevisionId, `https://e2e.invalid/${marker}-drawing.pdf`],
+    );
+    await db.query(
+      `UPDATE public.interior_design_revisions
+       SET status='approved', approved_by=$3::text, approved_at=clock_timestamp(), approved_by_user_id=$3::uuid
+       WHERE id=$1::uuid AND tenant_id=$2::uuid`,
+      [designRevisionId, tenantId, staffApproverId],
     );
     await db.query(
       'UPDATE public.interior_projects SET active_approved_revision_id = $1::uuid WHERE id = $2::uuid AND tenant_id = $3::uuid',

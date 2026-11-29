@@ -388,11 +388,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             project_id: effectiveProjectId,
             version_number: 1,
             title: 'Hồ sơ thiết kế & Bảng Spec vật tư R1.0',
-            status: 'approved',
+            status: 'draft',
             submitted_by: 'KTS. Hoàng Long',
             submitted_at: new Date().toISOString(),
-            approved_by: 'Trần Thị Mai & Hoàng Long',
-            approved_at: new Date().toISOString(),
           })
           .select('id')
           .single();

@@ -584,8 +584,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (!outcome || outcome.status !== 'COMMITTED' || typeof outcome.approved_at !== 'string') {
         const reason = typeof outcome?.reason === 'string' ? outcome.reason : 'DESIGN_APPROVAL_DENIED';
         const status = reason === 'REVISION_ALREADY_APPROVED' || reason === 'REVISION_STATE_NOT_APPROVABLE' ? 409
-          : reason === 'INVALID_APPROVAL_INPUT' ? 422 : 403;
-        return NextResponse.json({ success: false, error: 'INTERIOR_DESIGN_APPROVAL_DENIED', reason }, { status });
+          : reason === 'INVALID_APPROVAL_INPUT' || reason === 'TECHNICAL_DRAWING_REQUIRED' ? 422 : 403;
+        const message = reason === 'TECHNICAL_DRAWING_REQUIRED'
+          ? 'Cần tải lên ít nhất một bản vẽ kỹ thuật cho revision trước khi duyệt.'
+          : undefined;
+        return NextResponse.json({
+          success: false,
+          error: 'INTERIOR_DESIGN_APPROVAL_DENIED',
+          reason,
+          ...(message ? { message } : {}),
+        }, { status });
       }
 
       return NextResponse.json({
@@ -657,7 +665,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 project_id: projectId,
                 version_number: 1,
                 title: 'Hồ sơ thiết kế kỹ thuật R1.0',
-                status: 'approved',
+                status: 'draft',
                 submitted_by: drawingInput.author,
               })
               .select('id')
@@ -730,7 +738,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 project_id: projectId,
                 version_number: 1,
                 title: 'Hồ sơ thiết kế kỹ thuật R1.0',
-                status: 'approved',
+                status: 'draft',
                 submitted_by: docInput.author,
               })
               .select('id')
