@@ -34,7 +34,7 @@ function getTenantBusinessModuleBadge(tenant: HqTenantRecord) {
 
   if (moduleKey === 'bella_interior') {
     return {
-      label: 'Bella Interior',
+      label: 'Interior',
       className: 'bg-amber-50 text-amber-800 border-amber-100',
     };
   }

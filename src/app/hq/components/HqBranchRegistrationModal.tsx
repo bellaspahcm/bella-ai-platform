@@ -106,14 +106,14 @@ const productOptions: Array<{
   {
     productKey: 'bella_manufacturing',
     businessModule: 'manufacturing',
-    label: 'Bella Manufacturing',
+    label: 'Manufacturing',
     description: 'Quản lý sản xuất và thi công nội thất',
     icon: Building2,
   },
   {
     productKey: 'bella_interior',
     businessModule: 'bella_interior',
-    label: 'Bella Interior',
+    label: 'Interior',
     description: 'Quản lý thiết kế, dự toán và thi công nội thất',
     icon: Building2,
   },
