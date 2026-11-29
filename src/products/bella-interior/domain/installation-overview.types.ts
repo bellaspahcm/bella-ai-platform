@@ -110,7 +110,31 @@ export interface InstallationQuickActionCard {
   borderColorClass: string;
 }
 
+export type TimelineRangeKey = '7d' | '14d' | 'all';
+
+export interface InstallationAuditStatusEntry {
+  action: 'create' | 'transition';
+  fromStatus: string | null;
+  toStatus: string;
+  timestamp: string;
+  actorId: string;
+  actorName: string;
+  note: string;
+}
+
+export interface InstallationAuditTrail {
+  createdAt: string | null;
+  createdByName: string;
+  startedAt: string | null;
+  startedByName: string;
+  completedAt: string | null;
+  completedByName: string;
+  status: string;
+  statusHistory: InstallationAuditStatusEntry[];
+}
+
 export interface InstallationOverviewResponse {
+  hasPlan?: boolean;
   projectHeader: InstallationProjectHeader;
   availableProjects: Array<{ id: string; label: string; code: string }>;
   kpis: InstallationKpis;
@@ -121,11 +145,12 @@ export interface InstallationOverviewResponse {
     progressBarColor: string;
   };
   rooms: RoomInstallationCard[];
-  timelineChart: InstallationTimelineChart;
+  timelineChart: InstallationTimelineChart & { rangeKey?: TimelineRangeKey };
   alerts: {
     title: string;
     viewAllLabel: string;
     items: InstallationAlertActivityItem[];
   };
   quickActions: InstallationQuickActionCard[];
+  auditTrail?: InstallationAuditTrail;
 }

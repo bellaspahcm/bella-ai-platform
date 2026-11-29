@@ -326,4 +326,85 @@ describe('InteriorInstallationAnalyticsService', () => {
       });
     });
   });
+
+  describe('buildProjectOverview (Real DB Data Contract)', () => {
+    it('returns empty rooms and zero KPIs without mock fallback when project has no plan', () => {
+      const overview = InteriorInstallationAnalyticsService.buildProjectOverview({
+        project: {
+          id: 'proj-1',
+          code: 'INT-2024-004',
+          name: 'Duplex Aqua Bay Ecopark',
+          status: 'installation',
+          createdAt: '2026-11-01T08:00:00.000Z',
+          leadArchitectName: 'KTS Minh',
+        },
+        availableProjects: [{ id: 'proj-1', code: 'INT-2024-004', label: 'Duplex Aqua Bay Ecopark (INT-2024-004)' }],
+        plans: [],
+        diaries: [],
+        range: '7d',
+        todayIso: '2026-11-29',
+      });
+
+      expect(overview.hasPlan).toBe(false);
+      expect(overview.rooms).toEqual([]);
+      expect(overview.timelineChart.rows).toEqual([]);
+      expect(overview.alerts.items).toEqual([]);
+      expect(overview.kpis.totalRooms.rawValue).toBe(0);
+      expect(overview.kpis.attentionRooms.rawValue).toBe(0);
+      expect(overview.overallProgress.progressPercent).toBe(0);
+      expect(overview.auditTrail?.createdByName).toBe('KTS Minh');
+    });
+
+    it('counts punch_listed and overdue rooms as attentionRooms, not normal pending rooms', () => {
+      const overview = InteriorInstallationAnalyticsService.buildProjectOverview({
+        project: {
+          id: 'proj-2',
+          code: 'INT-2024-005',
+          name: 'Penthouse River',
+          status: 'installation',
+          createdAt: '2026-11-10T08:00:00.000Z',
+          leadArchitectName: 'KTS Lan',
+        },
+        availableProjects: [{ id: 'proj-2', code: 'INT-2024-005', label: 'Penthouse River (INT-2024-005)' }],
+        plans: [
+          {
+            id: 'plan-1',
+            planNumber: 'IP-001',
+            siteSupervisorName: 'Nguyễn Văn A',
+            scheduledStartDate: '2026-11-25',
+            scheduledEndDate: '2026-12-05',
+            overallProgressPercent: 55,
+            rooms: [
+              { id: 'r1', roomZoneId: 'Z1', roomZoneName: 'Phòng khách', status: 'installing', installerTeamLeader: 'Tổ 1', progressPercent: 80, targetInstallDate: '2026-12-01', completedDate: null },
+              { id: 'r2', roomZoneId: 'Z2', roomZoneName: 'Bếp', status: 'punch_listed', installerTeamLeader: 'Tổ 2', progressPercent: 90, targetInstallDate: '2026-12-02', completedDate: null },
+              { id: 'r3', roomZoneId: 'Z3', roomZoneName: 'Phòng ngủ', status: 'pending', installerTeamLeader: 'Tổ 1', progressPercent: 0, targetInstallDate: '2026-12-04', completedDate: null },
+              { id: 'r4', roomZoneId: 'Z4', roomZoneName: 'Phòng làm việc', status: 'installing', installerTeamLeader: 'Tổ 2', progressPercent: 50, targetInstallDate: '2026-11-20', completedDate: null },
+            ],
+          },
+        ],
+        diaries: [
+          {
+            id: 'd1',
+            date: '2026-11-28',
+            supervisorName: 'Nguyễn Văn A',
+            activitiesCompleted: ['Lắp tủ bếp trên'],
+            issuesEncountered: ['Thiếu bản lề giảm chấn'],
+            photoUrls: ['tenant/proj-2/p1.jpg'],
+          },
+        ],
+        range: '14d',
+        todayIso: '2026-11-29',
+      });
+
+      expect(overview.hasPlan).toBe(true);
+      expect(overview.kpis.totalRooms.rawValue).toBe(4);
+      expect(overview.kpis.installingRooms.rawValue).toBe(2);
+      expect(overview.kpis.completedRooms.rawValue).toBe(0);
+      expect(overview.kpis.attentionRooms.rawValue).toBe(2); // r2 (punch_listed) + r4 (overdue), NOT r3 (pending)
+      expect(overview.timelineChart.days).toHaveLength(14);
+      expect(overview.timelineChart.rows).toHaveLength(4);
+      expect(overview.alerts.items.some((a) => a.message.includes('Thiếu bản lề giảm chấn'))).toBe(true);
+      expect(overview.auditTrail?.startedByName).toBe('Nguyễn Văn A');
+    });
+  });
 });
