@@ -123,20 +123,20 @@ export default function AccountingLayout({
   }, []);
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50/20 dark:bg-[#11100F] overflow-auto">
+    <div className="accounting-content flex-1 flex flex-col bg-slate-50/20 dark:bg-[#11100F] overflow-auto">
       {/* Decorative top ambient glow */}
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
 
       {/* Sub-Navigation Header Bar */}
-      <header className="sticky top-0 z-20 backdrop-blur-md bg-white/70 dark:bg-[#11100F]/80 border-b border-primary/15 dark:border-[#3E3A35]/50 px-6 py-4 shrink-0 transition-colors duration-300">
-        <div className="flex flex-col gap-4 max-w-7xl mx-auto">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <header className="sticky top-0 z-20 backdrop-blur-md bg-white/70 dark:bg-[#11100F]/80 border-b border-primary/15 dark:border-[#3E3A35]/50 px-4 md:px-6 py-3 shrink-0 transition-colors duration-300">
+        <div className="flex flex-col gap-3 max-w-7xl mx-auto">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="w-full lg:w-auto">
-              <h1 className="text-xl sm:text-2xl font-black text-[#4C243B] dark:text-[#EFE9E1] tracking-tight uppercase flex items-center gap-2.5 whitespace-nowrap">
-                <Scale className="w-5 h-5 sm:w-6 sm:h-6 text-primary dark:text-primary shrink-0" />
+              <h1 className="text-base sm:text-lg font-bold text-[#4C243B] dark:text-[#EFE9E1] tracking-tight flex items-center gap-2 whitespace-nowrap">
+                <Scale className="w-4 h-4 sm:w-5 sm:h-5 text-primary dark:text-primary shrink-0" />
                 Kế toán sổ cái
               </h1>
-              <p className="text-[10px] sm:text-xs font-bold text-slate-400 dark:text-[#CDBCAB]/60 uppercase tracking-widest mt-1 whitespace-nowrap">
+              <p className="text-xs font-medium text-slate-500 dark:text-[#CDBCAB]/60 mt-0.5 whitespace-nowrap">
                 Quản trị tài chính chuẩn Thông tư 99/2025/TT-BTC
               </p>
             </div>
@@ -290,7 +290,7 @@ export default function AccountingLayout({
       </header>
 
       {/* Main content body container */}
-      <main className="flex-1 p-6 md:p-8 max-w-7xl mx-auto w-full min-w-0 relative z-10">
+      <main className="flex-1 p-4 md:p-6 max-w-7xl mx-auto w-full min-w-0 relative z-10">
         {children}
       </main>
     </div>

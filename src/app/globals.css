@@ -7495,3 +7495,16 @@ html.dark .interior-content tr:hover { background-color: #254256 !important; }
 html.dark .interior-content :is(.bg-amber-50, .bg-amber-100) { background-color: #49330e !important; }
 html.dark .interior-content .bg-slate-200[class~="dark:bg-slate-700"] { background-color: #334155 !important; }
 html.dark .interior-content button.bg-amber-500.text-slate-950 { background-color: color-mix(in srgb, var(--primary) 45%, #000) !important; color: #fff !important; }
+
+/* TT99 Accounting compact typography scale aligned with Bella Interior UI */
+.accounting-content { font-size: 0.75rem; line-height: 1.4; }
+.accounting-content .text-xs { font-size: 0.6875rem; line-height: 1rem; }
+.accounting-content .text-sm { font-size: 0.75rem; line-height: 1.125rem; }
+.accounting-content .text-base { font-size: 0.8125rem; line-height: 1.25rem; }
+.accounting-content .text-lg { font-size: 0.875rem; line-height: 1.25rem; }
+.accounting-content .text-xl { font-size: 1rem; line-height: 1.375rem; }
+.accounting-content .text-2xl { font-size: 1.125rem; line-height: 1.5rem; }
+.accounting-content .text-3xl { font-size: 1.25rem; line-height: 1.625rem; }
+.accounting-content .text-4xl { font-size: 1.5rem; line-height: 1.875rem; }
+.accounting-content table th { font-size: 0.6875rem; }
+.accounting-content table td { font-size: 0.75rem; }
