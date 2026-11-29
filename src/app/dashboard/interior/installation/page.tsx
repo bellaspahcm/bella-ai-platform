@@ -29,6 +29,7 @@ import type {
   RoomInstallationCard,
   InstallationAlertActivityItem,
   InstallationQuickActionCard,
+  TimelineRangeKey,
 } from '@/products/bella-interior/domain/installation-overview.types';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
@@ -122,14 +123,6 @@ function IconPencil({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487zm0 0L19.5 7.125" />
-    </svg>
-  );
-}
-
-function IconChevronDown({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
     </svg>
   );
 }
@@ -232,14 +225,12 @@ export default function InteriorInstallationPage() {
   // Real Project State
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [timelineRange, setTimelineRange] = useState<TimelineRangeKey>('7d');
 
   // Real Site Diaries State
   const [siteDiaries, setSiteDiaries] = useState<InstallationSiteDiary[]>([]);
   const [diariesLoading, setDiariesLoading] = useState(false);
   const [diariesUnavailable, setDiariesUnavailable] = useState(false);
-
-  // Real Schedule / Room Progress State
-  const [realPlan, setRealPlan] = useState<RealPlanItem | null>(null);
 
   // Feedback Notification
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -294,10 +285,12 @@ export default function InteriorInstallationPage() {
     }
   }, []);
 
-  // ─── 2. Fetch Base Analytics Overview ──────────────────────────────────────
-  const fetchAnalyticsOverview = useCallback(async () => {
+  // ─── 2. Fetch Real Project Analytics Overview ──────────────────────────────
+  const fetchAnalyticsOverview = useCallback(async (projectId?: string, range: TimelineRangeKey = '7d') => {
     try {
-      const res = await fetch('/api/interior/installation/analytics', { cache: 'no-store' });
+      const params = new URLSearchParams({ range });
+      if (projectId) params.set('projectId', projectId);
+      const res = await fetch(`/api/interior/installation/analytics?${params.toString()}`, { cache: 'no-store' });
       if (res.ok) {
         const json = (await res.json()) as { success: boolean; data: { overview: InstallationOverviewResponse } };
         if (json.success && json.data?.overview) {
@@ -341,46 +334,28 @@ export default function InteriorInstallationPage() {
     }
   }, []);
 
-  // ─── 4. Fetch Real Installation Schedule / Rooms ────────────────────────────
-  const fetchSchedule = useCallback(async (projectId: string) => {
-    if (!projectId) return;
-    try {
-      const response = await fetch(
-        `/api/interior/schedule?projectId=${encodeURIComponent(projectId)}`,
-        { cache: 'no-store' },
-      );
-      const result = (await response.json()) as {
-        success?: boolean;
-        data?: { plans?: RealPlanItem[] };
-      };
-      if (response.ok && result.success && Array.isArray(result.data?.plans) && result.data.plans.length > 0) {
-        setRealPlan(result.data.plans[0]);
-      } else {
-        setRealPlan(null);
-      }
-    } catch {
-      setRealPlan(null);
-    }
-  }, []);
-
   // Hook for P4 draft evidence deletions
   const deletions = useEvidenceDeletions(selectedProjectId, () => {
-    if (selectedProjectId) void fetchSiteDiaries(selectedProjectId);
+    if (selectedProjectId) {
+      void fetchSiteDiaries(selectedProjectId);
+      void fetchAnalyticsOverview(selectedProjectId, timelineRange);
+    }
   });
 
   // Initial load
   useEffect(() => {
     void fetchProjects();
-    void fetchAnalyticsOverview();
-  }, [fetchProjects, fetchAnalyticsOverview]);
+  }, [fetchProjects]);
 
-  // Load project-scoped data when selected project changes
+  // Load project-scoped data when selected project or timeline range changes
   useEffect(() => {
     if (selectedProjectId) {
+      void fetchAnalyticsOverview(selectedProjectId, timelineRange);
       void fetchSiteDiaries(selectedProjectId);
-      void fetchSchedule(selectedProjectId);
+    } else {
+      void fetchAnalyticsOverview(undefined, timelineRange);
     }
-  }, [selectedProjectId, fetchSiteDiaries, fetchSchedule]);
+  }, [selectedProjectId, timelineRange, fetchAnalyticsOverview, fetchSiteDiaries]);
 
   // ─── Local Photo Selection Handling (No Fake Upload) ──────────────────────────
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -425,6 +400,7 @@ export default function InteriorInstallationPage() {
         setDiaryNotes('');
         setFeedback({ type: 'success', message: 'Đã lưu nhật ký thi công công trình hôm nay vào hệ thống!' });
         await fetchSiteDiaries(selectedProjectId);
+        await fetchAnalyticsOverview(selectedProjectId, timelineRange);
       } else {
         setFeedback({ type: 'error', message: json.error || 'Không thể lưu nhật ký thi công.' });
       }
@@ -465,6 +441,7 @@ export default function InteriorInstallationPage() {
         setEditingDiary(null);
         setFeedback({ type: 'success', message: `Đã cập nhật nhật ký ngày ${editingDiary.date} thành công!` });
         await fetchSiteDiaries(selectedProjectId);
+        await fetchAnalyticsOverview(selectedProjectId, timelineRange);
       } else {
         setFeedback({ type: 'error', message: json.error || 'Không thể cập nhật nhật ký thi công.' });
       }
@@ -491,16 +468,8 @@ export default function InteriorInstallationPage() {
     );
   }
 
-  const { projectHeader, kpis, overallProgress, rooms, timelineChart, alerts, quickActions } = data;
+  const { projectHeader, kpis, overallProgress, rooms, timelineChart, alerts, quickActions, auditTrail } = data;
   const currentProject = projects.find((p) => p.id === selectedProjectId);
-
-  // Dynamic progress values if real plan exists
-  const hasRealRooms = realPlan !== null && Array.isArray(realPlan.rooms) && realPlan.rooms.length > 0;
-  const totalRoomsCount = hasRealRooms ? realPlan.rooms.length : kpis.totalRooms.rawValue;
-  const installingRoomsCount = hasRealRooms ? realPlan.rooms.filter((r) => r.status === 'installing' || r.status === 'in_progress').length : kpis.installingRooms.rawValue;
-  const completedRoomsCount = hasRealRooms ? realPlan.rooms.filter((r) => r.status === 'completed').length : kpis.completedRooms.rawValue;
-  const attentionRoomsCount = hasRealRooms ? realPlan.rooms.filter((r) => r.status === 'punch_listed' || r.status === 'pending').length : kpis.attentionRooms.rawValue;
-  const projectProgressPercent = hasRealRooms ? realPlan.overallProgressPercent : overallProgress.progressPercent;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-800 p-4 md:p-6 space-y-5 font-sans">
@@ -576,10 +545,9 @@ export default function InteriorInstallationPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              void fetchAnalyticsOverview();
+              void fetchAnalyticsOverview(selectedProjectId || undefined, timelineRange);
               if (selectedProjectId) {
                 void fetchSiteDiaries(selectedProjectId);
-                void fetchSchedule(selectedProjectId);
               }
             }}
             className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 shadow-2xs transition-colors"
@@ -628,7 +596,7 @@ export default function InteriorInstallationPage() {
               activeTab === 'rooms' ? 'bg-[#10b981] text-white' : 'bg-slate-100 text-slate-600'
             }`}
           >
-            {hasRealRooms ? realPlan.rooms.length : rooms.length}
+            {rooms.length}
           </span>
         </button>
 
@@ -673,7 +641,7 @@ export default function InteriorInstallationPage() {
                 </div>
                 <div>
                   <div className="text-2xl md:text-3xl font-extrabold text-blue-600 leading-tight">
-                    {totalRoomsCount < 10 ? `0${totalRoomsCount}` : totalRoomsCount}
+                    {kpis.totalRooms.formattedValue}
                   </div>
                   <div className="text-xs text-slate-500 font-medium">{kpis.totalRooms.label}</div>
                 </div>
@@ -691,7 +659,7 @@ export default function InteriorInstallationPage() {
                 </div>
                 <div>
                   <div className="text-2xl md:text-3xl font-extrabold text-slate-900 leading-tight">
-                    {installingRoomsCount < 10 ? `0${installingRoomsCount}` : installingRoomsCount}
+                    {kpis.installingRooms.formattedValue}
                   </div>
                   <div className="text-xs text-slate-500 font-medium">{kpis.installingRooms.label}</div>
                 </div>
@@ -709,7 +677,7 @@ export default function InteriorInstallationPage() {
                 </div>
                 <div>
                   <div className="text-2xl md:text-3xl font-extrabold text-slate-900 leading-tight">
-                    {completedRoomsCount < 10 ? `0${completedRoomsCount}` : completedRoomsCount}
+                    {kpis.completedRooms.formattedValue}
                   </div>
                   <div className="text-xs text-slate-500 font-medium">{kpis.completedRooms.label}</div>
                 </div>
@@ -727,7 +695,7 @@ export default function InteriorInstallationPage() {
                 </div>
                 <div>
                   <div className="text-2xl md:text-3xl font-extrabold text-amber-500 leading-tight">
-                    {attentionRoomsCount < 10 ? `0${attentionRoomsCount}` : attentionRoomsCount}
+                    {kpis.attentionRooms.formattedValue}
                   </div>
                   <div className="text-xs text-slate-500 font-medium">{kpis.attentionRooms.label}</div>
                 </div>
@@ -750,75 +718,38 @@ export default function InteriorInstallationPage() {
               <div className="flex items-center gap-3">
                 <span className="text-xs text-slate-600 font-medium">
                   {overallProgress.title}{' '}
-                  <span className="font-extrabold text-slate-900">{projectProgressPercent}%</span>
+                  <span className="font-extrabold text-slate-900">{overallProgress.progressFormatted}</span>
                 </span>
                 <div className="w-32 h-2.5 bg-slate-100 rounded-full overflow-hidden p-0.5">
                   <div
-                    className="h-full rounded-full transition-all bg-[#10b981]"
-                    style={{ width: `${projectProgressPercent}%` }}
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: overallProgress.progressFormatted,
+                      backgroundColor: overallProgress.progressBarColor,
+                    }}
                   />
                 </div>
               </div>
             </div>
 
-            {/* Room Cards Grid (Real Data if available, fallback to canonical cards) */}
-            {hasRealRooms ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {realPlan.rooms.map((room) => (
-                  <div
-                    key={room.id}
-                    className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow group flex flex-col justify-between"
+            {/* Room Cards Grid (Real Data, Honest Empty State when no plan) */}
+            {rooms.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-100 p-6 text-center shadow-sm space-y-2">
+                <p className="text-sm font-medium text-slate-600">
+                  Chưa có kế hoạch lắp đặt theo phòng cho dự án này.
+                </p>
+                <p className="text-xs text-slate-400">
+                  Hãy thiết lập lịch thi công hoặc phân chia khu vực lắp đặt để theo dõi tiến độ từng phòng tại đây.
+                </p>
+                <div className="pt-1">
+                  <Link
+                    href="/dashboard/interior/schedule"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition-colors"
                   >
-                    <div className="p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-xs font-bold text-slate-900">
-                          {(room.roomZoneId ?? room.id ?? 'ROOM').slice(0, 8)}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            room.status === 'completed'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : room.status === 'installing' || room.status === 'in_progress'
-                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                              : 'bg-amber-50 text-amber-700 border border-amber-200'
-                          }`}
-                        >
-                          {room.status === 'completed' ? 'Hoàn thành' : room.status === 'installing' || room.status === 'in_progress' ? 'Đang thi công' : 'Chờ lắp đặt'}
-                        </span>
-                      </div>
-                      <h3 className="font-bold text-slate-800 text-sm">{room.roomZoneName || 'Khu vực lắp đặt'}</h3>
-                      <p className="text-[11px] text-slate-500">Đội trưởng: {room.installerTeamLeader || 'Chưa phân công'}</p>
-
-                      {/* Progress */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-500 font-medium">Tiến độ hoàn thiện</span>
-                          <span className="font-bold text-slate-800">{room.progressPercent ?? 0}%</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all bg-emerald-500"
-                            style={{ width: `${room.progressPercent ?? 0}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Dates */}
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                        <div className="flex items-center gap-1">
-                          <IconCalendar className="w-3.5 h-3.5 text-slate-400" />
-                          <span>Hạn: {room.targetInstallDate || '—'}</span>
-                        </div>
-                        {room.completedDate && (
-                          <div className="flex items-center gap-1 text-emerald-600 font-medium">
-                            <IconCheckCircle className="w-3.5 h-3.5" />
-                            <span>Xong: {room.completedDate}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                    Mở Lịch Thi Công
+                    <IconArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -827,22 +758,33 @@ export default function InteriorInstallationPage() {
                     key={room.id}
                     className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow group flex flex-col justify-between"
                   >
-                    <div className="relative h-40 w-full overflow-hidden bg-slate-100">
-                      <img
-                        src={room.imageUrl}
-                        alt={room.roomName}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                    {room.imageUrl ? (
+                      <div className="relative h-40 w-full overflow-hidden bg-slate-100">
+                        <img
+                          src={room.imageUrl}
+                          alt={room.roomName}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${room.statusBadgeClass}`}>
+                            {room.statusLabel}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="px-4 pt-4 flex items-center justify-between">
+                        <span className="font-mono text-xs font-bold text-slate-900">{room.code}</span>
                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${room.statusBadgeClass}`}>
                           {room.statusLabel}
                         </span>
                       </div>
-                    </div>
+                    )}
 
                     <div className="p-4 space-y-3">
                       <div>
-                        <div className="font-mono text-xs font-bold text-slate-900">{room.code}</div>
+                        {room.imageUrl && (
+                          <div className="font-mono text-xs font-bold text-slate-900">{room.code}</div>
+                        )}
                         <h3 className="font-bold text-slate-800 text-sm">{room.roomName}</h3>
                         <p className="text-[11px] text-slate-400 mt-0.5">{room.assignee}</p>
                       </div>
@@ -889,51 +831,66 @@ export default function InteriorInstallationPage() {
                   <div className="w-1.5 h-4 bg-emerald-600 rounded-full" />
                   <h2 className="text-sm font-bold text-slate-900">{timelineChart.title}</h2>
                 </div>
-                <div className="flex items-center gap-1 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 cursor-pointer">
-                  <span>{timelineChart.rangeLabel}</span>
-                  <IconChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
-                </div>
+                <select
+                  value={timelineRange}
+                  onChange={(e) => setTimelineRange(e.target.value as TimelineRangeKey)}
+                  aria-label="Khoảng thời gian biểu đồ tiến độ"
+                  className="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 cursor-pointer focus:outline-none"
+                >
+                  <option value="7d">7 ngày gần nhất</option>
+                  <option value="14d">14 ngày tới</option>
+                  <option value="all">Toàn bộ tiến độ</option>
+                </select>
               </div>
 
               {/* Gantt Timeline Container */}
-              <div className="space-y-3 pt-2">
-                <div className="grid grid-cols-12 text-center text-[11px] text-slate-400 border-b border-slate-100 pb-2">
-                  <div className="col-span-3 text-left pl-2 font-medium">Hạng mục</div>
-                  <div className="col-span-9 grid grid-cols-7 gap-1 font-mono">
-                    {timelineChart.days.map((d) => (
-                      <div key={d.dateKey} className="flex flex-col items-center">
-                        <span className="font-bold text-slate-700 text-xs">{d.label}</span>
-                        <span className="text-[10px] text-slate-400">{d.dayOfWeek}</span>
+              {timelineChart.rows.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  Chưa có dữ liệu tiến độ theo thời gian cho dự án này.
+                </div>
+              ) : (
+                <div className="space-y-3 pt-2">
+                  <div className="grid grid-cols-12 text-center text-[11px] text-slate-400 border-b border-slate-100 pb-2">
+                    <div className="col-span-3 text-left pl-2 font-medium">Hạng mục</div>
+                    <div
+                      className="col-span-9 grid gap-1 font-mono"
+                      style={{ gridTemplateColumns: `repeat(${timelineChart.days.length}, minmax(0, 1fr))` }}
+                    >
+                      {timelineChart.days.map((d) => (
+                        <div key={d.dateKey} className="flex flex-col items-center">
+                          <span className="font-bold text-slate-700 text-xs">{d.label}</span>
+                          <span className="text-[10px] text-slate-400">{d.dayOfWeek}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-3.5">
+                    {timelineChart.rows.map((row) => (
+                      <div key={row.roomCode} className="grid grid-cols-12 items-center">
+                        <div className="col-span-3 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                          <span className="truncate">{row.roomCode}</span>
+                        </div>
+                        <div className="col-span-9 relative h-5 flex items-center">
+                          <div className="absolute inset-x-0 h-1 bg-slate-100 rounded-full" />
+                          <div
+                            className={`absolute h-2.5 rounded-full ${row.barBgClass} flex items-center justify-between px-0.5`}
+                            style={{
+                              left: `${row.leftPercent}%`,
+                              width: `${row.widthPercent}%`,
+                              opacity: row.isFaintTrack ? 0.35 : 1,
+                            }}
+                          >
+                            {row.hasStartMarker && <div className="w-2 h-2 rounded-full bg-white shadow-xs" />}
+                            {row.hasEndMarker && <div className="w-2 h-2 rounded-full bg-white shadow-xs" />}
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
-
-                <div className="space-y-3.5">
-                  {timelineChart.rows.map((row) => (
-                    <div key={row.roomCode} className="grid grid-cols-12 items-center">
-                      <div className="col-span-3 text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                        <span className="truncate">{row.roomCode}</span>
-                      </div>
-                      <div className="col-span-9 relative h-5 flex items-center">
-                        <div className="absolute inset-x-0 h-1 bg-slate-100 rounded-full" />
-                        <div
-                          className={`absolute h-2.5 rounded-full ${row.barBgClass} flex items-center justify-between px-0.5`}
-                          style={{
-                            left: `${row.leftPercent}%`,
-                            width: `${row.widthPercent}%`,
-                            opacity: row.isFaintTrack ? 0.35 : 1,
-                          }}
-                        >
-                          {row.hasStartMarker && <div className="w-2 h-2 rounded-full bg-white shadow-xs" />}
-                          {row.hasEndMarker && <div className="w-2 h-2 rounded-full bg-white shadow-xs" />}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
 
             {/* Right Column: Alerts & Recent Activity (5 cols) */}
@@ -943,34 +900,44 @@ export default function InteriorInstallationPage() {
                   <div className="w-1.5 h-4 bg-emerald-600 rounded-full" />
                   <h2 className="text-sm font-bold text-slate-900">{alerts.title}</h2>
                 </div>
-                <button className="text-xs text-emerald-600 hover:underline font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('diaries')}
+                  className="text-xs text-emerald-600 hover:underline font-semibold"
+                >
                   {alerts.viewAllLabel}
                 </button>
               </div>
 
-              <div className="space-y-3">
-                {alerts.items.map((alert: InstallationAlertActivityItem) => (
-                  <div
-                    key={alert.id}
-                    className="flex items-start justify-between gap-3 p-2.5 rounded-xl bg-slate-50/70 border border-slate-100/80 hover:bg-slate-50 transition-colors"
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <div className={`w-6 h-6 rounded-lg ${alert.iconBgClass} flex items-center justify-center shrink-0 mt-0.5`}>
-                        {alert.iconType === 'alert-triangle' && <IconAlertTriangle className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
-                        {alert.iconType === 'check-circle' && <IconCheckCircle className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
-                        {alert.iconType === 'file-text' && <IconFileText className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
-                        {alert.iconType === 'image' && <IconImage className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
+              {alerts.items.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  Chưa có cảnh báo hoặc nhật ký gần đây cho dự án này.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {alerts.items.map((alert: InstallationAlertActivityItem) => (
+                    <div
+                      key={alert.id}
+                      className="flex items-start justify-between gap-3 p-2.5 rounded-xl bg-slate-50/70 border border-slate-100/80 hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className={`w-6 h-6 rounded-lg ${alert.iconBgClass} flex items-center justify-center shrink-0 mt-0.5`}>
+                          {alert.iconType === 'alert-triangle' && <IconAlertTriangle className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
+                          {alert.iconType === 'check-circle' && <IconCheckCircle className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
+                          {alert.iconType === 'file-text' && <IconFileText className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
+                          {alert.iconType === 'image' && <IconImage className={`w-3.5 h-3.5 ${alert.iconClass}`} />}
+                        </div>
+                        <p className="text-xs text-slate-700 leading-tight font-medium line-clamp-2">
+                          {alert.message}
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-700 leading-tight font-medium line-clamp-2">
-                        {alert.message}
-                      </p>
+                      <span className="text-[10px] text-slate-400 shrink-0 font-mono mt-0.5">
+                        {alert.timeFormatted}
+                      </span>
                     </div>
-                    <span className="text-[10px] text-slate-400 shrink-0 font-mono mt-0.5">
-                      {alert.timeFormatted}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1174,35 +1141,16 @@ export default function InteriorInstallationPage() {
         /* ═══ AUDIT TRAIL VIEW TAB ══════════════════════════════════════════ */
         <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-sm">
           <OperationalAuditTrailCard
-            createdAt={data?.projectHeader ? '2024-11-01T08:00:00.000Z' : null}
-            createdByName="Kỹ sư Trưởng dự án"
-            startedAt={realPlan?.scheduledStartDate || '2024-11-05T08:00:00.000Z'}
-            startedByName={realPlan?.siteSupervisorName || 'Chỉ huy trưởng công trình'}
-            completedAt={null}
-            completedByName="— (Đang thi công hiện trường)"
-            executionDuration={computeOperationalLeadTime(realPlan?.scheduledStartDate || '2024-11-05T08:00:00.000Z', null)}
-            statusHistory={[
-              {
-                action: 'create',
-                fromStatus: null,
-                toStatus: 'draft',
-                timestamp: '2024-11-01T08:00:00.000Z',
-                actorId: 'pm-1',
-                actorName: 'Kỹ sư Trưởng dự án',
-                note: 'Lập kế hoạch lắp đặt hiện trường & phân chia khu vực thi công',
-              },
-              {
-                action: 'transition',
-                fromStatus: 'draft',
-                toStatus: 'in_progress',
-                timestamp: realPlan?.scheduledStartDate || '2024-11-05T08:00:00.000Z',
-                actorId: 'site-sup-1',
-                actorName: realPlan?.siteSupervisorName || 'Chỉ huy trưởng công trình',
-                note: 'Tiếp nhận mặt bằng bàn giao thô và triển khai đội thợ lắp đặt',
-              },
-            ]}
-            status="in_progress"
-            title="Dấu vết thời gian &amp; Lịch sử thi công hiện trường"
+            createdAt={auditTrail?.createdAt ?? null}
+            createdByName={auditTrail?.createdByName ?? '—'}
+            startedAt={auditTrail?.startedAt ?? null}
+            startedByName={auditTrail?.startedByName ?? '—'}
+            completedAt={auditTrail?.completedAt ?? null}
+            completedByName={auditTrail?.completedByName ?? '—'}
+            executionDuration={computeOperationalLeadTime(auditTrail?.startedAt ?? null, auditTrail?.completedAt ?? null)}
+            statusHistory={auditTrail?.statusHistory ?? []}
+            status={auditTrail?.status ?? 'pending'}
+            title="Dấu vết thời gian & Lịch sử thi công hiện trường"
           />
         </div>
       )}
