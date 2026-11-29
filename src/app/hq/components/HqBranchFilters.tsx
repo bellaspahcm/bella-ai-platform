@@ -99,7 +99,7 @@ export function HqBranchFilters({
           >
             <option value="all">Tất cả</option>
             <option value="beauty_spa">Beauty Spa</option>
-            <option value="babycare">Mẹ & Bé</option>
+            <option value="babycare">Mẹ &amp; Bé</option>
             <option value="bella_interior">Bella Interior</option>
           </select>
         </div>
