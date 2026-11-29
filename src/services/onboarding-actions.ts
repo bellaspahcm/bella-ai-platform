@@ -35,6 +35,7 @@ type RegisterTenantProductKey =
   | 'bella_haircut'
   | 'bella_nail'
   | 'bella_manufacturing'
+  | 'bella_interior'
   | 'bella_preschool'
   | 'bella_english_center'
   | 'bella_hospitality';
@@ -47,6 +48,7 @@ const PRODUCT_MODULE_MAP: Record<RegisterTenantProductKey, RegisterTenantBusines
   bella_haircut: 'beauty_spa',
   bella_nail: 'beauty_spa',
   bella_manufacturing: 'manufacturing',
+  bella_interior: 'bella_interior',
   bella_preschool: 'bella_education',
   bella_english_center: 'bella_education',
   bella_hospitality: 'hospitality',
@@ -121,6 +123,7 @@ export interface RegisterTenantInput {
 
 function normalizeBusinessModule(value: unknown): RegisterTenantBusinessModule {
   if (value === 'hospitality') return 'hospitality';
+  if (value === 'bella_interior') return 'bella_interior';
   if (value === 'bella_education') return 'bella_education';
   if (value === 'manufacturing') return 'manufacturing';
   return value === 'beauty_spa' ? 'beauty_spa' : 'babycare';
@@ -138,6 +141,7 @@ function normalizeProductKey(
 
   const moduleKey = normalizeBusinessModule(businessModule);
   if (moduleKey === 'beauty_spa') return 'bella_spa';
+  if (moduleKey === 'bella_interior') return 'bella_interior';
   if (moduleKey === 'bella_education') return 'bella_preschool';
   if (moduleKey === 'hospitality') return 'bella_hospitality';
   return 'bella_babycare';
@@ -189,8 +193,8 @@ async function assertProductSetupAllowed(productKey: RegisterTenantProductKey) {
 
 /**
  * Registers a new tenant and configures its initial environment.
- * Manufacturing uses its dedicated no-demo onboarding RPC; legacy Products
- * retain the existing onboard_tenant path.
+ * Manufacturing and Bella Interior use dedicated no-demo onboarding RPCs;
+ * legacy Products retain the existing onboard_tenant path.
  */
 export async function registerNewTenant(input: RegisterTenantInput) {
   try {
@@ -271,9 +275,13 @@ export async function registerNewTenant(input: RegisterTenantInput) {
       fn: 'onboard_manufacturing_tenant',
       args: OnboardingRpcArgs & { p_tenant_name: string },
     ) => Promise<{ data: string | null; error: { message: string } | null }>;
+    type OnboardBellaInteriorTenantRpc = (
+      fn: 'onboard_bella_interior_tenant',
+      args: OnboardingRpcArgs & { p_tenant_name: string },
+    ) => Promise<{ data: string | null; error: { message: string } | null }>;
 
     const onboardingRpcClient = supabaseAdmin as unknown as {
-      rpc: OnboardTenantRpc & OnboardManufacturingTenantRpc;
+      rpc: OnboardTenantRpc & OnboardManufacturingTenantRpc & OnboardBellaInteriorTenantRpc;
     };
     const onboardingArgs: OnboardingRpcArgs = {
       p_contact_phone: input.contactPhone || '',
@@ -288,10 +296,15 @@ export async function registerNewTenant(input: RegisterTenantInput) {
           ...onboardingArgs,
           p_tenant_name: input.spaName,
         })
-      : await onboardingRpcClient.rpc('onboard_tenant', {
-          ...onboardingArgs,
-          p_spa_name: input.spaName,
-        });
+      : productKey === 'bella_interior'
+        ? await onboardingRpcClient.rpc('onboard_bella_interior_tenant', {
+            ...onboardingArgs,
+            p_tenant_name: input.spaName,
+          })
+        : await onboardingRpcClient.rpc('onboard_tenant', {
+            ...onboardingArgs,
+            p_spa_name: input.spaName,
+          });
  
     if (rpcError) {
       console.error('[registerNewTenant] Database onboarding RPC failed:', rpcError.message);
@@ -302,7 +315,7 @@ export async function registerNewTenant(input: RegisterTenantInput) {
 
     // 3.1. Update HQ-managed tenant setup fields after the base onboarding RPC.
     const tenantSetupClient = supabaseAdmin;
-    const postOnboardingUpdate: TenantUpdate = productKey === 'bella_manufacturing'
+    const postOnboardingUpdate: TenantUpdate = productKey === 'bella_manufacturing' || productKey === 'bella_interior'
       ? {}
       : {
           product_key: productKey,
@@ -348,7 +361,7 @@ export async function registerNewTenant(input: RegisterTenantInput) {
       }
     }
 
-    if (productKey !== 'bella_babycare' && productKey !== 'bella_manufacturing') {
+    if (productKey !== 'bella_babycare' && productKey !== 'bella_manufacturing' && productKey !== 'bella_interior') {
       const branchBootstrapError = await bootstrapDefaultBranchForTenant(
         tenantSetupClient,
         tenantId as string,

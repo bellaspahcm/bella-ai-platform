@@ -32,6 +32,13 @@ function getTenantBusinessModuleBadge(tenant: HqTenantRecord) {
     };
   }
 
+  if (moduleKey === 'bella_interior') {
+    return {
+      label: 'Bella Interior',
+      className: 'bg-amber-50 text-amber-800 border-amber-100',
+    };
+  }
+
   return {
     label: 'Mẹ & Bé',
     className: 'bg-sky-50 text-sky-700 border-sky-100',
@@ -143,8 +150,8 @@ export function HqBranchTable({
                   />
                 </th>
                 <th scope="col" className="px-4 py-4">TÊN CHI NHÁNH SPA</th>
-                <th scope="col" className="px-4 py-4">PHÂN LOẠI & GÓI</th>
-                <th scope="col" className="px-4 py-4">LIÊN HỆ & ĐỊA CHỈ</th>
+                <th scope="col" className="px-4 py-4">PHÂN LOẠI &amp; GÓI</th>
+                <th scope="col" className="px-4 py-4">LIÊN HỆ &amp; ĐỊA CHỈ</th>
                 <th scope="col" className="px-4 py-4 text-center">NHÂN SỰ</th>
                 <th scope="col" className="px-4 py-4 text-center">KHÁCH HÀNG</th>
                 <th scope="col" className="px-4 py-4 text-right">DOANH THU</th>

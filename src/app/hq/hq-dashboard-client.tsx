@@ -52,7 +52,7 @@ import {
 import { HqBranchKpiCards } from './components/HqBranchKpiCards';
 import { HqBranchAnalyticsPanel } from './components/HqBranchAnalyticsPanel';
 import { HqSubscriptionPackageReference } from './components/HqSubscriptionPackageReference';
-import { HqBranchFilters } from './components/HqBranchFilters';
+import { HqBranchFilters, type BranchModuleFilter } from './components/HqBranchFilters';
 import { HqBranchTable } from './components/HqBranchTable';
 import { HqFranchiseRoyaltyStats } from './components/HqFranchiseRoyaltyStats';
 import { HqFranchiseConfigLedger } from './components/HqFranchiseConfigLedger';
@@ -107,7 +107,7 @@ export default function HqDashboardClient({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'direct' | 'franchise'>('all');
-  const [moduleFilter, setModuleFilter] = useState<'all' | 'babycare' | 'beauty_spa'>('all');
+  const [moduleFilter, setModuleFilter] = useState<BranchModuleFilter>('all');
   const [tierFilter, setTierFilter] = useState('all');
   const [regionFilter, setRegionFilter] = useState('all');
   const [loading, setLoading] = useState(false);
