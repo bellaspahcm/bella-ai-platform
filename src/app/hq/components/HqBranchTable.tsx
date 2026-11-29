@@ -150,8 +150,8 @@ export function HqBranchTable({
                   />
                 </th>
                 <th scope="col" className="px-4 py-4">TÊN CHI NHÁNH SPA</th>
-                <th scope="col" className="px-4 py-4">PHÂN LOẠI & GÓI</th>
-                <th scope="col" className="px-4 py-4">LIÊN HỆ & ĐỊA CHỈ</th>
+                <th scope="col" className="px-4 py-4">PHÂN LOẠI &amp; GÓI</th>
+                <th scope="col" className="px-4 py-4">LIÊN HỆ &amp; ĐỊA CHỈ</th>
                 <th scope="col" className="px-4 py-4 text-center">NHÂN SỰ</th>
                 <th scope="col" className="px-4 py-4 text-center">KHÁCH HÀNG</th>
                 <th scope="col" className="px-4 py-4 text-right">DOANH THU</th>
