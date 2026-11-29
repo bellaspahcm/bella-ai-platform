@@ -88,7 +88,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || secrets.PRODUCTION_SUPABASE_ANON_KEY }}
 
   migrate:
-    name: Apply Health Probe Migration
+    name: Apply Reviewed Production Migrations
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -114,6 +114,10 @@ jobs:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Apply only the reviewed Interior approval migration
         run: node scripts/apply-interior-design-approval-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Bella Interior onboarding migration
+        run: node scripts/apply-bella-interior-hq-onboarding-migration.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Verify Production migration ledger

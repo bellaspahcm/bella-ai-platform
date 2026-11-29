@@ -114,4 +114,6 @@ context:
 
 The owner explicitly expanded the release authority after implementation: push the onboarding commit, open a PR to `main`, apply this exact additive migration to the verified Production Supabase project after the applicable release gates, and deploy the merged application through the existing Production workflow. This supersedes the original source-only/no-Production-apply boundary for this migration only.
 
-This authorization does not request creation of a real or test tenant, user, or demo records. The release remains incomplete until PR checks, Production migration read-back, and the exact Production deployment workflow are verified.
+The Production workflow now includes a dedicated, SHA-pinned migration runner for this migration and verifies its exact ledger entry and function ACL before deployment proceeds. This authorization does not request creation of a real or test tenant, user, or demo records. The release remains incomplete until PR checks, a recoverable backup is verified, Production migration read-back, and the exact Production deployment workflow are verified.
+
+Preflight found the Production Supabase organization is on the Free plan and the Management API returned no available backups on 2026-11-29. The migration and deployment remain gated until the required recovery evidence is available.
