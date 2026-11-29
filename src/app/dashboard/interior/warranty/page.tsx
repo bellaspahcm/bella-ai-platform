@@ -134,7 +134,7 @@ export default function WarrantyDashboardPage() {
   };
 
   const handleSubmitWarrantyTicket = useCallback(async () => {
-    const matchedCert = data?.certificates.find((c) => c.id === ticketForm.certificateId);
+    const matchedCert = data?.certificates.find((c) => c.certificateNo === ticketForm.certificateId);
     const matchedProject = matchedCert
       ? projects.find((p) => p.name === matchedCert.project || `${p.name} (${p.code})` === matchedCert.project)
       : undefined;
@@ -248,8 +248,8 @@ export default function WarrantyDashboardPage() {
                 <Image
                   src={data.project.thumbnailUrl}
                   alt={data.project.name}
-                  width={24}
-                  height={24}
+                  fill
+                  sizes="24px"
                   className="object-cover"
                 />
               </div>
