@@ -668,11 +668,11 @@ export default function InteriorQCHandoverPage() {
           </div>
         </div>
 
-        <div className="w-full md:w-80 lg:w-96 h-40 md:h-44 shrink-0 overflow-hidden relative">
+        <div className="interior-banner-frame w-full md:w-80 lg:w-96 h-40 md:h-44 shrink-0 overflow-hidden relative">
           <img
             src={HANDOVER_HERO_IMAGE_URL}
             alt="Handover Ready Living Room"
-            className="w-full h-full object-cover object-center"
+            className="interior-banner-image w-full h-full object-cover object-center"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-white/30 via-transparent to-transparent md:block hidden" />
         </div>

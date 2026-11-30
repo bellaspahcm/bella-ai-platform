@@ -283,12 +283,12 @@ export default function InteriorDashboardPage() {
       {/* ─── 01. VIEWPORT HERO BANNER ─────────────────────────────────── */}
       <div className="interior-hero relative rounded-3xl bg-gradient-to-r from-slate-900 via-[#0F2744] to-[#1B365D] text-white p-6 sm:p-8 shadow-sm overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         {/* Ambient background decoration */}
-        <div className="absolute -right-20 -top-20 w-80 h-80 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute left-1/3 bottom-0 w-64 h-32 bg-blue-500/10 blur-2xl pointer-events-none" />
+        <div className="interior-hero-glow-accent absolute -right-20 -top-20 w-80 h-80 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
+        <div className="interior-hero-glow-primary absolute left-1/3 bottom-0 w-64 h-32 bg-blue-500/10 blur-2xl pointer-events-none" />
 
         <div className="space-y-2 relative z-10 max-w-xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-semibold tracking-wide text-amber-300">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+          <div className="interior-brand-chip inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-semibold tracking-wide text-amber-300">
+            <span className="interior-brand-chip-dot w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
             Hệ điều hành Nội thất Doanh nghiệp
           </div>
           <h1 className="interior-hero-title text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
@@ -300,13 +300,13 @@ export default function InteriorDashboardPage() {
         </div>
 
         {/* Hero living room viewport image matching demo */}
-        <div className="relative z-10 w-full md:w-80 lg:w-96 flex-shrink-0 rounded-2xl overflow-hidden shadow-lg border border-white/20 group">
+        <div className="interior-banner-frame relative z-10 w-full md:w-80 lg:w-96 flex-shrink-0 rounded-2xl overflow-hidden shadow-lg border border-white/20 group">
           <img
             src={'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/installation/site-progress-main.jpg'}
             alt="Bella Interior Living Room"
-            className="w-full h-36 sm:h-40 object-cover group-hover:scale-105 transition-transform duration-500"
+            className="interior-banner-image w-full h-36 sm:h-40 object-cover group-hover:scale-105 transition-transform duration-500"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-3">
+          <div className="interior-banner-photo-caption absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent flex items-end p-3">
             <p className="text-[11px] font-semibold text-white/90 truncate">
               Không gian sống tiêu chuẩn · Penthouse Metropolis
             </p>
@@ -607,18 +607,18 @@ export default function InteriorDashboardPage() {
             </div>
 
             {/* Interactive Period Filter Dropdown */}
-            <div className="relative">
+            <div className="relative interior-period-selector">
               <button
                 type="button"
                 onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer border border-slate-200/60 dark:border-slate-700/60"
+                className="interior-period-selector-trigger inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer border border-slate-200/60 dark:border-slate-700/60"
               >
                 <span>{currentPeriodData.periodLabel}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
               </button>
 
               {isPeriodDropdownOpen && (
-                <div className="absolute right-0 mt-1 w-44 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 py-1 z-20 animate-in fade-in zoom-in-95 duration-100">
+                <div className="interior-period-selector-menu absolute right-0 mt-1 w-44 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-800 py-1 z-20 animate-in fade-in zoom-in-95 duration-100">
                   {(['this_month', 'last_month', 'this_quarter', 'all'] as BusinessChainPeriodKey[]).map((key) => {
                     const periodItem = businessChainProgress.periods[key];
                     const isSelected = selectedPeriod === key;
@@ -630,9 +630,9 @@ export default function InteriorDashboardPage() {
                           setSelectedPeriod(key);
                           setIsPeriodDropdownOpen(false);
                         }}
-                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors ${
+                        className={`interior-period-selector-option w-full text-left px-3 py-2 text-xs flex items-center justify-between transition-colors ${
                           isSelected
-                            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-bold'
+                            ? 'is-selected bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 font-bold'
                             : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                         }`}
                       >
@@ -973,16 +973,16 @@ export default function InteriorDashboardPage() {
         </div>
 
         {/* Right Card: Banner Promo Bella Interior OS */}
-        <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 dark:border-slate-800 min-h-[260px] flex flex-col justify-end p-6 sm:p-8 group">
+        <div className="interior-banner-frame relative rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 dark:border-slate-800 min-h-[260px] flex flex-col justify-end p-6 sm:p-8 group">
           <img
             src={'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg'}
             alt="Bella Interior OS Promo"
-            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+            className="interior-banner-image absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
+          <div className="interior-banner-overlay absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
 
           <div className="relative z-10 space-y-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+            <span className="interior-banner-kicker text-[11px] font-bold uppercase tracking-wider text-amber-400">
               Kiến trúc &amp; Nội thất Đẳng cấp
             </span>
             <h3 className="text-2xl font-black text-white leading-tight">

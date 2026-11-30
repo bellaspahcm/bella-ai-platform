@@ -1167,6 +1167,7 @@ export function Sidebar() {
                   className={cn(
                     "flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all duration-300 relative group cursor-pointer border border-transparent",
                     isBellaEducationShell && "py-1.5 px-2.5",
+                    isBellaInteriorShell && "bella-interior-nav-item",
                     isBellaEducationShell && isActive
                       ? activeEduClass
                       : isBellaEducationShell
@@ -1232,6 +1233,7 @@ export function Sidebar() {
                       layoutId="active-indicator"
                       className={cn(
                         "absolute right-3.5 w-1.5 h-1.5 rounded-full",
+                        isBellaInteriorShell && "bella-interior-active-indicator",
                         (isBellaAutoShell || isBellaHealthcareShell || isBellaInteriorShell)
                           ? "bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.9)]"
                           : isRealEstateShell

@@ -861,13 +861,13 @@ export default function InteriorProjectFinancePage() {
       </div>
 
       {/* ─── 07. FOOTER BANNER: Bella Interior Luxury Living ─── */}
-      <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 dark:border-slate-800 min-h-[200px] sm:min-h-[240px] flex flex-col justify-end p-6 sm:p-8 group">
+      <div className="interior-banner-frame relative rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 dark:border-slate-800 min-h-[200px] sm:min-h-[240px] flex flex-col justify-end p-6 sm:p-8 group">
         <img
           src={'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg'}
           alt="Bella Interior Living Room"
-          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+          className="interior-banner-image absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/40 to-transparent" />
+        <div className="interior-banner-overlay absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/40 to-transparent" />
 
         <div className="relative z-10 space-y-1">
           <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
