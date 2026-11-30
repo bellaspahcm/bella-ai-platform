@@ -98,3 +98,22 @@ Phân loại: EXISTING_CAPABILITY_REUSE + BACKEND_EXTENSION + CONTRACT_OR_SCHEMA
 - `image_object_key` migration is prepared locally, not applied to Production yet. Private bucket exists; private credentials and correct Vercel project configuration remain pending. Status stays in-progress; cloud upload→DB→refresh and Production activation NOT_PROVEN.
 - Image API requires explicit projectId; persisted parent comparison and existing design permissions/RLS enforce scope. It does not extend the DB resolver contract.
 - Legacy repository saveDesignRevision deletes/reinserts material specs without image field; no live app caller found in scoped investigation. Current design approval uses canonical RPC/header update. No legacy repository rewrite in this feature.
+
+### Production migration readback
+
+- Applied via Supabase apply_migration on reviewed Production project lvnvkpyxtuilhrabtlwv; returned success.
+- Server-assigned ledger version20261130163547; local migration filename aligned to that actual ledger version, unchanged SQL.
+- Readback confirms nullable text image_object_key and trg_interior_guard_material_image. Existing12 materials remain without images; no business rows changed.
+
+### Private R2 connectivity
+
+- User completed creation of the bucket-scoped credential. Saved to ignored local environment without printing credential values; existing shared R2 keys unchanged.
+- Real helper probe PASS: normalized2x2 image uploaded and read back byte-identical; unsigned S3 request returned400; exact probe object removed. No business rows created or edited for the probe.
+- Automatic review refused access to a Notepad window containing an unrelated document. Resolved with a one-use loopback-only form writing the approved ignored env file; no document read/edit, no credential output. Local bridge stopped after save.
+- Production Vercel page confirmed current baphouseshop account lacks target team access (404). Correct hosting login is prepared; Production configuration/activation and actual material-image browser roundtrip remain pending.
+
+### Continuation 2026-12-01
+
+- Local private R2 credentials are configured in ignored .env.local. Prior real R2 helper probe remains valid; no credentials changed since that probe.
+- PR640 commit06c1e75bc has no failing/pending checks at refresh (Semgrep OSS neutral from existing configuration). Source/type/lint48-test evidence retained; this follow-up changes only migration filename to match applied ledger and evidence.
+- Correct Vercel Production settings URL currently redirects to login; hosting authentication is still required before Production env configuration and deployment. Do not merge/deploy without configured private storage.
