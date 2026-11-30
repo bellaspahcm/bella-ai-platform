@@ -12,7 +12,7 @@ route: 'one-shot'
 
 **Problem:** Bella Interior pages mix banner, background, typography, and selector styles, so the tenant theme does not read as one consistent interface.
 
-**Approach:** Apply existing theme and font tokens to Interior-only presentation styles and add scoped banner and selector hooks without changing data, business behavior, permissions, or actions.
+**Approach:** Apply existing theme and font tokens to Interior-only presentation styles, add scoped banner and selector hooks, and preserve the production timeline SVG aspect ratio without changing data, business behavior, permissions, or actions.
 
 ## Suggested Review Order
 

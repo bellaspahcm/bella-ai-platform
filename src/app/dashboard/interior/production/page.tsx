@@ -650,9 +650,7 @@ export default function ProductionDashboardPage() {
           <div className="relative">
             <svg
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-              className="w-full"
-              style={{ height: '120px' }}
-              preserveAspectRatio="none"
+              className="w-full h-auto"
             >
               {/* Y-axis grid lines */}
               {[0, 25, 50, 75, 100].map((pct) => {
