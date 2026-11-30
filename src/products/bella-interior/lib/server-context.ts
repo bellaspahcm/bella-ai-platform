@@ -213,6 +213,18 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
       && method === 'POST') {
     return INTERIOR_PERMISSIONS.acceptanceApprove;
   }
+  if (pathname === '/api/interior/materials') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.designRead;
+    if (method === 'POST') {
+      if (body?.action === 'toggle_spec_lock') return INTERIOR_PERMISSIONS.designApprove;
+      if (body?.action === 'confirm_sample') return INTERIOR_PERMISSIONS.designUpdate;
+      return INTERIOR_PERMISSIONS.designCreate;
+    }
+  }
+  if (/^\/api\/interior\/materials\/[^/]+\/image$/.test(pathname)) {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.designRead;
+    if (method === 'POST') return INTERIOR_PERMISSIONS.designUpdate;
+  }
   if (pathname === '/api/interior/design') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.designRead;
     if (method === 'POST') {

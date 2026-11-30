@@ -23,9 +23,11 @@ interface MaterialSpecRow {
   spec_description: string;
   approved_for_use: boolean;
   created_at: string;
+  image_object_key: string | null;
 }
 
 interface GenericDynamicQuery {
+  select: (cols?: string) => GenericDynamicQuery;
   eq: (col: string, val: unknown) => GenericDynamicQuery;
   order: (col: string, opts?: { ascending?: boolean }) => GenericDynamicQuery;
   limit: (count: number) => GenericDynamicQuery;
@@ -39,9 +41,7 @@ interface GenericDynamicQuery {
 }
 
 interface GenericDynamicInsertQuery {
-  select: (cols?: string) => {
-    single: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
-  };
+  select: (cols?: string) => GenericDynamicQuery;
   then: <TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
     onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
@@ -108,77 +108,17 @@ function formatDate(iso: string): string {
   }
 }
 
-// Default R2 thumbnails by category
-const DEFAULT_IMAGES: Record<string, string> = {
-  wood: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-  stone: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/project-render-warm.jpg',
-  hardware: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/kitchen-design-render.jpg',
-  appliances: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/luxury-living-room.jpg',
-  lighting: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/bedroom-render-modern.jpg',
-  finishes: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/office-tower-wide.jpg',
-};
-
 // ─── GET /api/interior/materials ─────────────────────────────────────────────
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const ctx = await resolveInteriorContext(request);
   if (!ctx.ok) return ctx.response;
 
-  const projectIdParam = request.nextUrl.searchParams.get('projectId');
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  let effectiveProjectId: string | null = null;
-
-  if (projectIdParam && UUID_RE.test(projectIdParam)) {
-    const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
-    if (projectResult.ok) {
-      effectiveProjectId = projectResult.projectId;
-    }
-  }
-
-  // Graceful fallback: find project by code/name or pick first tenant project
-  if (!effectiveProjectId) {
-    const projTable = getDynamicTable(ctx.supabase, 'interior_projects');
-    
-    if (projectIdParam) {
-      const matched = await projTable
-        .select('id, code, name')
-        .eq('tenant_id', ctx.tenantId)
-        .or(`code.eq.${projectIdParam},code.ilike.%${projectIdParam}%,name.ilike.%${projectIdParam}%`)
-        .limit(1)
-        .maybeSingle();
-      if (matched.data && typeof matched.data['id'] === 'string') {
-        effectiveProjectId = matched.data['id'];
-      }
-    }
-
-    if (!effectiveProjectId) {
-      // Try INT-2024-001 (Villa Sunrise)
-      const vsProj = await projTable
-        .select('id, code, name')
-        .eq('tenant_id', ctx.tenantId)
-        .eq('code', 'INT-2024-001')
-        .limit(1)
-        .maybeSingle();
-      if (vsProj.data && typeof vsProj.data['id'] === 'string') {
-        effectiveProjectId = vsProj.data['id'];
-      } else {
-        const anyProj = await projTable
-          .select('id, code, name')
-          .eq('tenant_id', ctx.tenantId)
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        if (anyProj.data && typeof anyProj.data['id'] === 'string') {
-          effectiveProjectId = anyProj.data['id'];
-        }
-      }
-    }
-  }
-
-  // If no project resolved, return empty list (not an error — no data seeded yet)
-  if (!effectiveProjectId) {
-    return NextResponse.json({ success: true, materials: [], totalCount: 0 });
-  }
+  const projectIdParam = request.nextUrl.searchParams.get('projectId') || request.nextUrl.searchParams.get('project_id');
+  if (!projectIdParam) return NextResponse.json({ success: false, error: 'PROJECT_ID_REQUIRED' }, { status: 400 });
+  const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
+  if (!projectResult.ok) return NextResponse.json({ success: false, error: 'PROJECT_NOT_FOUND' }, { status: 404 });
+  const effectiveProjectId = projectResult.projectId;
 
   try {
     // Find the latest approved design revision for this project
@@ -190,6 +130,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       .order('version_number', { ascending: false })
       .then((r: { data: unknown; error: unknown }) => r);
 
+    if (revResult.error) return NextResponse.json({ success: false, error: 'DB_READ_ERROR' }, { status: 500 });
     const revRows = Array.isArray(revResult.data) ? revResult.data : [];
 
     // Pick the latest approved revision, fallback to latest any
@@ -204,7 +145,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Fetch material specs for this revision
     const matTable = getDynamicTable(ctx.supabase, 'interior_design_material_specs');
     const matResult = await matTable
-      .select('id, item_category, brand, code, name, color_tone, spec_description, approved_for_use, created_at')
+      .select('id, item_category, brand, code, name, color_tone, spec_description, approved_for_use, created_at, image_object_key')
       .eq('tenant_id', ctx.tenantId)
       .eq('revision_id', approvedRev.id)
       .order('created_at', { ascending: true })
@@ -245,7 +186,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         status,
         statusLabel,
         statusBadgeClass,
-        imageUrl: DEFAULT_IMAGES[catKey] ?? DEFAULT_IMAGES.wood,
+        imageUrl: row.image_object_key ? `/api/interior/materials/${row.id}/image?projectId=${effectiveProjectId}` : '',
         unit: meta.unit,
         standard: meta.standard,
         origin: meta.origin,
@@ -307,6 +248,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const b = body as Record<string, unknown>;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+  const projectIdParam = typeof b['projectId'] === 'string' ? b['projectId'] : typeof b['project_id'] === 'string' ? b['project_id'] : '';
+  if (!UUID_RE.test(projectIdParam)) return NextResponse.json({ success: false, error: 'PROJECT_ID_REQUIRED' }, { status: 400 });
+  const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
+  if (!projectResult.ok) return NextResponse.json({ success: false, error: 'PROJECT_NOT_FOUND' }, { status: 404 });
+  const effectiveProjectId = projectResult.projectId;
+
   // Handle action: toggle_spec_lock
   if (b['action'] === 'toggle_spec_lock') {
     const revisionIdParam = typeof b['revisionId'] === 'string' ? b['revisionId'].trim() : '';
@@ -316,13 +263,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
     try {
       const revTable = getDynamicTable(ctx.supabase, 'interior_design_revisions');
-      await revTable
+      const saved = await revTable
         .update({
           status: locked ? 'approved' : 'draft',
           approved_at: locked ? new Date().toISOString() : null,
         })
         .eq('tenant_id', ctx.tenantId)
-        .eq('id', revisionIdParam);
+        .eq('id', revisionIdParam).eq('project_id', effectiveProjectId).select('id').maybeSingle();
+      if (saved.error || !saved.data) return NextResponse.json({ success: false, error: 'DB_UPDATE_ERROR' }, { status: 500 });
       return NextResponse.json({ success: true, locked });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'DB_UPDATE_ERROR';
@@ -334,6 +282,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (b['action'] === 'confirm_sample') {
     const code = typeof b['code'] === 'string' ? b['code'].trim() : '';
     const id = typeof b['id'] === 'string' ? b['id'].trim() : '';
+    if (id && !UUID_RE.test(id)) return NextResponse.json({ success: false, error: 'INVALID_MATERIAL_ID' }, { status: 400 });
     if (!code && !id) {
       return NextResponse.json({ success: false, error: 'CODE_OR_ID_REQUIRED' }, { status: 400 });
     }
@@ -341,14 +290,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     try {
       const matSpecsTable = getDynamicTable(ctx.supabase, 'interior_design_material_specs');
       let existingQuery = matSpecsTable
-        .select('id, brand, spec_description')
-        .eq('tenant_id', ctx.tenantId);
+        .select('id, revision_id, brand, spec_description, interior_design_revisions!inner(project_id)')
+        .eq('tenant_id', ctx.tenantId)
+        .eq('interior_design_revisions.project_id', effectiveProjectId);
       if (id && UUID_RE.test(id)) {
         existingQuery = existingQuery.eq('id', id);
       } else if (code) {
         existingQuery = existingQuery.eq('code', code);
       }
       const existing = await existingQuery.limit(1).maybeSingle();
+      if (existing.error || !existing.data || typeof existing.data['revision_id'] !== 'string') return NextResponse.json({ success: false, error: 'MATERIAL_NOT_FOUND' }, { status: 404 });
+      const parent = await getDynamicTable(ctx.supabase, 'interior_design_revisions').select('id').eq('id', existing.data['revision_id']).eq('tenant_id', ctx.tenantId).eq('project_id', effectiveProjectId).maybeSingle();
+      if (parent.error || !parent.data) return NextResponse.json({ success: false, error: 'MATERIAL_NOT_FOUND' }, { status: 404 });
       const prevSpec = typeof existing.data?.['spec_description'] === 'string' ? existing.data['spec_description'] : '';
       const prevBrand = typeof existing.data?.['brand'] === 'string' ? existing.data['brand'] : '';
       const parsed = parseMaterialSpecDescription(prevSpec, prevBrand);
@@ -377,7 +330,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         query = query.eq('code', code);
       }
 
-      await query;
+      const saved = await query.eq('id', existing.data['id']).select('id').maybeSingle();
+      if (saved.error || !saved.data) return NextResponse.json({ success: false, error: 'DB_UPDATE_ERROR' }, { status: 500 });
       return NextResponse.json({
         success: true,
         message: `Đã xác nhận đạt mẫu kiểm định xưởng cho vật tư ${code || id}.`,
@@ -390,39 +344,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   // Check if batch import or single item
   const rawItems = Array.isArray(b['items']) ? (b['items'] as unknown[]) : [b];
-  if (rawItems.length === 0) {
+  if (rawItems.length === 0 || rawItems.length > 200 || rawItems.some(item => typeof item !== 'object' || item === null || typeof (item as Record<string, unknown>).name !== 'string' || !(item as Record<string, string>).name.trim() || typeof (item as Record<string, unknown>).code !== 'string' || !(item as Record<string, string>).code.trim())) {
     return NextResponse.json({ success: false, error: 'NO_ITEMS_PROVIDED' }, { status: 400 });
   }
 
-  // Resolve target revision ID
+  // Resolve only the supplied project/revision; never silently pick another project.
   let targetRevisionId: string | null = null;
   const directRevId = typeof b['revisionId'] === 'string' ? b['revisionId'] : null;
-
-  if (directRevId && UUID_RE.test(directRevId)) {
+  if (directRevId) {
+    if (!UUID_RE.test(directRevId)) return NextResponse.json({ success: false, error: 'REVISION_NOT_FOUND' }, { status: 404 });
+    const revision = await getDynamicTable(ctx.supabase, 'interior_design_revisions').select('id')
+      .eq('tenant_id', ctx.tenantId).eq('project_id', effectiveProjectId).eq('id', directRevId).maybeSingle();
+    if (revision.error || !revision.data) return NextResponse.json({ success: false, error: 'REVISION_NOT_FOUND' }, { status: 404 });
     targetRevisionId = directRevId;
   } else {
-    // Attempt auto-resolve project and revision
-    const projectIdParam = typeof b['projectId'] === 'string' ? b['projectId'] : null;
-    let effectiveProjectId: string | null = null;
-
-    if (projectIdParam && UUID_RE.test(projectIdParam)) {
-      const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
-      if (projectResult.ok) effectiveProjectId = projectResult.projectId;
-    }
-
-    if (!effectiveProjectId) {
-      const projTable = getDynamicTable(ctx.supabase, 'interior_projects');
-      const defaultProj = await projTable
-        .select('id')
-        .eq('tenant_id', ctx.tenantId)
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (defaultProj.data && typeof defaultProj.data['id'] === 'string') {
-        effectiveProjectId = defaultProj.data['id'];
-      }
-    }
-
     if (effectiveProjectId) {
       type RevRow = { id: string; version_number: number; status: string };
       const revTable = getDynamicTable(ctx.supabase, 'interior_design_revisions');
@@ -433,6 +368,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         .order('version_number', { ascending: false })
         .then((r: { data: unknown; error: unknown }) => r);
 
+      if (revResult.error) return NextResponse.json({ success: false, error: 'DB_READ_ERROR' }, { status: 500 });
       const revRows = (Array.isArray(revResult.data) ? revResult.data : []) as RevRow[];
       const latestRev = revRows.find((r) => r.status === 'approved') ?? revRows[0] ?? null;
       if (latestRev) {
@@ -446,11 +382,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             version_number: 1,
             title: 'Hồ sơ thiết kế & Bảng Spec vật tư R1.0',
             status: 'draft',
-            submitted_by: 'KTS. Hoàng Long',
+            submitted_by: ctx.actor.id,
             submitted_at: new Date().toISOString(),
           })
           .select('id')
           .single();
+        if (createdRev.error) return NextResponse.json({ success: false, error: 'DB_INSERT_ERROR' }, { status: 500 });
         if (createdRev.data && typeof createdRev.data['id'] === 'string') {
           targetRevisionId = createdRev.data['id'];
         }
@@ -517,22 +454,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
   }
 
+  if (!targetRevisionId || validRowsToInsert.length !== rawItems.length || rawItems.length > 200) {
+    return NextResponse.json({ success: false, error: 'INVALID_MATERIAL_ITEMS' }, { status: 400 });
+  }
   try {
-    let insertedData: unknown = null;
-    if (targetRevisionId && validRowsToInsert.length > 0) {
-      const matTable = getDynamicTable(ctx.supabase, 'interior_design_material_specs');
-      for (const row of validRowsToInsert) {
-        await matTable.insert(row);
-      }
-      insertedData = validRowsToInsert;
+    // One insert statement keeps batch imports atomic and returns persisted IDs for image upload.
+    const inserted = await getDynamicTable(ctx.supabase, 'interior_design_material_specs')
+      .insert(validRowsToInsert).select('id, code');
+    if (inserted.error || !Array.isArray(inserted.data) || inserted.data.length !== validRowsToInsert.length) {
+      return NextResponse.json({ success: false, error: 'DB_INSERT_ERROR' }, { status: 500 });
     }
-
     return NextResponse.json({
-      success: true,
-      message: `Đã thêm thành công ${validRowsToInsert.length || rawItems.length} hạng mục vật liệu chỉ định.`,
-      count: validRowsToInsert.length || rawItems.length,
-      revisionId: targetRevisionId,
-      data: insertedData,
+      success: true, count: inserted.data.length, revisionId: targetRevisionId, data: inserted.data,
     }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'UNKNOWN';
