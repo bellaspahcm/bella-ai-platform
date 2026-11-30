@@ -1,5 +1,4 @@
 'use client';
-/* eslint-disable @next/next/no-img-element */
 
 /**
  * Bella Interior OS — Bảng Chỉ Định Vật Liệu & Mẫu Thực Tế (Material Specification & Spec Lock)
@@ -18,6 +17,8 @@
 
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { MaterialImage, MaterialImageField } from '@/products/bella-interior/components/MaterialImageField';
+import { saveMaterialImage } from '@/products/bella-interior/lib/material-image-upload';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
 import {
   computeMaterialsKpiStats,
@@ -134,8 +135,15 @@ export default function InteriorMaterialsPage() {
     supplyType: 'domestic' as MaterialSupplyType,
     origin: 'Việt Nam',
     approvedForUse: true,
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
   });
+
+  const [newImageFile, setNewImageFile] = useState<File | null>(null);
+  const [detailImageFile, setDetailImageFile] = useState<File | null>(null);
+  const [createdMaterialId, setCreatedMaterialId] = useState<string | null>(null);
+  const [isImageUploading, setIsImageUploading] = useState(false);
+  const materialsRequest = useRef(0);
+  const selectedProjectRef = useRef(selectedProjectId);
+  useEffect(() => { selectedProjectRef.current = selectedProjectId; }, [selectedProjectId]);
 
   // State for Excel / CSV import text
   const [importText, setImportText] = useState<string>('');
@@ -224,6 +232,14 @@ export default function InteriorMaterialsPage() {
   }, [projectOptions, selectedProjectId]);
 
   const handleSelectProject = (projectId: string) => {
+    selectedProjectRef.current = projectId;
+    setMaterials([]);
+    setRevisionId(null);
+    setActiveModalItem(null);
+    setDetailImageFile(null);
+    setNewImageFile(null);
+    setCreatedMaterialId(null);
+    setShowAddModal(false);
     setSelectedProjectId(projectId);
     setShowProjectDropdown(false);
     const proj = projectOptions.find((p) => p.id === projectId);
@@ -238,12 +254,14 @@ export default function InteriorMaterialsPage() {
       setIsLoadingMaterials(false);
       return;
     }
+    const requestId = ++materialsRequest.current;
     setIsLoadingMaterials(true);
     try {
       const url = `/api/interior/materials?projectId=${encodeURIComponent(projectId)}`;
       const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const json: MaterialsApiResponse = await res.json();
+        if (requestId !== materialsRequest.current || selectedProjectRef.current !== projectId) return;
         if (json.success) {
           setRevisionId(json.revisionId ?? null);
           setSpecLockApprovedBy(json.approvedBy || 'Chưa có người duyệt');
@@ -252,11 +270,11 @@ export default function InteriorMaterialsPage() {
           return;
         }
       }
-      setMaterials([]);
+      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) { setMaterials([]); setRevisionId(null); setIsUnlocked(false); setSpecLockApprovedBy('Chưa có người duyệt'); }
     } catch {
-      setMaterials([]);
+      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) { setMaterials([]); setRevisionId(null); setIsUnlocked(false); setSpecLockApprovedBy('Chưa có người duyệt'); }
     } finally {
-      setIsLoadingMaterials(false);
+      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) setIsLoadingMaterials(false);
     }
   }, []);
 
@@ -302,44 +320,56 @@ export default function InteriorMaterialsPage() {
     const resolvedStandard = formItem.standard.trim() || 'TCVN';
     const resolvedDetails = formItem.specDetails.trim() || 'Theo tiêu chuẩn hồ sơ thiết kế thi công';
 
+    const projectId = selectedProjectId;
     try {
-      const res = await fetch('/api/interior/materials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          projectId: selectedProjectId,
-          revisionId,
-          itemCategory: categoryLabel,
-          brand: resolvedBrand,
-          code: formItem.code.trim(),
-          name: formItem.name.trim(),
-          colorTone: formItem.roomArea.trim() || 'Toàn bộ công trình',
-          specDescription: resolvedDetails,
-          supplyType: formItem.supplyType,
-          origin: resolvedOrigin,
-          unit: resolvedUnit,
-          standard: resolvedStandard,
-          approvedForUse: formItem.approvedForUse,
-        }),
-      });
-      if (res.ok) {
-        await fetchMaterials(selectedProjectId);
-        showToast(`Đã thêm vật tư "${formItem.name.trim()}" và đồng bộ CSDL thành công!`, 'success');
-        setShowAddModal(false);
-        setFormItem((prev) => ({
-          ...prev,
-          code: `SPEC-${prev.category.toUpperCase().slice(0, 2)}-0${Math.floor(Math.random() * 90 + 10)}`,
-          name: '',
-          specDetails: '',
-        }));
-      } else {
-        showToast('Không thể lưu vật tư vào CSDL. Vui lòng thử lại.', 'error');
+      let materialId = createdMaterialId;
+      if (!materialId) {
+        const res = await fetch('/api/interior/materials', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId, revisionId, itemCategory: categoryLabel, brand: resolvedBrand,
+            code: formItem.code.trim(), name: formItem.name.trim(),
+            colorTone: formItem.roomArea.trim() || 'Toàn bộ công trình', specDescription: resolvedDetails,
+            supplyType: formItem.supplyType, origin: resolvedOrigin, unit: resolvedUnit,
+            standard: resolvedStandard, approvedForUse: formItem.approvedForUse,
+          }),
+        });
+        const saved = await res.json();
+        if (selectedProjectRef.current !== projectId) return;
+        if (!res.ok || saved.success !== true || typeof saved.data?.[0]?.id !== 'string') throw new Error('Không thể lưu vật tư vào CSDL. Vui lòng thử lại.');
+        materialId = saved.data[0].id as string;
+        setCreatedMaterialId(materialId);
       }
-    } catch {
-      showToast('Lỗi kết nối khi lưu vật tư vào CSDL.', 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
+      if (selectedProjectRef.current !== projectId) return;
+      if (newImageFile) await saveMaterialImage(materialId, projectId, newImageFile);
+      if (selectedProjectRef.current !== projectId) return;
+      await fetchMaterials(projectId);
+      if (selectedProjectRef.current !== projectId) return;
+      showToast(`Đã lưu vật tư "${formItem.name.trim()}"${newImageFile ? ' và ảnh thực tế' : ''}.`, 'success');
+      setShowAddModal(false);
+      setCreatedMaterialId(null);
+      setNewImageFile(null);
+      setFormItem(prev => ({ ...prev, code: '', name: '', specDetails: '' }));
+    } catch (error) {
+      if (selectedProjectRef.current === projectId) showToast(error instanceof Error ? error.message : 'Lỗi kết nối khi lưu vật tư.', 'error');
+    } finally { setIsSubmitting(false); }
+  };
+
+  const handleSaveDetailImage = async () => {
+    if (!activeModalItem || !detailImageFile) return;
+    const itemId = activeModalItem.id;
+    const projectId = selectedProjectId;
+    setIsImageUploading(true);
+    try {
+      const imageUrl = await saveMaterialImage(itemId, projectId, detailImageFile);
+      if (selectedProjectRef.current !== projectId) return;
+      setMaterials(prev => prev.map(item => item.id === itemId ? { ...item, imageUrl } : item));
+      setActiveModalItem(prev => prev?.id === itemId ? { ...prev, imageUrl } : prev);
+      setDetailImageFile(null);
+      showToast('Đã lưu ảnh vật tư thực tế.', 'success');
+    } catch (error) {
+      if (selectedProjectRef.current === projectId) showToast(error instanceof Error ? error.message : 'Không tải được ảnh. Vui lòng thử lại.', 'error');
+    } finally { setIsImageUploading(false); }
   };
 
   // Handle Excel / CSV Import
@@ -544,6 +574,7 @@ export default function InteriorMaterialsPage() {
           <div className="relative inline-block" ref={dropdownRef}>
             <button
               type="button"
+              disabled={isSubmitting || isImageUploading}
               onClick={() => setShowProjectDropdown((prev) => !prev)}
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-all cursor-pointer group"
               title="Nhấn để đổi sang dự án khác"
@@ -630,30 +661,22 @@ export default function InteriorMaterialsPage() {
           {/* Spec Lock Toggle Pill */}
           <button
             type="button"
+            disabled={!revisionId || isSubmitting || isImageUploading}
             onClick={async () => {
-              const nextLocked = isUnlocked;
-              setIsUnlocked(!nextLocked);
-              if (revisionId) {
-                try {
-                  await fetch('/api/interior/materials', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      action: 'toggle_spec_lock',
-                      revisionId,
-                      locked: nextLocked,
-                    }),
-                  });
-                } catch {
-                  // Ignore transient error; UI will reflect next fetch
-                }
-              }
-              showToast(
-                !nextLocked
-                  ? 'Đã mở khóa chế độ Soạn thảo (Draft Revision).'
-                  : 'Đã khóa Spec R1.0 Active.',
-                'info'
-              );
+              if (!revisionId) return;
+              const projectId = selectedProjectId;
+              setIsSubmitting(true);
+              try {
+                const response = await fetch('/api/interior/materials', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'toggle_spec_lock', projectId, revisionId, locked: isUnlocked }),
+                });
+                if (!response.ok) throw new Error('Không thể thay đổi trạng thái phiên bản. Vui lòng kiểm tra quyền và điều kiện duyệt.');
+                await fetchMaterials(projectId);
+                if (selectedProjectRef.current === projectId) showToast('Đã cập nhật trạng thái phiên bản.', 'success');
+              } catch (error) {
+                if (selectedProjectRef.current === projectId) showToast(error instanceof Error ? error.message : 'Không thể cập nhật phiên bản.', 'error');
+              } finally { setIsSubmitting(false); }
             }}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all border cursor-pointer ${
               isUnlocked
@@ -728,7 +751,7 @@ export default function InteriorMaterialsPage() {
           {/* Primary CTA: + Thêm Vật Tư */}
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={() => { setCreatedMaterialId(null); setNewImageFile(null); setShowAddModal(true); }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-bold shadow-xs hover:shadow transition-all cursor-pointer"
             title="Khai báo vật tư chỉ định mới"
           >
@@ -985,7 +1008,7 @@ export default function InteriorMaterialsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(true)}
+                  onClick={() => { setCreatedMaterialId(null); setNewImageFile(null); setShowAddModal(true); }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-bold cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -1004,7 +1027,7 @@ export default function InteriorMaterialsPage() {
             >
               {/* Image Preview with Spec Code overlay */}
               <div className="relative aspect-16/10 bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <img
+                <MaterialImage
                   src={mat.imageUrl}
                   alt={mat.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -1061,7 +1084,7 @@ export default function InteriorMaterialsPage() {
                 {/* Card Button */}
                 <button
                   type="button"
-                  onClick={() => setActiveModalItem(mat)}
+                  onClick={() => { setDetailImageFile(null); setActiveModalItem(mat); }}
                   className="w-full mt-2 py-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -1126,7 +1149,7 @@ export default function InteriorMaterialsPage() {
                     <td className="py-3.5 px-4 text-center">
                       <button
                         type="button"
-                        onClick={() => setActiveModalItem(mat)}
+                        onClick={() => { setDetailImageFile(null); setActiveModalItem(mat); }}
                         className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors"
                         title="Xem chi tiết"
                       >
@@ -1157,7 +1180,8 @@ export default function InteriorMaterialsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setActiveModalItem(null)}
+                disabled={isImageUploading}
+                onClick={() => { setDetailImageFile(null); setActiveModalItem(null); }}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -1167,11 +1191,20 @@ export default function InteriorMaterialsPage() {
             {/* Content */}
             <div className="p-6 overflow-y-auto space-y-5 text-xs text-slate-700 dark:text-slate-300">
               <div className="aspect-16/9 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
-                <img
+                <MaterialImage
                   src={activeModalItem.imageUrl}
                   alt={activeModalItem.name}
                   className="w-full h-full object-cover"
                 />
+              </div>
+
+              <div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+                {isUnlocked ? <>
+                  <MaterialImageField file={detailImageFile} onChange={setDetailImageFile} disabled={isImageUploading} />
+                  <button type="button" disabled={!detailImageFile || isImageUploading} onClick={handleSaveDetailImage} className="rounded-xl bg-[#0f4c3a] px-4 py-2 text-white font-semibold disabled:opacity-50">
+                    {isImageUploading ? 'Đang tải ảnh...' : activeModalItem.imageUrl ? 'Lưu ảnh thay thế' : 'Tải ảnh vật tư'}
+                  </button>
+                </> : <p>Phiên bản thiết kế đã khóa. Ảnh chỉ được bổ sung hoặc thay thế trên phiên bản nháp.</p>}
               </div>
 
               <div>
@@ -1216,7 +1249,8 @@ export default function InteriorMaterialsPage() {
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 flex justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setActiveModalItem(null)}
+                disabled={isImageUploading}
+                onClick={() => { setDetailImageFile(null); setActiveModalItem(null); }}
                 className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 Đóng
@@ -1254,7 +1288,8 @@ export default function InteriorMaterialsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                disabled={isSubmitting}
+                onClick={() => { setShowAddModal(false); setCreatedMaterialId(null); setNewImageFile(null); void fetchMaterials(selectedProjectId); }}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <X className="w-4 h-4" />
@@ -1263,7 +1298,11 @@ export default function InteriorMaterialsPage() {
 
             {/* Form Body */}
             <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <MaterialImageField file={newImageFile} onChange={setNewImageFile} disabled={isSubmitting || Boolean(revisionId && !isUnlocked)} />
+              {revisionId && !isUnlocked && <p className="text-xs text-slate-500">Phiên bản thiết kế đã khóa. Chỉ có thể tải ảnh trên phiên bản nháp.</p>}
+              {createdMaterialId && <p role="status" className="text-xs text-amber-700">Thông tin vật tư đã lưu. Nếu tải ảnh lỗi, bấm Lưu để thử lại ảnh; không tạo thêm vật tư.</p>}
+              <fieldset disabled={isSubmitting || Boolean(createdMaterialId)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
                 {/* Tên vật tư */}
                 <div className="sm:col-span-2">
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
@@ -1437,14 +1476,15 @@ export default function InteriorMaterialsPage() {
                     Đã ký duyệt mẫu thực tế trên bảng Sample Board (Khóa Spec ngay)
                   </label>
                 </div>
-              </div>
+              </fieldset>
             </div>
 
             {/* Footer */}
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 flex justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setShowAddModal(false)}
+                disabled={isSubmitting}
+                onClick={() => { setShowAddModal(false); setCreatedMaterialId(null); setNewImageFile(null); void fetchMaterials(selectedProjectId); }}
                 className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 Hủy
