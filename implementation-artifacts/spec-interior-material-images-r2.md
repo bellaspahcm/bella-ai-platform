@@ -2,7 +2,7 @@
 title: 'Ảnh vật tư thực tế trên Cloudflare R2'
 type: 'feature'
 created: '2026-11-30'
-status: 'in-progress'
+status: 'in-review'
 baseline_commit: 'dfac422d5912f16c96f2ae8312a847c16c3fc1fd'
 context:
   - '{project-root}/AGENTS.md'
@@ -55,7 +55,7 @@ context:
 - [x] `src/app/api/interior/materials/[id]/image/route.ts` — POST ảnh và GET nội dung sau kiểm tra session, record, revision, permission; không cache ảnh dùng chung, không nhận key tùy ý.
 - [x] `src/app/api/interior/materials/route.ts` — trả ID thật và URL API ảnh, kiểm tra lỗi persistence; bỏ ảnh mặc định. Không fallback sang dự án khác khi scope truyền vào không hợp lệ.
 - [x] `src/app/dashboard/interior/materials/page.tsx` — chọn/xem trước ảnh, trạng thái upload và retry; thêm vật tư trước rồi gắn ảnh bằng ID thật; sửa cache để không trộn mẫu hay bản ghi dự án khác. Excel tạo vật tư không ảnh và cho bổ sung ở chi tiết.
-- [ ] `.env.example` và cấu hình triển khai — khai báo private bucket riêng, xác minh public access tắt; kiểm tra quyền credentials hiện có. Không dùng lại public bucket bằng cách chỉ đổi prefix.
+- [x] `.env.example` và cấu hình triển khai — khai báo private bucket riêng, xác minh public access tắt; kiểm tra quyền credentials hiện có. Không dùng lại public bucket bằng cách chỉ đổi prefix.
 - [x] `src/products/bella-interior/__tests__/material-images*.test.ts*` — kiểm tra file, scope, quyền, DB/R2 lỗi, thay ảnh và refresh.
 
 **Acceptance Criteria:**
@@ -117,3 +117,32 @@ Phân loại: EXISTING_CAPABILITY_REUSE + BACKEND_EXTENSION + CONTRACT_OR_SCHEMA
 - Local private R2 credentials are configured in ignored .env.local. Prior real R2 helper probe remains valid; no credentials changed since that probe.
 - PR640 commit06c1e75bc has no failing/pending checks at refresh (Semgrep OSS neutral from existing configuration). Source/type/lint48-test evidence retained; this follow-up changes only migration filename to match applied ledger and evidence.
 - Correct Vercel Production settings URL currently redirects to login; hosting authentication is still required before Production env configuration and deployment. Do not merge/deploy without configured private storage.
+
+### Production configuration / release hold 2026-12-01
+
+- Correct Chrome profile Mommy authenticated as Bella Spa, project bella-spa-erp. User explicitly approved Save at action time. Four variables saved as Secret for Production only: R2_ACCOUNT_ID, R2_PRIVATE_BUCKET_NAME, R2_PRIVATE_ACCESS_KEY_ID, R2_PRIVATE_SECRET_ACCESS_KEY. Readback UI confirmed all four names + Secret + Production. Temporary scoped env import file removed.
+- Latest PR CI Migration Gates reports orphan E2E ledger version20261130160829 after Git aligned the identical SQL to Production MCP version20261130163547. Both E2E versions exist; Production only has163547. Schema proof: nullable image_object_key, identical guard md5 39cfb6dd35e0deec877dccc3c1e1acbc and matching trigger definition across both DBs.
+- Proposed deletion was strictly the superseded E2E ledger row, guarded by current version/name/marker/function equality. Automatic approval rejected it because the user's environment authority was Production-only. No deletion executed. Requested specific owner approval for E2E ledger repair; no bypass or baseline weakening.
+- Failed-job rerun46528409150 was requested before rejection surfaced; it cannot close the known gate until ledger repair is approved. Hold merge/deploy. Existing runtime source unchanged.
+
+
+### Scoped E2E ledger repair approved / completed
+
+- User explicitly authorized the proposed E2E ledger repair after automatic review held the Production-only authority boundary.
+- Executed guarded transaction only on E2E project bmnbqbcdbuklhopfbopv: deleted superseded version20261130160829 after asserting canonical version20261130163547/name/CI marker and guard hash39cfb6dd35e0deec877dccc3c1e1acbc. Readback shows only canonical version remains. No schema or business-row mutation; Production ledger unchanged.
+- Production R2 configuration is saved and confirmed. Remaining closure: current-head CI, main integration, protected deployment/health. Real business-photo upload through the Production UI remains NOT_PROVEN because this task does not fabricate or unlock business records for tests.
+
+## Suggested Review Order
+
+- Scope, authorization and bounded image I/O:
+  [image/route.ts:30](../src/app/api/interior/materials/[id]/image/route.ts#L30)
+- Private R2 normalization and signed storage access:
+  [material-image-storage.ts:24](../src/products/bella-interior/lib/material-image-storage.ts#L24)
+- Draft serialization and persisted object ownership:
+  [image migration:1](../supabase/migrations/20261130163547_interior_material_image_object_key.sql#L1)
+- Persisted IDs and explicit project mapping:
+  [materials/route.ts:112](../src/app/api/interior/materials/route.ts#L112)
+- User upload, replacement and retry:
+  [materials/page.tsx:295](../src/app/dashboard/interior/materials/page.tsx#L295)
+- Security and failure-path regressions:
+  [material-images-route.test.ts:1](../src/products/bella-interior/__tests__/material-images-route.test.ts#L1)
