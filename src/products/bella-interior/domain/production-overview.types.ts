@@ -1,8 +1,7 @@
 /**
  * Bella Interior OS — Canonical Production & Workshop Analytics Types
  *
- * Single Source of Truth for Platform Manufacturing coordination,
- * 7-stage cabinetry workshop pipeline, and production capacity analytics.
+ * Interior production tracking read model. Missing measurements stay unavailable.
  * Enforces Zero UI Calculation: All values, percentages, SVG coordinates,
  * badge styles, and labels are computed server-side in the Canonical Domain Service.
  *
@@ -58,6 +57,7 @@ export interface ProductionWorkflowStage {
   iconBgClass: string;
   iconColorClass: string;
   borderClass: string;
+  itemCount: number;
 }
 
 export interface StageEfficiencyItem {
@@ -68,8 +68,9 @@ export interface StageEfficiencyItem {
 }
 
 export interface ProductionEfficiencyMetrics {
+  unavailableReason?: string;
   title: string;
-  overallRate: number;
+  overallRate: number | null;
   overallRateFormatted: string;
   overallRateLabel: string;
   trendLabel: string;
@@ -91,6 +92,7 @@ export interface ProductionTimelinePoint {
 }
 
 export interface ProductionTimelineChart {
+  unavailableReason?: string;
   title: string;
   range: string;
   availableRanges: string[];
@@ -102,14 +104,18 @@ export interface ProductionTimelineChart {
   actualSvgPath: string;
 }
 
-export type ProductionOrderStatus = 'in_production' | 'delayed' | 'warning' | 'on_schedule';
+export type ProductionOrderStatus = 'order_released' | 'in_production' | 'partially_packed'
+  | 'ready_for_dispatch' | 'dispatched' | 'completed' | 'cancelled' | 'unknown';
 
 export interface ProductionOrderTableRow {
   id: string;
+  recordId: string;
+  isDelayed: boolean;
+  workshopManagerName: string | null;
   project: string;
   roomCategory: string;
   currentStageName: string;
-  progressPercent: number;
+  progressPercent: number | null;
   progressFormatted: string;
   progressBarColor: string;
   deadlineFormatted: string;
@@ -152,6 +158,7 @@ export interface WorkshopCapacityItem {
 }
 
 export interface ProductionOverviewResponse {
+  realtimeScope: { tenantId: string; projectId: string | null };
   projectHeader: ProductionProjectHeader;
   availableProjects: Array<{ id: string; label: string; code: string }>;
   architectureNotice: ProductionArchitectureNotice;
@@ -173,6 +180,7 @@ export interface ProductionOverviewResponse {
     items: ProductionAlertItem[];
   };
   workshopCapacities: {
+    unavailableReason?: string;
     title: string;
     detailLabel: string;
     yAxisLabels: string[];

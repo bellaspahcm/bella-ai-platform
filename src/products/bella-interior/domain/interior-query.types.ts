@@ -8,6 +8,7 @@
 
 export interface RawInteriorProject {
   id: string;
+  created_at?: string | null;
   code?: string | null;
   name: string;
   customer_name?: string | null;
@@ -58,6 +59,7 @@ export interface RawInteriorPunchListItem {
 
 export interface RawInteriorProductionOrder {
   id: string;
+  tenant_id?: string;
   order_number?: string | null;
   status?: string | null;
   scheduled_start_date?: string | null;
@@ -68,7 +70,23 @@ export interface RawInteriorProductionOrder {
   mode?: string | null;
   subcontractor_name?: string | null;
   project_id?: string;
+  created_at?: string | null;
+  created_by_name?: string | null;
+  started_at?: string | null;
+  started_by_name?: string | null;
+  completed_at?: string | null;
+  completed_by_name?: string | null;
+  status_history?: unknown;
   interior_projects?: { id?: string; code?: string; name?: string; customer_name?: string } | null;
+}
+
+export interface RawInteriorProductionOrderItem {
+  id: string;
+  tenant_id: string;
+  production_order_id: string;
+  room_zone_name: string | null;
+  item_name: string | null;
+  current_stage: string | null;
 }
 
 export interface InteriorQueryChain<T> extends PromiseLike<{ data: T[] | null; error: unknown }> {
@@ -76,6 +94,9 @@ export interface InteriorQueryChain<T> extends PromiseLike<{ data: T[] | null; e
   order(column: string, options?: { ascending?: boolean }): InteriorQueryChain<T>;
   eq(column: string, value: unknown): InteriorQueryChain<T>;
   limit(count: number): InteriorQueryChain<T>;
+  in(column: string, values: readonly string[]): InteriorQueryChain<T>;
+  range(from: number, to: number): InteriorQueryChain<T>;
+  gt(column: string, value: string): InteriorQueryChain<T>;
 }
 
 export interface InteriorQueryClient {

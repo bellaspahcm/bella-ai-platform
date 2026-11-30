@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
-import { InteriorProductionAnalyticsService } from '@/products/bella-interior/services/interior-production-analytics.service';
+import { InteriorProductionAnalyticsService, InteriorProductionProjectNotFoundError } from '@/products/bella-interior/services/interior-production-analytics.service';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +25,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     }, {
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
-  } catch {
-    return NextResponse.json({ success: false, error: 'INTERIOR_PRODUCTION_ANALYTICS_FAILED' }, { status: 500 });
+  } catch (error) {
+    const notFound = error instanceof InteriorProductionProjectNotFoundError;
+    return NextResponse.json({ success: false, error: notFound ? 'INTERIOR_PRODUCTION_PROJECT_NOT_FOUND' : 'INTERIOR_PRODUCTION_ANALYTICS_FAILED' }, {
+      status: notFound ? 404 : 500, headers: { 'Cache-Control': 'no-store, max-age=0' },
+    });
   }
 }
