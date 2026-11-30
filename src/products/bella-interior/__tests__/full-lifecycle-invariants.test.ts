@@ -332,14 +332,9 @@ describe('Bella Interior — Full Lifecycle Invariants', () => {
   });
 
   describe('5. Analytics Services Read-Model Contracts', () => {
-    it('InteriorProductionAnalyticsService returns full canonical overview', () => {
-      const overview = InteriorProductionAnalyticsService.getProductionOverview();
-      expect(overview).toBeDefined();
-      expect(overview.kpis).toBeDefined();
-      expect(overview.workflowStages).toBeInstanceOf(Array);
-      expect(overview.workflowStages.length).toBe(7); // 7-stage cabinetry pipeline
-      expect(overview.ordersTable).toBeDefined();
-      expect(overview.ordersTable.rows).toBeInstanceOf(Array);
+    it('production analytics requires an authorized DB context instead of returning sample data', async () => {
+      await expect(InteriorProductionAnalyticsService.getProductionOverview())
+        .rejects.toThrow('INTERIOR_PRODUCTION_CONTEXT_REQUIRED');
     });
 
     it('InteriorInstallationAnalyticsService returns full installation overview', () => {

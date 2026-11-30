@@ -3,7 +3,7 @@
 /**
  * Bella Interior OS — Điều phối Sản xuất xưởng (Platform Manufacturing)
  *
- * Executive Production Dashboard — 7-Stage Workshop Pipeline & Analytics.
+ * Production tracking dashboard with persisted stage distribution.
  * Canonical truth: InteriorProductionAnalyticsService → /api/interior/production/analytics
  * Zero UI Calculation: all formatting, colors, SVG paths pre-computed server-side.
  *
@@ -13,10 +13,12 @@
  * - Light theme: bg-[#F8FAFC], green primary #2D7A4F
  */
 
-import React, { Fragment, useState, useEffect, useCallback, useRef } from 'react';
+import React, { Fragment, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import type { ProductionOverviewResponse, ProductionOrderTableRow } from '@/products/bella-interior/domain/production-overview.types';
+import type { ProductionOrderTableRow } from '@/products/bella-interior/domain/production-overview.types';
 import OperationalAuditTrailCard from '@/components/interior/OperationalAuditTrailCard';
+import { useProductionOverview } from '@/products/bella-interior/lib/use-production-overview';
+import { PremiumSelect } from '@/components/ui/PremiumSelect';
 
 // ─── Icon Components (inline SVG, zero deps) ─────────────────────────────────
 
@@ -236,43 +238,27 @@ function AlertIcon({ iconType, className }: { iconType: string; className?: stri
   );
 }
 
+function MissingMeasurement({ reason }: { reason?: string }) {
+  return <div className="flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-6 py-8 text-center">
+    <p className="text-sm font-medium text-slate-600">Chưa có dữ liệu</p>
+    <p className="mt-2 max-w-sm text-xs text-slate-500 leading-relaxed">{reason}</p>
+  </div>;
+}
+
 // ─── Main Page Component ──────────────────────────────────────────────────────
 
 export default function ProductionDashboardPage() {
-  const [data, setData] = useState<ProductionOverviewResponse | null>(null);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const { data, availableProjects, hasLoaded, error, selectedProjectId, selectProject, refresh, connection, reconnect } = useProductionOverview();
   const [activeTab, setActiveTab] = useState('all');
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
-  const [selectedAuditOrder, setSelectedAuditOrder] = useState<ProductionOrderTableRow | null>(null);
-  const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
-  const [projectSearchQuery, setProjectSearchQuery] = useState<string>('');
+  const [auditOrderId, setAuditOrderId] = useState<string | null>(null);
+  const [showProjectDropdown, setShowProjectDropdown] = useState(false);
+  const [projectSearchQuery, setProjectSearchQuery] = useState('');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  const fetchData = useCallback(async (projId?: string) => {
-    try {
-      const q = projId ? `?projectId=${encodeURIComponent(projId)}` : '';
-      const res = await fetch(`/api/interior/production/analytics${q}`, { cache: 'no-store' });
-      if (res.ok) {
-        const json = await res.json() as { success: boolean; data: { overview: ProductionOverviewResponse } };
-        if (json.success && json.data?.overview) {
-          setData(json.data.overview);
-          if (!projId && json.data.overview.projectHeader?.id) {
-            setSelectedProjectId(json.data.overview.projectHeader.id);
-          }
-          return;
-        }
-      }
-      setData(null);
-    } catch {
-      setData(null);
-    } finally {
-      setHasLoaded(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchData(selectedProjectId || undefined);
-  }, [fetchData, selectedProjectId]);
+  const selectedAuditOrder = data?.ordersTable.rows.find(row => row.recordId === auditOrderId) ?? null;
+  const setSelectedAuditOrder = (row: ProductionOrderTableRow | null) => setAuditOrderId(row?.recordId ?? null);
 
   // Click outside listener for project selector dropdown
   useEffect(() => {
@@ -300,9 +286,12 @@ export default function ProductionDashboardPage() {
   if (!data) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-8">
-        <p role="alert" className="max-w-lg text-center text-sm text-slate-600">
-          Dữ liệu sản xuất chưa khả dụng hoặc bạn chưa được cấp quyền đọc.
-        </p>
+        <div role="alert" className="max-w-lg text-center text-sm text-slate-600 space-y-3">
+          <p>Dữ liệu sản xuất chưa khả dụng hoặc bạn chưa được cấp quyền đọc.</p>
+          <button type="button" onClick={() => void refresh()} className="px-4 py-2 rounded-lg border border-slate-200">Thử lại</button>
+          {availableProjects.length > 0 && <PremiumSelect ariaLabel="Chọn dự án khác" value={selectedProjectId}
+            onChange={selectProject} options={availableProjects.map(project => ({ value: project.id, label: project.label }))} />}
+        </div>
       </div>
     );
   }
@@ -316,16 +305,12 @@ export default function ProductionDashboardPage() {
     return p.label.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
   });
 
-  // ─── Chart SVG dimensions (must match service constants) ────────────────
-  const SVG_W = 320;
-  const SVG_H = 100;
-  const PAD_X = 20;
-  const PAD_Y = 10;
-
-  // ─── Donut SVG ──────────────────────────────────────────────────────────
-  const DONUT_R = 52;
-  const DONUT_CX = 70;
-  const DONUT_CY = 70;
+  const search = orderSearch.trim().toLocaleLowerCase('vi');
+  const filteredRows = ordersTable.rows.filter(row =>
+    (activeTab === 'all' || (activeTab === 'delayed' ? row.isDelayed : row.status === activeTab)) &&
+    (statusFilter === 'all' || row.status === statusFilter) &&
+    (!search || `${row.id} ${row.project} ${row.roomCategory} ${row.currentStageName}`.toLocaleLowerCase('vi').includes(search))
+  );
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
@@ -390,10 +375,13 @@ export default function ProductionDashboardPage() {
                         key={p.id}
                         type="button"
                         onClick={() => {
-                          setSelectedProjectId(p.id);
+                          selectProject(p.id);
+                          setAuditOrderId(null);
+                          setActiveTab('all');
+                          setStatusFilter('all');
+                          setOrderSearch('');
                           setShowProjectDropdown(false);
                           setProjectSearchQuery('');
-                          void fetchData(p.id);
                         }}
                         className={`w-full text-left p-2 rounded-lg flex items-center justify-between transition-colors text-xs cursor-pointer ${
                           isSelected
@@ -417,7 +405,7 @@ export default function ProductionDashboardPage() {
 
         {/* Action buttons */}
         <button
-          onClick={() => void fetchData(selectedProjectId || undefined)}
+          onClick={() => void refresh()}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
         >
           <IconRefresh className="w-4 h-4" />
@@ -439,6 +427,12 @@ export default function ProductionDashboardPage() {
           <IconBarChart2 className="w-4 h-4" />
           Tiến Độ Lắp Đặt Hiện Trường
         </Link>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-500" role="status">
+        <span>{connection === 'live' ? 'Đang cập nhật trực tiếp' : connection === 'connecting' ? 'Đang kết nối cập nhật trực tiếp…' : 'Mất kết nối cập nhật trực tiếp'}</span>
+        {connection === 'disconnected' && <button type="button" onClick={reconnect} className="underline">Kết nối lại</button>}
+        {error && <span role="alert" className="text-amber-700">Chưa tải được dữ liệu mới. Đang hiển thị lần tải trước; hãy thử Làm mới.</span>}
       </div>
 
       {/* ═══ ARCHITECTURE NOTICE BANNER ═══════════════════════════════════════ */}
@@ -496,18 +490,18 @@ export default function ProductionDashboardPage() {
                 )}
               </div>
               {/* Sparkline */}
-              <svg width="80" height="28" viewBox="0 0 80 28" className="opacity-50">
+              {kpi.sparklineSvgPath && <svg width="80" height="28" viewBox="0 0 80 28" className="opacity-50">
                 <path d={kpi.sparklineSvgPath} fill="none"
                   stroke={kpi.iconName === 'alert-triangle' ? '#f59e0b' : '#2D7A4F'}
                   strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              </svg>}
             </div>
             <div className="text-3xl font-bold text-slate-800 mb-1">{kpi.formattedValue}</div>
             <div className="text-xs text-slate-500 mb-1">{kpi.label}</div>
-            <div className={`text-xs font-medium ${kpi.trendColorClass} flex items-center gap-0.5`}>
+            {kpi.trendLabel && <div className={`text-xs font-medium ${kpi.trendColorClass} flex items-center gap-0.5`}>
               <span>{kpi.trendDirection === 'up' ? '↑' : '↓'}</span>
               <span>{kpi.trendLabel}</span>
-            </div>
+            </div>}
           </div>
         ))}
       </div>
@@ -519,13 +513,13 @@ export default function ProductionDashboardPage() {
             <div className="w-7 h-7 rounded-lg bg-green-100 flex items-center justify-center">
               <IconSettings className="w-4 h-4 text-[#2D7A4F]" />
             </div>
-            <h2 className="text-sm font-semibold text-slate-800">Quy trình sản xuất 7 công đoạn</h2>
+            <h2 className="text-sm font-semibold text-slate-800">Phân bố hạng mục theo công đoạn</h2>
           </div>
-          <button className="text-xs text-[#2D7A4F] hover:underline font-medium">Xem chi tiết →</button>
+          <a href="#production-orders" className="text-xs text-[#2D7A4F] hover:underline font-medium">Xem lệnh sản xuất →</a>
         </div>
 
         <div className="flex items-center justify-between gap-1 overflow-x-auto pb-2">
-          {workflowStages.map((stage, idx) => (
+          {workflowStages.map((stage) => (
             <div key={stage.key} className="flex items-center">
               {/* Stage node */}
               <div className="flex flex-col items-center gap-2 min-w-[72px]">
@@ -538,7 +532,7 @@ export default function ProductionDashboardPage() {
                 </div>
                 <div className="text-center">
                   <div className="text-[10px] font-medium text-slate-700 leading-tight text-center whitespace-nowrap">
-                    {stage.stageNumber}. {stage.label}
+                    {stage.label}
                   </div>
                   {stage.statusBadge && (
                     <span className="mt-0.5 inline-block px-1.5 py-0.5 text-[9px] font-medium bg-green-100 text-green-700 rounded-full">
@@ -548,172 +542,37 @@ export default function ProductionDashboardPage() {
                 </div>
               </div>
 
-              {/* Arrow connector */}
-              {idx < workflowStages.length - 1 && (
-                <div className="mx-1 text-slate-300 text-lg font-light select-none">→</div>
-              )}
+
             </div>
           ))}
         </div>
       </div>
 
-      {/* ═══ EFFICIENCY + TIMELINE ROW ═══════════════════════════════════════ */}
+      {/* Measurement panels preserve missing data rather than draw sample series. */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-5">
-        {/* Efficiency Donut */}
         <div className="lg:col-span-5 bg-white rounded-xl border border-slate-100 p-5 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
-            <div className="w-7 h-7 rounded-lg bg-green-100 flex items-center justify-center">
-              <IconBarChart2 className="w-4 h-4 text-[#2D7A4F]" />
-            </div>
+            <IconBarChart2 className="w-5 h-5 text-[#2D7A4F]" />
             <h2 className="text-sm font-semibold text-slate-800">{efficiencyMetrics.title}</h2>
           </div>
-
-          <div className="flex items-center gap-6">
-            {/* Donut */}
-            <div className="relative shrink-0">
-              <svg width="140" height="140" viewBox="0 0 140 140">
-                {/* Background track */}
-                <circle
-                  cx={DONUT_CX} cy={DONUT_CY} r={DONUT_R}
-                  fill="none" stroke="#e2e8f0" strokeWidth="14"
-                />
-                {/* Filled arc */}
-                <circle
-                  cx={DONUT_CX} cy={DONUT_CY} r={DONUT_R}
-                  fill="none" stroke="#2D7A4F" strokeWidth="14"
-                  strokeLinecap="round"
-                  strokeDasharray={efficiencyMetrics.donutDashArray}
-                  strokeDashoffset={efficiencyMetrics.donutDashOffset}
-                  transform={`rotate(-90 ${DONUT_CX} ${DONUT_CY})`}
-                />
-                {/* Center label */}
-                <text x={DONUT_CX} y={DONUT_CY - 6} textAnchor="middle" className="interior-chart-title font-bold" fontSize="22" fontWeight="700">
-                  {efficiencyMetrics.overallRateFormatted}
-                </text>
-                <text x={DONUT_CX} y={DONUT_CY + 14} textAnchor="middle" className="interior-chart-label" fontSize="10">
-                  {efficiencyMetrics.overallRateLabel}
-                </text>
-              </svg>
-              <div className={`text-center text-xs font-medium ${efficiencyMetrics.trendColorClass} -mt-2`}>
-                ↑ {efficiencyMetrics.trendLabel}
-              </div>
-            </div>
-
-            {/* Stage bars */}
-            <div className="flex-1 space-y-3">
-              {efficiencyMetrics.stages.map((stage) => (
-                <div key={stage.stageName}>
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="text-slate-600">{stage.stageName}</span>
-                    <span className="font-medium text-slate-800">{stage.percentageFormatted}</span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{ width: stage.percentageFormatted, backgroundColor: stage.barColor }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <MissingMeasurement reason={efficiencyMetrics.unavailableReason} />
         </div>
-
-        {/* Timeline Chart */}
         <div className="lg:col-span-7 bg-white rounded-xl border border-slate-100 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-4 gap-3">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-green-100 flex items-center justify-center">
-                <IconLineChart className="w-4 h-4 text-[#2D7A4F]" />
-              </div>
+              <IconLineChart className="w-5 h-5 text-[#2D7A4F]" />
               <h2 className="text-sm font-semibold text-slate-800">{timelineChart.title}</h2>
             </div>
-            <div className="flex items-center gap-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 cursor-pointer">
-              {timelineChart.range}
-              <IconChevronDown className="w-3 h-3 ml-0.5" />
-            </div>
+            <button type="button" disabled title="Chưa có dữ liệu chuỗi thời gian" className="flex items-center gap-1 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-500 cursor-not-allowed">
+              {timelineChart.range}<IconChevronDown className="w-3 h-3" />
+            </button>
           </div>
-
-          {/* Legend */}
-          <div className="flex items-center gap-4 mb-3">
-            <div className="flex items-center gap-1.5">
-              <div className="w-6 h-0.5 bg-slate-300 border-dashed border-t-2 border-slate-300" />
-              <span className="text-xs text-slate-500">{timelineChart.legendPlanned}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <div className="w-6 h-0.5 bg-[#2D7A4F]" />
-              <span className="text-xs text-slate-500">{timelineChart.legendActual}</span>
-            </div>
-          </div>
-
-          {/* SVG Chart */}
-          <div className="relative">
-            <svg
-              viewBox={`0 0 ${SVG_W} ${SVG_H}`}
-              className="w-full h-auto"
-            >
-              {/* Y-axis grid lines */}
-              {[0, 25, 50, 75, 100].map((pct) => {
-                const y = PAD_Y + ((100 - pct) / 100) * (SVG_H - 2 * PAD_Y);
-                return (
-                  <line key={pct} x1={PAD_X} y1={y} x2={SVG_W - PAD_X} y2={y}
-                    stroke="#e2e8f0" strokeWidth="0.5" />
-                );
-              })}
-
-              {/* Planned path (dashed) */}
-              <path
-                d={timelineChart.plannedSvgPath}
-                fill="none" stroke="#94a3b8" strokeWidth="1.5"
-                strokeDasharray="4,3" strokeLinecap="round" strokeLinejoin="round"
-              />
-
-              {/* Actual path (solid green) */}
-              <path
-                d={timelineChart.actualSvgPath}
-                fill="none" stroke="#2D7A4F" strokeWidth="2"
-                strokeLinecap="round" strokeLinejoin="round"
-              />
-
-              {/* Area fill under actual */}
-              <path
-                d={`${timelineChart.actualSvgPath} L ${(SVG_W - PAD_X).toFixed(1)} ${SVG_H - PAD_Y} L ${PAD_X} ${SVG_H - PAD_Y} Z`}
-                fill="url(#prodGradient)" opacity="0.15"
-              />
-              <defs>
-                <linearGradient id="prodGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2D7A4F" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#2D7A4F" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-
-              {/* Data points */}
-              {timelineChart.points.map((pt) => (
-                <circle key={pt.dayLabel} cx={pt.xCoord} cy={pt.yActualCoord}
-                  r="3" fill="#2D7A4F" stroke="white" strokeWidth="1.5" />
-              ))}
-
-              {/* X-axis labels */}
-              {timelineChart.points.map((pt) => (
-                <text key={`lbl-${pt.dayLabel}`} x={pt.xCoord} y={SVG_H - 1}
-                  textAnchor="middle" fontSize="7" className="interior-chart-label">
-                  {pt.dayLabel}
-                </text>
-              ))}
-            </svg>
-
-            {/* Y-axis labels (absolute positioned) */}
-            <div className="absolute left-0 top-0 h-full flex flex-col justify-between text-[9px] text-slate-400 py-2 -translate-x-1">
-              {timelineChart.yAxisLabels.map((lbl) => (
-                <span key={lbl}>{lbl}</span>
-              ))}
-            </div>
-          </div>
+          <MissingMeasurement reason={timelineChart.unavailableReason} />
         </div>
       </div>
 
       {/* ═══ PRODUCTION ORDERS TABLE ══════════════════════════════════════════ */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-sm mb-5">
+      <div id="production-orders" className="bg-white rounded-xl border border-slate-100 shadow-sm mb-5">
         {/* Table header */}
         <div className="p-4 border-b border-slate-100">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -730,17 +589,25 @@ export default function ProductionDashboardPage() {
                 <input
                   type="text"
                   placeholder={ordersTable.searchPlaceholder}
+                  aria-label="Tìm kiếm lệnh sản xuất"
+                  value={orderSearch}
+                  onChange={event => setOrderSearch(event.target.value)}
                   className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:ring-1 focus:ring-[#2D7A4F] w-52"
                 />
               </div>
               {/* Filter */}
-              <button className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-600 hover:bg-slate-50">
+              <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(value => !value)} className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-600 hover:bg-slate-50">
                 <IconFilter className="w-3.5 h-3.5" />
                 {ordersTable.filterLabel}
               </button>
             </div>
           </div>
 
+          {showFilters && <div className="mb-3 max-w-xs">
+            <PremiumSelect ariaLabel="Lọc trạng thái lệnh" value={statusFilter} onChange={setStatusFilter}
+              options={[{ value: 'all', label: 'Tất cả trạng thái' }, ...[...new Map(ordersTable.rows.map(row => [row.status, row.statusLabel])).entries()].map(([value, label]) => ({ value, label }))]}
+              buttonClassName="py-2 text-xs" />
+          </div>}
           {/* Tabs */}
           <div className="flex gap-1">
             {ordersTable.tabs.map((tab) => (
@@ -777,28 +644,27 @@ export default function ProductionDashboardPage() {
               </tr>
             </thead>
             <tbody className="whitespace-nowrap">
-              {ordersTable.rows
-                .filter((row) => activeTab === 'all' || row.status === activeTab || (activeTab === 'delayed' && row.status === 'delayed'))
-                .map((row, idx) => (
-                  <tr key={row.id} className={`border-b border-slate-50 hover:bg-slate-50 transition-colors ${idx % 2 === 0 ? '' : 'bg-slate-50/40'}`}>
+              {filteredRows.length === 0 && <tr><td colSpan={10} className="p-8 text-center text-sm text-slate-500">Không có lệnh sản xuất phù hợp.</td></tr>}
+              {filteredRows.map((row, idx) => (
+                  <tr key={row.recordId} className={`border-b border-slate-50 hover:bg-slate-50 transition-colors ${idx % 2 === 0 ? '' : 'bg-slate-50/40'}`}>
                     <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">{row.id}</td>
                     <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">{row.project}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{row.roomCategory}</td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{row.currentStageName}</td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        {row.progressPercent !== null && <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full"
                             style={{ width: row.progressFormatted, backgroundColor: row.progressBarColor }}
                           />
-                        </div>
+                        </div>}
                         <span className="text-slate-700 font-medium">{row.progressFormatted}</span>
                       </div>
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs">
-                      <div className="font-semibold text-slate-800">{row.startedByName || row.createdByName || 'Quản lý xưởng'}</div>
-                      <div className="text-[10px] text-slate-400">Tạo: {row.createdByName || 'BP Thiết Kế'}</div>
+                      <div className="font-semibold text-slate-800">{row.workshopManagerName || 'Chưa có dữ liệu'}</div>
+                      <div className="text-[10px] text-slate-400">Tạo: {row.createdByName || 'Chưa có dữ liệu'}</div>
                     </td>
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{row.deadlineFormatted}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-xs">
@@ -815,6 +681,7 @@ export default function ProductionDashboardPage() {
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${row.statusBadgeClass}`}>
                         {row.statusLabel}
                       </span>
+                      {row.isDelayed && <span className="block mt-1 text-[10px] text-amber-700">Trễ hạn</span>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <button
@@ -844,10 +711,11 @@ export default function ProductionDashboardPage() {
               </div>
               <h2 className="text-sm font-semibold text-slate-800">{alerts.title}</h2>
             </div>
-            <button className="text-xs text-[#2D7A4F] hover:underline font-medium">{alerts.viewAllLabel}</button>
+            <a href="#production-orders" onClick={() => { setActiveTab('delayed'); setStatusFilter('all'); setOrderSearch(''); }} className="text-xs text-[#2D7A4F] hover:underline font-medium">{alerts.viewAllLabel}</a>
           </div>
 
           <div className="space-y-3">
+            {alerts.items.length === 0 && <p className="text-xs text-slate-500 py-8 text-center">Không có lệnh trễ hạn trong dữ liệu hiện tại.</p>}
             {alerts.items.map((alert) => (
               <div
                 key={alert.id}
@@ -878,36 +746,10 @@ export default function ProductionDashboardPage() {
               </div>
               <h2 className="text-sm font-semibold text-slate-800">{workshopCapacities.title}</h2>
             </div>
-            <button className="text-xs text-[#2D7A4F] hover:underline font-medium">{workshopCapacities.detailLabel}</button>
+            <button type="button" disabled className="text-xs text-slate-400 cursor-not-allowed">{workshopCapacities.detailLabel}</button>
           </div>
 
-          {/* Bar chart */}
-          <div className="flex items-end justify-around gap-3 h-36 relative">
-            {/* Y-axis labels */}
-            <div className="absolute left-0 top-0 bottom-0 flex flex-col justify-between text-[9px] text-slate-400">
-              {workshopCapacities.yAxisLabels.map((lbl) => <span key={lbl}>{lbl}</span>)}
-            </div>
-
-            {/* Bars */}
-            <div className="flex items-end justify-around gap-4 h-full flex-1 pl-6">
-              {workshopCapacities.workshops.map((ws) => (
-                <div key={ws.workshopName} className="flex flex-col items-center gap-1.5 flex-1">
-                  <div className="text-xs font-semibold text-slate-700">{ws.capacityFormatted}</div>
-                  <div className="w-full flex items-end" style={{ height: '100px' }}>
-                    <div
-                      className="w-full rounded-t-md transition-all"
-                      style={{
-                        height: `${ws.heightPercent}%`,
-                        backgroundColor: ws.barColor,
-                        minHeight: '8px',
-                      }}
-                    />
-                  </div>
-                  <div className="text-[10px] text-slate-500 text-center">{ws.workshopName}</div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <MissingMeasurement reason={workshopCapacities.unavailableReason} />
         </div>
       </div>
 
@@ -935,16 +777,18 @@ export default function ProductionDashboardPage() {
 
             <OperationalAuditTrailCard
               createdAt={selectedAuditOrder.createdAt}
-              createdByName={selectedAuditOrder.createdByName}
+              createdByName={selectedAuditOrder.createdByName || 'Chưa có dữ liệu'}
               startedAt={selectedAuditOrder.startedAt}
-              startedByName={selectedAuditOrder.startedByName}
+              startedByName={selectedAuditOrder.startedByName || 'Chưa có dữ liệu'}
               completedAt={selectedAuditOrder.completedAt}
-              completedByName={selectedAuditOrder.completedByName}
-              executionDuration={selectedAuditOrder.executionDuration}
+              completedByName={selectedAuditOrder.completedByName || 'Chưa có dữ liệu'}
+              executionDuration={selectedAuditOrder.executionDuration || 'Chưa có dữ liệu'}
+              missingDataLabel="Chưa có dữ liệu"
               statusHistory={selectedAuditOrder.statusHistory}
               status={selectedAuditOrder.status}
               title="Dấu vết thời gian &amp; Lịch sử sản xuất xưởng"
             />
+            {!selectedAuditOrder.statusHistory?.length && <p className="text-xs text-slate-500">Chưa có lịch sử chuyển trạng thái được ghi nhận.</p>}
 
             <div className="pt-2 flex justify-end">
               <button

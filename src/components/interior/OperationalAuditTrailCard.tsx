@@ -17,6 +17,7 @@ import {
 } from '@/products/bella-interior/lib/operational-audit-trail';
 
 export interface OperationalAuditTrailCardProps {
+  readonly missingDataLabel?: string;
   readonly createdAt?: string | null;
   readonly createdByName?: string | null;
   readonly startedAt?: string | null;
@@ -31,6 +32,7 @@ export interface OperationalAuditTrailCardProps {
 }
 
 export default function OperationalAuditTrailCard({
+  missingDataLabel,
   createdAt,
   createdByName,
   startedAt,
@@ -100,7 +102,7 @@ export default function OperationalAuditTrailCard({
           <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <Clock className="w-2.5 h-2.5 text-amber-500 shrink-0" />
             <span className="truncate">
-              {startedAt ? formatAuditTimestamp(startedAt) : 'Chờ triển khai'}
+              {startedAt ? formatAuditTimestamp(startedAt) : missingDataLabel || 'Chờ triển khai'}
             </span>
           </div>
         </div>
@@ -112,12 +114,12 @@ export default function OperationalAuditTrailCard({
             <span>Người duyệt hoàn thành</span>
           </div>
           <div className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">
-            {isCompleted ? completedByName || 'Hội đồng nghiệm thu' : '— (Chờ duyệt)'}
+            {isCompleted ? completedByName || missingDataLabel || 'Hội đồng nghiệm thu' : missingDataLabel || '— (Chờ duyệt)'}
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
             <span className="truncate">
-              {completedAt ? formatAuditTimestamp(completedAt) : 'Chưa hoàn thành'}
+              {completedAt ? formatAuditTimestamp(completedAt) : missingDataLabel || 'Chưa hoàn thành'}
             </span>
           </div>
         </div>
@@ -154,7 +156,7 @@ export default function OperationalAuditTrailCard({
                   <div className="flex-1">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {h.actorName || 'Quản lý'}{' '}
+                        {h.actorName || missingDataLabel || 'Quản lý'}{' '}
                         <span className="font-normal text-slate-500 dark:text-slate-400">
                           (
                           {h.action === 'created'
