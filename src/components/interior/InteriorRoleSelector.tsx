@@ -60,11 +60,11 @@ export function InteriorRoleSelector({ enabled, className = '' }: InteriorRoleSe
     : 'Vai trò hiện tại';
 
   return (
-    <div className={`px-3 mb-2 relative z-30 ${className}`} ref={containerRef}>
+    <div className={`interior-role-selector px-3 mb-2 relative z-30 ${className}`} ref={containerRef}>
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${
+        className={`interior-role-selector-trigger w-full flex items-center justify-between gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer shadow-2xs ${simulatedRole ? 'is-simulated' : ''} ${
           simulatedRole
             ? 'bg-amber-500/15 border-amber-400/60 text-amber-900 dark:text-amber-200 ring-1 ring-amber-400/30'
             : 'bg-white/80 dark:bg-slate-900/80 border-slate-200/90 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-900'
@@ -90,7 +90,7 @@ export function InteriorRoleSelector({ enabled, className = '' }: InteriorRoleSe
       </button>
 
       {isOpen && (
-        <div className="absolute left-3 right-3 top-full mt-1.5 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="interior-role-selector-menu absolute left-3 right-3 top-full mt-1.5 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 z-50 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
           {/* Header */}
           <div className="p-2.5 px-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-1.5">
@@ -129,7 +129,7 @@ export function InteriorRoleSelector({ enabled, className = '' }: InteriorRoleSe
                     setSimulatedInteriorRole(r.roleKey);
                     setIsOpen(false);
                   }}
-                  className={`w-full text-left px-2.5 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                className={`interior-role-selector-option w-full text-left px-2.5 py-2 rounded-xl transition-colors flex items-center justify-between gap-2 cursor-pointer ${isSelected ? 'is-selected' : ''} ${
                     isSelected
                       ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
                       : 'hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300'

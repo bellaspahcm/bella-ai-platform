@@ -366,14 +366,14 @@ export default function ProductionDashboardPage() {
           </button>
 
           {showProjectDropdown && (
-            <div className="absolute left-0 sm:right-0 sm:left-auto mt-1.5 w-80 max-w-[92vw] bg-white rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
+            <div className="interior-project-selector-menu absolute left-0 sm:right-0 sm:left-auto mt-1.5 w-80 max-w-[92vw] bg-white rounded-xl border border-slate-200 shadow-xl z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100">
               <div className="p-2 border-b border-slate-100 bg-slate-50/50">
                 <input
                   type="text"
                   placeholder="Tìm kiếm dự án..."
                   value={projectSearchQuery}
                   onChange={(e) => setProjectSearchQuery(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
+                  className="interior-project-selector-search w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 font-medium"
                   autoFocus
                 />
               </div>
