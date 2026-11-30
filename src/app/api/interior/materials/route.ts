@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { resolveTenantProject } from '@/products/bella-interior/lib/project-resolver';
+import {
+  computeMaterialsKpiStats,
+  encodeMaterialSpecDescription,
+  inferMaterialSupplyType,
+  parseMaterialSpecDescription,
+  type MaterialSupplyType,
+} from '@/products/bella-interior/lib/material-spec-metadata';
 
 export const dynamic = 'force-dynamic';
 
@@ -211,11 +218,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const materials = rows.map((row) => {
       const catKey = categoryToFrontend(row.item_category);
+      const meta = parseMaterialSpecDescription(row.spec_description, row.brand);
       let { status, statusLabel, statusBadgeClass } = statusFromApproved(row.approved_for_use);
       let sampleStatus = row.approved_for_use ? 'Đã ký mẫu thực tế' : 'Đang xác nhận';
 
       // Check if sample passed workshop quality inspection
-      if (row.spec_description?.includes('nhập xưởng') || row.spec_description?.includes('kiểm định xưởng') || row.code === 'SPEC-HW-01' || row.code === 'SPEC-LT-01') {
+      if (
+        row.spec_description?.includes('nhập xưởng') ||
+        row.spec_description?.includes('kiểm định xưởng')
+      ) {
         status = 'in_stock';
         statusLabel = 'Đã nhập xưởng';
         statusBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800';
@@ -229,38 +240,37 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         brand: row.brand,
         category: catKey,
         categoryLabel: row.item_category,
-        specDetails: row.spec_description,
+        specDetails: meta.cleanSpecDetails,
         roomArea: row.color_tone ?? '',
         status,
         statusLabel,
         statusBadgeClass,
         imageUrl: DEFAULT_IMAGES[catKey] ?? DEFAULT_IMAGES.wood,
-        unit: 'Tấm / Cái',
-        standard: 'TCVN / Tiêu chuẩn nhà sản xuất',
-        origin: ['An Cường', 'Đồng Tâm', 'Vicostone', 'Dulux', 'Inchem'].some((b) => row.brand.includes(b)) ? 'Việt Nam' : 'Nhập khẩu',
+        unit: meta.unit,
+        standard: meta.standard,
+        origin: meta.origin,
+        supplyType: meta.supplyType,
         approvedDate: approvedRev.approved_at ? formatDate(approvedRev.approved_at) : formatDate(row.created_at),
-        approvedBy: approvedRev.approved_by ?? 'Trần Thị Mai & Hoàng Long',
+        approvedBy: approvedRev.approved_by ?? 'Chưa chỉ định người duyệt',
         sampleStatus,
       };
     });
 
-    // Compute KPI aggregates — use raw rows (before mapping) for accuracy
-    const totalCount = materials.length;
-    const approvedCount = rows.filter((r) => r.approved_for_use).length;
-    const domesticCount = rows.filter((r) =>
-      ['An Cường', 'Đồng Tâm', 'Vicostone', 'Dulux', 'Inchem'].some((b) => r.brand.includes(b))
-    ).length;
-    const importCount = totalCount - domesticCount;
+    const stats = computeMaterialsKpiStats(materials);
 
     return NextResponse.json({
       success: true,
       materials,
-      totalCount,
-      approvedCount,
-      domesticCount,
-      importCount,
+      totalCount: stats.total,
+      approvedCount: stats.approved,
+      approvalPercent: stats.approvalPercent,
+      domesticCount: stats.domestic,
+      importCount: stats.imported,
+      domesticPercent: stats.domesticPercent,
+      importedPercent: stats.importedPercent,
       revisionId: approvedRev.id,
       revisionVersion: approvedRev.version_number,
+      revisionStatus: approvedRev.status,
       approvedBy: approvedRev.approved_by ?? null,
       approvedAt: approvedRev.approved_at ?? null,
     });
@@ -297,6 +307,29 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const b = body as Record<string, unknown>;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+  // Handle action: toggle_spec_lock
+  if (b['action'] === 'toggle_spec_lock') {
+    const revisionIdParam = typeof b['revisionId'] === 'string' ? b['revisionId'].trim() : '';
+    const locked = typeof b['locked'] === 'boolean' ? b['locked'] : true;
+    if (!revisionIdParam || !UUID_RE.test(revisionIdParam)) {
+      return NextResponse.json({ success: false, error: 'REVISION_ID_REQUIRED' }, { status: 400 });
+    }
+    try {
+      const revTable = getDynamicTable(ctx.supabase, 'interior_design_revisions');
+      await revTable
+        .update({
+          status: locked ? 'approved' : 'draft',
+          approved_at: locked ? new Date().toISOString() : null,
+        })
+        .eq('tenant_id', ctx.tenantId)
+        .eq('id', revisionIdParam);
+      return NextResponse.json({ success: true, locked });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'DB_UPDATE_ERROR';
+      return NextResponse.json({ success: false, error: msg }, { status: 500 });
+    }
+  }
+
   // Handle action: confirm_sample
   if (b['action'] === 'confirm_sample') {
     const code = typeof b['code'] === 'string' ? b['code'].trim() : '';
@@ -307,10 +340,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     try {
       const matSpecsTable = getDynamicTable(ctx.supabase, 'interior_design_material_specs');
+      let existingQuery = matSpecsTable
+        .select('id, brand, spec_description')
+        .eq('tenant_id', ctx.tenantId);
+      if (id && UUID_RE.test(id)) {
+        existingQuery = existingQuery.eq('id', id);
+      } else if (code) {
+        existingQuery = existingQuery.eq('code', code);
+      }
+      const existing = await existingQuery.limit(1).maybeSingle();
+      const prevSpec = typeof existing.data?.['spec_description'] === 'string' ? existing.data['spec_description'] : '';
+      const prevBrand = typeof existing.data?.['brand'] === 'string' ? existing.data['brand'] : '';
+      const parsed = parseMaterialSpecDescription(prevSpec, prevBrand);
+      const nextClean = parsed.cleanSpecDetails.includes('kiểm định xưởng')
+        ? parsed.cleanSpecDetails
+        : `${parsed.cleanSpecDetails} [Hàng mẫu đạt kiểm định xưởng]`.trim();
+      const nextSpecDescription = encodeMaterialSpecDescription({
+        specDetails: nextClean,
+        supplyType: parsed.supplyType,
+        origin: parsed.origin,
+        unit: parsed.unit,
+        standard: parsed.standard,
+        brand: prevBrand,
+      });
+
       let query = matSpecsTable
         .update({
           approved_for_use: true,
-          spec_description: b['sampleStatus'] ? `[${b['sampleStatus']}] Đạt chuẩn kiểm định xưởng` : undefined,
+          spec_description: nextSpecDescription,
         })
         .eq('tenant_id', ctx.tenantId);
 
@@ -421,7 +478,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const code = typeof row['code'] === 'string' ? row['code'].trim() : '';
     const brand = typeof row['brand'] === 'string' ? row['brand'].trim() : 'N/A';
     const itemCategory = typeof row['itemCategory'] === 'string' ? row['itemCategory'].trim() : 'Gỗ & Bề mặt';
-    const specDescription = typeof row['specDescription'] === 'string' ? row['specDescription'].trim() : (name || 'Chỉ định kỹ thuật chuẩn');
+    const rawSpecDescription = typeof row['specDescription'] === 'string' ? row['specDescription'].trim() : (name || 'Chỉ định kỹ thuật chuẩn');
+    const origin = typeof row['origin'] === 'string' ? row['origin'].trim() : '';
+    const unit = typeof row['unit'] === 'string' ? row['unit'].trim() : '';
+    const standard = typeof row['standard'] === 'string' ? row['standard'].trim() : '';
+    const rawSupply = typeof row['supplyType'] === 'string' ? row['supplyType'].trim().toLowerCase() : '';
+    const supplyType: MaterialSupplyType =
+      rawSupply === 'domestic' || rawSupply === 'nội địa'
+        ? 'domestic'
+        : rawSupply === 'imported' || rawSupply === 'nhập khẩu'
+        ? 'imported'
+        : inferMaterialSupplyType(brand, origin);
+    const specDescription = encodeMaterialSpecDescription({
+      specDetails: rawSpecDescription,
+      supplyType,
+      origin,
+      unit,
+      standard,
+      brand,
+    });
     const colorTone = typeof row['colorTone'] === 'string' ? row['colorTone'].trim() : (typeof row['roomArea'] === 'string' ? row['roomArea'].trim() : null);
     const approvedForUse = typeof row['approvedForUse'] === 'boolean' ? row['approvedForUse'] : true;
 

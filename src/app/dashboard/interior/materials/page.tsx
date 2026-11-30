@@ -16,9 +16,15 @@
  * @module src/app/dashboard/interior/materials/page
  */
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
+import {
+  computeMaterialsKpiStats,
+  inferMaterialSupplyType,
+  supplyTypeLabel,
+  type MaterialSupplyType,
+} from '@/products/bella-interior/lib/material-spec-metadata';
 import {
   Layers,
   Lock,
@@ -28,22 +34,14 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   Download,
-  Filter,
   Eye,
   X,
   Sparkles,
   ShieldCheck,
   Check,
-  PackageCheck,
-  Clock,
-  ExternalLink,
   SlidersHorizontal,
   Plus,
-  Upload,
-  FileUp,
-  FileText,
   AlertCircle,
-  RotateCcw,
   Building,
 } from 'lucide-react';
 
@@ -67,173 +65,11 @@ export interface MaterialItem {
   unit: string;
   standard: string;
   origin: string;
+  supplyType?: MaterialSupplyType;
   approvedDate: string;
   approvedBy: string;
   sampleStatus: string;
 }
-
-const INITIAL_MATERIALS: MaterialItem[] = [
-  {
-    id: 'mat-01',
-    code: 'SPEC-WD-01',
-    name: 'Gỗ Óc Chó Tự Nhiên Bắc Mỹ (Walnut FAS)',
-    brand: 'Nhập khẩu Bắc Mỹ',
-    category: 'wood',
-    categoryLabel: 'Gỗ & Bề mặt',
-    specDetails: 'Gỗ thịt nhập khẩu tiêu chuẩn FAS, độ ẩm sấy đạt 8-12%, phủ sơn PU mờ 70% Inchem cao cấp',
-    roomArea: 'Phòng khách, Bàn ăn, Cửa chính',
-    status: 'locked',
-    statusLabel: 'Đã khóa Spec',
-    statusBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-    unit: 'm3',
-    standard: 'Tiêu chuẩn FAS (NHLA USA)',
-    origin: 'Hoa Kỳ',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long & Trần Thị Mai',
-    sampleStatus: 'Đã ký mẫu thực tế',
-  },
-  {
-    id: 'mat-02',
-    code: 'SPEC-WD-02',
-    name: 'MDF Lõi Xanh Chống Ẩm Phủ Melamine',
-    brand: 'An Cường',
-    category: 'wood',
-    categoryLabel: 'Gỗ & Bề mặt',
-    specDetails: 'Ván MDF chống ẩm chuẩn E1 Green Label Singapore, mã màu MS 4022 EV vân sồi thanh lịch',
-    roomArea: 'Thùng tủ áo, Tủ giầy, Hệ tủ bếp dưới',
-    status: 'locked',
-    statusLabel: 'Đã khóa Spec',
-    statusBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/project-render-warm.jpg',
-    unit: 'Tấm (1220x2440x17mm)',
-    standard: 'Green Label E1 (Tiêu chuẩn phát thải)',
-    origin: 'Việt Nam (An Cường chính hãng)',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long & Trần Thị Mai',
-    sampleStatus: 'Đã ký bảng mẫu vật tư',
-  },
-  {
-    id: 'mat-03',
-    code: 'SPEC-ST-01',
-    name: 'Đá Thạch Anh Nhân Tạo Vicostone Java Noir',
-    brand: 'Vicostone',
-    category: 'stone',
-    categoryLabel: 'Đá & Bề mặt',
-    specDetails: 'Mã BQ8812 tông đen vân chỉ trắng huyền bí, độ cứng 7 Mohs, chống thấm ố và kháng khuẩn bề mặt',
-    roomArea: 'Mặt bàn đảo bếp, Mặt đá tủ lavabo Master',
-    status: 'locked',
-    statusLabel: 'Đã khóa Spec',
-    statusBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
-    unit: 'm2',
-    standard: 'NSF 51 (Food Safe), Greenguard Gold',
-    origin: 'Việt Nam',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long & Trần Thị Mai',
-    sampleStatus: 'Đã duyệt mẫu phiến 300x300mm',
-  },
-  {
-    id: 'mat-04',
-    code: 'SPEC-HW-01',
-    name: 'Bản Lề Giảm Chấn Thép Không Gỉ 304',
-    brand: 'Hafele',
-    category: 'hardware',
-    categoryLabel: 'Kim khí & Phụ kiện',
-    specDetails: 'Bản lề thẳng góc mở 110 độ có tích hợp pit-tông giảm chấn Smuso, inox 304 chống rỉ sét',
-    roomArea: 'Toàn bộ cánh tủ nội thất (Bếp, Áo, Lavabo)',
-    status: 'in_stock',
-    statusLabel: 'Đã nhập xưởng',
-    statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/materials/wood-panel.jpg',
-    unit: 'Cái',
-    standard: 'DIN EN 15570 (Cấp độ 3 - 80.000 lần đóng mở)',
-    origin: 'CHLB Đức (Hafele)',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long',
-    sampleStatus: 'Hàng mẫu đạt kiểm định xưởng',
-  },
-  {
-    id: 'mat-05',
-    code: 'SPEC-HW-02',
-    name: 'Ray Trượt Ngăn Kéo Giảm Chấn Âm Tủ Blum Movento',
-    brand: 'Blum',
-    category: 'hardware',
-    categoryLabel: 'Kim khí & Phụ kiện',
-    specDetails: 'Ray mở toàn phần tải trọng 40kg, công nghệ chuyển động mượt mà Tip-on Blumotion đồng bộ',
-    roomArea: 'Hệ ngăn kéo đảo bếp, Ngăn kéo bàn phấn',
-    status: 'locked',
-    statusLabel: 'Đã khóa Spec',
-    statusBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/materials/stone-tile.jpg',
-    unit: 'Bộ',
-    standard: 'ISO 9001 (Áo)',
-    origin: 'Cộng hòa Áo',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long & Trần Thị Mai',
-    sampleStatus: 'Đã thử nghiệm đóng mở êm',
-  },
-  {
-    id: 'mat-06',
-    code: 'SPEC-AP-01',
-    name: 'Bếp Từ Đôi 3 Vùng Nấu Bosch Serie 8',
-    brand: 'Bosch',
-    category: 'appliances',
-    categoryLabel: 'Thiết bị bếp',
-    specDetails: 'Model PID675DC1E, mặt kính gốm thủy tinh Schott Ceran vát cạnh bo viền inox, công suất 7400W',
-    roomArea: 'Khu vực bếp nấu chính',
-    status: 'procuring',
-    statusLabel: 'Đang đặt hàng',
-    statusBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-400 dark:border-blue-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/kitchen-design-render.jpg',
-    unit: 'Chiếc',
-    standard: 'CE Châu Âu (Nhập khẩu nguyên chiếc Tây Ban Nha)',
-    origin: 'Tây Ban Nha',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long & Trần Thị Mai',
-    sampleStatus: 'Chốt model kỹ thuật theo bản vẽ điện',
-  },
-  {
-    id: 'mat-07',
-    code: 'SPEC-LT-01',
-    name: 'Đèn LED Âm Trần Spot Light SmartBright',
-    brand: 'Philips',
-    category: 'lighting',
-    categoryLabel: 'Chiếu sáng',
-    specDetails: 'Chip LED COB góc chiếu 24 độ, chỉ số hoàn màu CRI > 90, nhiệt độ màu 3000K ánh sáng vàng ấm',
-    roomArea: 'Trần thạch cao Phòng khách, Rọi tranh hành lang',
-    status: 'in_stock',
-    statusLabel: 'Đã nhập xưởng',
-    statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/materials/fabric-upholstery.jpg',
-    unit: 'Bóng',
-    standard: 'IEC 60598 / RoHS',
-    origin: 'Philips Hà Lan',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long',
-    sampleStatus: 'Đã test mẫu nhiệt độ màu tại showroom',
-  },
-  {
-    id: 'mat-08',
-    code: 'SPEC-FN-01',
-    name: 'Sơn Nước Kháng Khuẩn Better Living Air Clean',
-    brand: 'Dulux',
-    category: 'finishes',
-    categoryLabel: 'Sơn & Hoàn thiện',
-    specDetails: 'Công nghệ than tre hoạt tính lọc không khí, chống nấm mốc tối ưu, bề mặt bóng mờ sang trọng',
-    roomArea: 'Toàn bộ tường nội thất căn biệt thự',
-    status: 'locked',
-    statusLabel: 'Đã khóa Spec',
-    statusBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800',
-    imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/installation/flooring-installation.jpg',
-    unit: 'Thùng 18L',
-    standard: 'Green Label Singapore, hàm lượng VOC siêu thấp',
-    origin: 'AkzoNobel Việt Nam',
-    approvedDate: '06/11/2026',
-    approvedBy: 'KTS. Hoàng Long & Trần Thị Mai',
-    sampleStatus: 'Đã test thẻ màu mẫu thực tế trên tường mẫu',
-  },
-];
 
 // ─── API response shape ─────────────────────────────────────────────────────
 
@@ -248,6 +84,7 @@ interface MaterialsApiResponse {
   approvedBy?: string | null;
   approvedAt?: string | null;
   revisionVersion?: number | null;
+  revisionStatus?: string | null;
 }
 
 interface InteriorProjectItem {
@@ -261,63 +98,16 @@ interface InteriorProjectItem {
   estimated_budget?: number | string | null;
 }
 
-// Local cache helpers to guarantee zero data loss on F5 refresh
-const getStorageKey = (projId: string) => `bella_materials_cache_${projId || 'default'}`;
-
-const loadCachedMaterials = (projId: string): MaterialItem[] | null => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(getStorageKey(projId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed as MaterialItem[];
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-};
-
-const saveCachedMaterials = (projId: string, items: MaterialItem[]) => {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(getStorageKey(projId), JSON.stringify(items));
-  } catch {
-    // ignore
-  }
-};
-
 export default function InteriorMaterialsPage() {
   const [selectedCategory, setSelectedCategory] = useState<MaterialCategory>('all');
+  const [supplyFilter, setSupplyFilter] = useState<'all' | MaterialSupplyType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeView, setActiveView] = useState<'cards' | 'table'>('cards');
   const [activeModalItem, setActiveModalItem] = useState<MaterialItem | null>(null);
 
-  // Project selection & switcher dropdown state
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-villa-sunrise');
-  const [projectOptions, setProjectOptions] = useState<InteriorProjectItem[]>([
-    {
-      id: 'proj-villa-sunrise',
-      code: 'INT-2024-001',
-      name: 'Villa Sunrise Renovation',
-      customer_name: 'SunCasa Group',
-      status: 'in_progress',
-    },
-    {
-      id: 'proj-penthouse-diamond',
-      code: 'INT-2024-002',
-      name: 'Penthouse Diamond Island Luxury',
-      customer_name: 'Trần Gia Hưng',
-      status: 'design',
-    },
-    {
-      id: 'proj-shophouse-sala',
-      code: 'INT-2024-003',
-      name: 'Shophouse Sala Saroma Office',
-      customer_name: 'TechCorp Holdings',
-      status: 'approved',
-    },
-  ]);
+  // Project selection & switcher dropdown state (real projects from API)
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [projectOptions, setProjectOptions] = useState<InteriorProjectItem[]>([]);
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const [projectSearchQuery, setProjectSearchQuery] = useState<string>('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -334,13 +124,14 @@ export default function InteriorMaterialsPage() {
   const [formItem, setFormItem] = useState({
     code: '',
     name: '',
-    brand: 'An Cường',
+    brand: '',
     category: 'wood' as MaterialCategory,
     categoryLabel: 'Gỗ & Bề mặt',
     specDetails: '',
     roomArea: 'Phòng khách',
     unit: 'Tấm',
-    standard: 'Tiêu chuẩn E1 / Green Label',
+    standard: 'Tiêu chuẩn E1 / TCVN',
+    supplyType: 'domestic' as MaterialSupplyType,
     origin: 'Việt Nam',
     approvedForUse: true,
     imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
@@ -349,39 +140,14 @@ export default function InteriorMaterialsPage() {
   // State for Excel / CSV import text
   const [importText, setImportText] = useState<string>('');
 
-  // Live data — initialized with local cache or fallback seed
-  const [materials, setMaterials] = useState<MaterialItem[]>(INITIAL_MATERIALS);
-  const [specLockApprovedBy, setSpecLockApprovedBy] = useState<string>('Trần Thị Mai & Hoàng Long');
-  const [isLoadingMaterials, setIsLoadingMaterials] = useState<boolean>(false);
+  // Live data — loaded strictly from DB (no hardcoded mock fallback)
+  const [materials, setMaterials] = useState<MaterialItem[]>([]);
+  const [specLockApprovedBy, setSpecLockApprovedBy] = useState<string>('Chưa có người duyệt');
+  const [isLoadingMaterials, setIsLoadingMaterials] = useState<boolean>(true);
   const [revisionId, setRevisionId] = useState<string | null>(null);
 
-  // Fully dynamic KPI metrics calculated directly from the live materials list
-  const kpiStats = useMemo(() => {
-    const total = materials.length;
-    const approved = materials.filter(
-      (m) =>
-        m.status === 'locked' ||
-        m.status === 'in_stock' ||
-        m.status === 'approved' ||
-        m.sampleStatus?.includes('ký') ||
-        m.sampleStatus?.includes('đạt') ||
-        m.sampleStatus?.includes('duyệt')
-    ).length;
-    const domestic = materials.filter((m) =>
-      ['An Cường', 'Đồng Tâm', 'Vicostone', 'Dulux', 'Inchem', 'Việt Nam'].some(
-        (b) => m.brand.includes(b) || m.origin.includes(b)
-      )
-    ).length;
-    const imported = Math.max(0, total - domestic);
-    return {
-      total,
-      approved,
-      domestic,
-      imported,
-      domesticPercent: total > 0 ? Math.round((domestic / total) * 100) : 0,
-      importedPercent: total > 0 ? Math.round((imported / total) * 100) : 0,
-    };
-  }, [materials]);
+  // Fully dynamic KPI metrics calculated via canonical helper (always sums to 100%)
+  const kpiStats = useMemo(() => computeMaterialsKpiStats(materials), [materials]);
 
   const showToast = (msg: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage(msg);
@@ -389,7 +155,7 @@ export default function InteriorMaterialsPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // Load real projects from API
+  // Load real projects from API (respecting ?projectId= query param if provided)
   useEffect(() => {
     let isMounted = true;
     async function loadProjects() {
@@ -400,18 +166,20 @@ export default function InteriorMaterialsPage() {
           const items = Array.isArray(json.data?.projects) ? (json.data.projects as InteriorProjectItem[]) : [];
           if (isMounted && items.length > 0) {
             setProjectOptions(items);
-            // Auto sync to real project UUID if mock id is active
+            const urlProjectId = typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('projectId')
+              : null;
             setSelectedProjectId((prev) => {
-              if (prev === 'proj-villa-sunrise') {
-                const vs = items.find((p) => p.code === 'INT-2024-001' || p.name.includes('Villa Sunrise')) || items[0];
-                return vs ? vs.id : prev;
-              }
-              return prev;
+              if (prev && items.some((p) => p.id === prev)) return prev;
+              if (urlProjectId && items.some((p) => p.id === urlProjectId)) return urlProjectId;
+              return items[0].id;
             });
+          } else if (isMounted) {
+            setIsLoadingMaterials(false);
           }
         }
       } catch {
-        // keep fallback
+        if (isMounted) setIsLoadingMaterials(false);
       }
     }
     loadProjects();
@@ -448,10 +216,10 @@ export default function InteriorMaterialsPage() {
   // Current selected project object
   const currentProject = useMemo(() => {
     return projectOptions.find((p) => p.id === selectedProjectId) || projectOptions[0] || {
-      id: 'proj-villa-sunrise',
-      code: 'INT-2024-001',
-      name: 'Villa Sunrise Renovation',
-      customer_name: 'SunCasa Group',
+      id: '',
+      code: '—',
+      name: 'Chưa có dự án',
+      customer_name: '',
     };
   }, [projectOptions, selectedProjectId]);
 
@@ -462,69 +230,41 @@ export default function InteriorMaterialsPage() {
     showToast(`Đã chuyển sang dự án: ${proj?.name || projectId}`, 'info');
   };
 
-  // Fetch real material data from DB whenever selectedProjectId changes, merged with local cache
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchMaterials() {
-      setIsLoadingMaterials(true);
-      // Read local storage cache first for instant F5 restoration
-      const cached = loadCachedMaterials(selectedProjectId);
-      if (cached && cached.length > 0 && isMounted) {
-        setMaterials(cached);
-      }
-
-      try {
-        const url = selectedProjectId
-          ? `/api/interior/materials?projectId=${encodeURIComponent(selectedProjectId)}`
-          : '/api/interior/materials';
-        const res = await fetch(url, { cache: 'no-store' });
-        if (res.ok) {
-          const json: MaterialsApiResponse = await res.json();
-          if (isMounted && json.success) {
-            if (json.revisionId) setRevisionId(json.revisionId);
-            if (json.approvedBy) setSpecLockApprovedBy(json.approvedBy);
-
-            if (json.materials && json.materials.length > 0) {
-              setMaterials((prev) => {
-                const serverMap = new Map(json.materials.map((m) => [m.code, m]));
-                // Keep local user overrides (e.g. newly confirmed sample or custom item)
-                const merged: MaterialItem[] = json.materials.map((serverItem) => {
-                  const localMatch = prev.find((p) => p.code === serverItem.code || p.id === serverItem.id);
-                  if (localMatch && (localMatch.status === 'in_stock' || localMatch.sampleStatus.includes('đạt'))) {
-                    return {
-                      ...serverItem,
-                      status: localMatch.status,
-                      statusLabel: localMatch.statusLabel,
-                      statusBadgeClass: localMatch.statusBadgeClass,
-                      sampleStatus: localMatch.sampleStatus,
-                    };
-                  }
-                  return serverItem;
-                });
-                // Include any locally added custom items not yet present in server response
-                for (const item of prev) {
-                  if (!serverMap.has(item.code) && !merged.some((m) => m.code === item.code)) {
-                    merged.unshift(item);
-                  }
-                }
-                saveCachedMaterials(selectedProjectId, merged);
-                return merged;
-              });
-            } else if (!cached || cached.length === 0) {
-              setMaterials(INITIAL_MATERIALS);
-              saveCachedMaterials(selectedProjectId, INITIAL_MATERIALS);
-            }
-          }
-        }
-      } catch {
-        // Retain cached or INITIAL_MATERIALS as fallback
-      } finally {
-        if (isMounted) setIsLoadingMaterials(false);
-      }
+  // Fetch real material data strictly from DB whenever selectedProjectId changes
+  const fetchMaterials = useCallback(async (projectId: string) => {
+    if (!projectId) {
+      setMaterials([]);
+      setRevisionId(null);
+      setIsLoadingMaterials(false);
+      return;
     }
-    fetchMaterials();
-    return () => { isMounted = false; };
-  }, [selectedProjectId]);
+    setIsLoadingMaterials(true);
+    try {
+      const url = `/api/interior/materials?projectId=${encodeURIComponent(projectId)}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const json: MaterialsApiResponse = await res.json();
+        if (json.success) {
+          setRevisionId(json.revisionId ?? null);
+          setSpecLockApprovedBy(json.approvedBy || 'Chưa có người duyệt');
+          setIsUnlocked(json.revisionStatus === 'draft');
+          setMaterials(Array.isArray(json.materials) ? json.materials : []);
+          return;
+        }
+      }
+      setMaterials([]);
+    } catch {
+      setMaterials([]);
+    } finally {
+      setIsLoadingMaterials(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedProjectId) {
+      void fetchMaterials(selectedProjectId);
+    }
+  }, [selectedProjectId, fetchMaterials]);
 
   // Category labels helper
   const getCategoryLabel = (cat: MaterialCategory): string => {
@@ -539,8 +279,12 @@ export default function InteriorMaterialsPage() {
     }
   };
 
-  // Handle Save New Material
+  // Handle Save New Material (persists supplyType, origin, unit, standard to DB)
   const handleSaveMaterial = async () => {
+    if (!selectedProjectId) {
+      showToast('Vui lòng chọn dự án trước khi thêm vật tư', 'error');
+      return;
+    }
     if (!formItem.name.trim()) {
       showToast('Vui lòng nhập tên vật tư chỉ định', 'error');
       return;
@@ -552,42 +296,13 @@ export default function InteriorMaterialsPage() {
 
     setIsSubmitting(true);
     const categoryLabel = getCategoryLabel(formItem.category);
-    const isDomestic = ['An Cường', 'Đồng Tâm', 'Vicostone', 'Dulux', 'Inchem', 'Việt Nam'].some(
-      (b) => formItem.brand.includes(b) || formItem.origin.includes(b)
-    );
-
-    const newItem: MaterialItem = {
-      id: `mat-${Date.now()}`,
-      code: formItem.code.trim(),
-      name: formItem.name.trim(),
-      brand: formItem.brand.trim() || 'Chỉ định theo thiết kế',
-      category: formItem.category,
-      categoryLabel,
-      specDetails: formItem.specDetails.trim() || 'Theo tiêu chuẩn hồ sơ thiết kế thi công',
-      roomArea: formItem.roomArea.trim() || 'Toàn bộ công trình',
-      status: formItem.approvedForUse ? 'locked' : 'procuring',
-      statusLabel: formItem.approvedForUse ? 'Đã khóa Spec' : 'Đang đặt hàng',
-      statusBadgeClass: formItem.approvedForUse
-        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800'
-        : 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-400 dark:border-blue-800',
-      imageUrl: formItem.imageUrl || 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-      unit: formItem.unit.trim() || 'Tấm',
-      standard: formItem.standard.trim() || 'TCVN',
-      origin: formItem.origin.trim() || (isDomestic ? 'Việt Nam' : 'Nhập khẩu'),
-      approvedDate: new Date().toLocaleDateString('vi-VN'),
-      approvedBy: specLockApprovedBy,
-      sampleStatus: formItem.approvedForUse ? 'Đã ký mẫu thực tế' : 'Đang trình duyệt',
-    };
-
-    // Optimistic UI update and persistent local backup
-    setMaterials((prev) => {
-      const updated = [newItem, ...prev];
-      saveCachedMaterials(selectedProjectId, updated);
-      return updated;
-    });
+    const resolvedBrand = formItem.brand.trim() || 'Chỉ định theo thiết kế';
+    const resolvedOrigin = formItem.origin.trim() || (formItem.supplyType === 'domestic' ? 'Việt Nam' : 'Nhập khẩu');
+    const resolvedUnit = formItem.unit.trim() || 'Tấm';
+    const resolvedStandard = formItem.standard.trim() || 'TCVN';
+    const resolvedDetails = formItem.specDetails.trim() || 'Theo tiêu chuẩn hồ sơ thiết kế thi công';
 
     try {
-      // Persist to server API
       const res = await fetch('/api/interior/materials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -595,36 +310,44 @@ export default function InteriorMaterialsPage() {
           projectId: selectedProjectId,
           revisionId,
           itemCategory: categoryLabel,
-          brand: newItem.brand,
-          code: newItem.code,
-          name: newItem.name,
-          colorTone: newItem.roomArea,
-          specDescription: `${newItem.specDetails} | ĐVT: ${newItem.unit} | Chuẩn: ${newItem.standard}`,
+          brand: resolvedBrand,
+          code: formItem.code.trim(),
+          name: formItem.name.trim(),
+          colorTone: formItem.roomArea.trim() || 'Toàn bộ công trình',
+          specDescription: resolvedDetails,
+          supplyType: formItem.supplyType,
+          origin: resolvedOrigin,
+          unit: resolvedUnit,
+          standard: resolvedStandard,
           approvedForUse: formItem.approvedForUse,
         }),
       });
       if (res.ok) {
-        showToast(`Đã thêm vật tư "${newItem.name}" và đồng bộ CSDL thành công!`, 'success');
+        await fetchMaterials(selectedProjectId);
+        showToast(`Đã thêm vật tư "${formItem.name.trim()}" và đồng bộ CSDL thành công!`, 'success');
+        setShowAddModal(false);
+        setFormItem((prev) => ({
+          ...prev,
+          code: `SPEC-${prev.category.toUpperCase().slice(0, 2)}-0${Math.floor(Math.random() * 90 + 10)}`,
+          name: '',
+          specDetails: '',
+        }));
       } else {
-        showToast(`Đã lưu cục bộ vật tư "${newItem.name}" (F5 không mất dữ liệu).`, 'success');
+        showToast('Không thể lưu vật tư vào CSDL. Vui lòng thử lại.', 'error');
       }
     } catch {
-      showToast(`Đã lưu cục bộ vật tư "${newItem.name}" (F5 không mất dữ liệu).`, 'info');
+      showToast('Lỗi kết nối khi lưu vật tư vào CSDL.', 'error');
     } finally {
       setIsSubmitting(false);
-      setShowAddModal(false);
-      // Reset form code with next sequence
-      setFormItem((prev) => ({
-        ...prev,
-        code: `SPEC-${prev.category.toUpperCase().slice(0, 2)}-0${Math.floor(Math.random() * 90 + 10)}`,
-        name: '',
-        specDetails: '',
-      }));
     }
   };
 
   // Handle Excel / CSV Import
   const handleImportExcelData = async () => {
+    if (!selectedProjectId) {
+      showToast('Vui lòng chọn dự án trước khi nhập Excel', 'error');
+      return;
+    }
     if (!importText.trim()) {
       showToast('Vui lòng dán dữ liệu bảng tính Excel hoặc CSV', 'error');
       return;
@@ -633,22 +356,30 @@ export default function InteriorMaterialsPage() {
     setIsSubmitting(true);
     try {
       const lines = importText.trim().split('\n').filter((l) => l.trim().length > 0);
-      const parsedItems: MaterialItem[] = [];
+      const parsedItems: Array<{
+        itemCategory: string;
+        brand: string;
+        code: string;
+        name: string;
+        colorTone: string;
+        specDescription: string;
+        origin: string;
+        supplyType: MaterialSupplyType;
+        approvedForUse: boolean;
+      }> = [];
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
-        // Split by tab (copy from Excel) or comma / semicolon
         const cols = line.includes('\t') ? line.split('\t') : line.split(/[,;]/);
         if (cols.length < 2) continue;
 
-        // Skip header if first row has "Mã" or "Tên"
         if (i === 0 && (cols[0].toLowerCase().includes('mã') || cols[1].toLowerCase().includes('tên'))) {
           continue;
         }
 
         const code = cols[0]?.trim() || `SPEC-EX-${i + 1}`;
         const name = cols[1]?.trim() || `Vật liệu ${i + 1}`;
-        const brand = cols[2]?.trim() || 'An Cường';
+        const brand = cols[2]?.trim() || 'Chỉ định theo thiết kế';
         const rawCat = cols[3]?.trim().toLowerCase() || '';
         let category: MaterialCategory = 'wood';
         if (rawCat.includes('đá') || rawCat.includes('stone')) category = 'stone';
@@ -660,26 +391,18 @@ export default function InteriorMaterialsPage() {
         const origin = cols[4]?.trim() || 'Việt Nam';
         const specDetails = cols[5]?.trim() || 'Quy cách kỹ thuật theo hồ sơ thi công';
         const roomArea = cols[6]?.trim() || 'Khu vực nội thất';
+        const supplyType = inferMaterialSupplyType(brand, origin);
 
         parsedItems.push({
-          id: `mat-import-${Date.now()}-${i}`,
+          itemCategory: getCategoryLabel(category),
+          brand,
           code,
           name,
-          brand,
-          category,
-          categoryLabel: getCategoryLabel(category),
-          specDetails,
-          roomArea,
-          status: 'locked',
-          statusLabel: 'Đã khóa Spec',
-          statusBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800',
-          imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-          unit: 'Tấm',
-          standard: 'TCVN',
+          colorTone: roomArea,
+          specDescription: specDetails,
           origin,
-          approvedDate: new Date().toLocaleDateString('vi-VN'),
-          approvedBy: specLockApprovedBy,
-          sampleStatus: 'Đã ký mẫu thực tế',
+          supplyType,
+          approvedForUse: true,
         });
       }
 
@@ -689,39 +412,23 @@ export default function InteriorMaterialsPage() {
         return;
       }
 
-      // Add to state and persistent cache
-      setMaterials((prev) => {
-        const updated = [...parsedItems, ...prev];
-        saveCachedMaterials(selectedProjectId, updated);
-        return updated;
+      const res = await fetch('/api/interior/materials', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: selectedProjectId,
+          revisionId,
+          items: parsedItems,
+        }),
       });
-
-      // Post to API
-      try {
-        await fetch('/api/interior/materials', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            projectId: selectedProjectId,
-            revisionId,
-            items: parsedItems.map((item) => ({
-              itemCategory: item.categoryLabel,
-              brand: item.brand,
-              code: item.code,
-              name: item.name,
-              colorTone: item.roomArea,
-              specDescription: item.specDetails,
-              approvedForUse: true,
-            })),
-          }),
-        });
-      } catch {
-        // Fallback local ok
+      if (res.ok) {
+        await fetchMaterials(selectedProjectId);
+        showToast(`Đã nhập thành công ${parsedItems.length} vật tư từ Excel vào CSDL!`, 'success');
+        setShowImportModal(false);
+        setImportText('');
+      } else {
+        showToast('Không thể nhập dữ liệu Excel vào CSDL.', 'error');
       }
-
-      showToast(`Đã nhập thành công ${parsedItems.length} vật tư từ Excel vào Spec Lock!`, 'success');
-      setShowImportModal(false);
-      setImportText('');
     } catch {
       showToast('Có lỗi xảy ra khi đọc dữ liệu bảng tính', 'error');
     } finally {
@@ -737,7 +444,7 @@ export default function InteriorMaterialsPage() {
       'SPEC-ST-05\tĐá Cẩm Thạch Trắng Ý Calacatta\tNhập khẩu Ý\tĐá & Bề mặt\tÝ\tĐộ dày 20mm chống thấm ố 5 lớp\tMặt bàn đảo bếp & Lavabo\n',
       'SPEC-HW-08\tTay nắm âm tủ nhôm mạ Anode\tHafele\tKim khí & Phụ kiện\tĐức\tMàu xám Titan mờ dài 200mm\tToàn bộ cánh tủ áo\n',
     ].join('');
-    
+
     const blob = new Blob([csvHeader + sampleRows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -750,31 +457,8 @@ export default function InteriorMaterialsPage() {
   };
 
   const handleConfirmSample = async (item: MaterialItem) => {
-    setMaterials((prev) => {
-      const updated = prev.map((m) =>
-        m.id === item.id || m.code === item.code
-          ? {
-              ...m,
-              status: 'in_stock' as const,
-              statusLabel: 'Đã nhập xưởng',
-              statusBadgeClass:
-                'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-400 dark:border-emerald-800',
-              sampleStatus: 'Hàng mẫu đạt kiểm định xưởng',
-              approvedBy: m.approvedBy && m.approvedBy !== 'Chưa ký' ? m.approvedBy : 'KTS. Trưởng (Thiết kế)',
-              approvedDate: new Date().toLocaleDateString('vi-VN'),
-            }
-          : m
-      );
-      saveCachedMaterials(selectedProjectId, updated);
-      return updated;
-    });
-
-    showToast(`Đã xác nhận đạt mẫu kiểm định xưởng cho vật tư "${item.name}" (${item.code})!`, 'success');
-    setActiveModalItem(null);
-
-    // Sync to backend DB
     try {
-      await fetch('/api/interior/materials', {
+      const res = await fetch('/api/interior/materials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -785,8 +469,15 @@ export default function InteriorMaterialsPage() {
           sampleStatus: 'Hàng mẫu đạt kiểm định xưởng',
         }),
       });
+      if (res.ok) {
+        await fetchMaterials(selectedProjectId);
+        showToast(`Đã xác nhận đạt mẫu kiểm định xưởng cho vật tư "${item.name}" (${item.code})!`, 'success');
+        setActiveModalItem(null);
+      } else {
+        showToast('Không thể cập nhật trạng thái mẫu vật tư.', 'error');
+      }
     } catch {
-      // Local cache already preserved
+      showToast('Lỗi kết nối khi xác nhận mẫu vật tư.', 'error');
     }
   };
 
@@ -804,16 +495,19 @@ export default function InteriorMaterialsPage() {
   const filteredMaterials = useMemo(() => {
     return materials.filter((mat) => {
       const matchCategory = selectedCategory === 'all' || mat.category === selectedCategory;
+      const matSupply = mat.supplyType ?? inferMaterialSupplyType(mat.brand, mat.origin);
+      const matchSupply = supplyFilter === 'all' || matSupply === supplyFilter;
       const q = searchQuery.toLowerCase().trim();
       const matchSearch =
         !q ||
         mat.name.toLowerCase().includes(q) ||
         mat.code.toLowerCase().includes(q) ||
         mat.brand.toLowerCase().includes(q) ||
+        mat.origin.toLowerCase().includes(q) ||
         mat.roomArea.toLowerCase().includes(q);
-      return matchCategory && matchSearch;
+      return matchCategory && matchSupply && matchSearch;
     });
-  }, [materials, selectedCategory, searchQuery]);
+  }, [materials, selectedCategory, supplyFilter, searchQuery]);
 
   return (
     <div className="flex-1 space-y-6 p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
@@ -936,12 +630,28 @@ export default function InteriorMaterialsPage() {
           {/* Spec Lock Toggle Pill */}
           <button
             type="button"
-            onClick={() => {
-              setIsUnlocked(!isUnlocked);
+            onClick={async () => {
+              const nextLocked = isUnlocked;
+              setIsUnlocked(!nextLocked);
+              if (revisionId) {
+                try {
+                  await fetch('/api/interior/materials', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      action: 'toggle_spec_lock',
+                      revisionId,
+                      locked: nextLocked,
+                    }),
+                  });
+                } catch {
+                  // Ignore transient error; UI will reflect next fetch
+                }
+              }
               showToast(
-                !isUnlocked
+                !nextLocked
                   ? 'Đã mở khóa chế độ Soạn thảo (Draft Revision).'
-                  : 'Đã khóa Spec R1.0 Active (Bất biến).',
+                  : 'Đã khóa Spec R1.0 Active.',
                 'info'
               );
             }}
@@ -953,7 +663,7 @@ export default function InteriorMaterialsPage() {
             title="Nhấn để chuyển đổi giữa Khóa Spec và Chế độ Soạn thảo"
           >
             {isUnlocked ? <Unlock className="w-3.5 h-3.5 text-amber-600" /> : <Lock className="w-3.5 h-3.5 text-emerald-600" />}
-            <span>{isUnlocked ? 'Đang Soạn Thảo (Draft R1.1)' : 'Spec Lock R1.0 Active'}</span>
+            <span>{isUnlocked ? 'Đang Soạn Thảo (Draft)' : 'Spec Lock Active'}</span>
           </button>
 
           <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
@@ -1052,16 +762,34 @@ export default function InteriorMaterialsPage() {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Bảng Quy Cách &amp; Chủng Loại Vật Liệu Đã Được Khóa (Spec Lock R1.0)
+                {kpiStats.total === 0
+                  ? 'Chưa Có Danh Mục Vật Liệu Chỉ Định Cho Dự Án Này'
+                  : kpiStats.approved === kpiStats.total && !isUnlocked
+                  ? 'Bảng Quy Cách & Chủng Loại Vật Liệu Đã Được Khóa (Spec Lock)'
+                  : 'Bảng Quy Cách & Chủng Loại Vật Liệu Đang Theo Dõi Ký Duyệt'}
               </h3>
-              <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
-                100% Ký Duyệt
+              <span
+                className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                  kpiStats.total > 0 && kpiStats.approved === kpiStats.total
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300'
+                }`}
+              >
+                {isLoadingMaterials
+                  ? 'Đang tải...'
+                  : kpiStats.total === 0
+                  ? '0 hạng mục'
+                  : `${kpiStats.approvalPercent}% Ký Duyệt (${kpiStats.approved}/${kpiStats.total})`}
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Toàn bộ {kpiStats.total} hạng mục vật liệu chính đã được KTS trưởng và Chủ đầu tư ký duyệt mẫu thực tế. Mọi thay đổi chủng loại vật tư đều phải thông qua thủ tục Addendum hợp đồng.
+              {kpiStats.total === 0
+                ? 'Hãy bấm "+ Thêm Vật Tư" hoặc "Nhập Excel" để khai báo danh mục vật liệu, nguồn cung nội địa/nhập khẩu và trình duyệt mẫu.'
+                : kpiStats.approved === kpiStats.total
+                ? `Toàn bộ ${kpiStats.total} hạng mục vật liệu chính đã được ký duyệt mẫu thực tế. Mọi thay đổi chủng loại vật tư đều phải thông qua thủ tục Addendum hợp đồng.`
+                : `Đã ký duyệt ${kpiStats.approved}/${kpiStats.total} hạng mục vật liệu chính; còn ${kpiStats.total - kpiStats.approved} hạng mục đang chờ xác nhận mẫu hoặc đặt hàng.`}
             </p>
           </div>
         </div>
@@ -1082,7 +810,7 @@ export default function InteriorMaterialsPage() {
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black text-slate-900 dark:text-white">{isLoadingMaterials ? '—' : kpiStats.total}</span>
             <span className="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full">
-              Đầy đủ 100%
+              {isLoadingMaterials ? '—' : kpiStats.total === 0 ? 'Chưa có dữ liệu' : `${kpiStats.approvalPercent}% đã ký`}
             </span>
           </div>
           <span className="text-[11px] text-slate-400 block mt-1.5">Bao gồm gỗ, đá, kim khí, thiết bị</span>
@@ -1099,7 +827,16 @@ export default function InteriorMaterialsPage() {
           <span className="text-[11px] text-slate-400 block mt-1.5">Lưu trữ tại phòng Sample Board xưởng</span>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSupplyFilter((prev) => (prev === 'domestic' ? 'all' : 'domestic'))}
+          className={`text-left bg-white dark:bg-slate-900 rounded-2xl p-4 border shadow-2xs transition-all cursor-pointer ${
+            supplyFilter === 'domestic'
+              ? 'border-emerald-500 ring-2 ring-emerald-500/20'
+              : 'border-slate-200/80 dark:border-slate-800 hover:border-emerald-300'
+          }`}
+          title="Nhấn để lọc vật tư Nguồn Cung Nội Địa"
+        >
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">
             Nguồn Cung Nội Địa
           </span>
@@ -1109,10 +846,21 @@ export default function InteriorMaterialsPage() {
             </span>
             <span className="text-xs font-semibold text-slate-500">{isLoadingMaterials ? '' : `${kpiStats.domestic} danh mục`}</span>
           </div>
-          <span className="text-[11px] text-slate-400 block mt-1.5">An Cường, Vicostone, Dulux</span>
-        </div>
+          <span className="text-[11px] text-slate-400 block mt-1.5 truncate">
+            {isLoadingMaterials ? 'Đang tải...' : kpiStats.domesticBrandsSummary}
+          </span>
+        </button>
 
-        <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setSupplyFilter((prev) => (prev === 'imported' ? 'all' : 'imported'))}
+          className={`text-left bg-white dark:bg-slate-900 rounded-2xl p-4 border shadow-2xs transition-all cursor-pointer ${
+            supplyFilter === 'imported'
+              ? 'border-amber-500 ring-2 ring-amber-500/20'
+              : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-300'
+          }`}
+          title="Nhấn để lọc Hàng Nhập Khẩu Chỉ Định"
+        >
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">
             Hàng Nhập Khẩu Chỉ Định
           </span>
@@ -1122,23 +870,49 @@ export default function InteriorMaterialsPage() {
             </span>
             <span className="text-xs font-semibold text-slate-500">{isLoadingMaterials ? '' : `${kpiStats.imported} danh mục`}</span>
           </div>
-          <span className="text-[11px] text-slate-400 block mt-1.5">Gỗ Óc Chó FAS, Hafele, Blum, Bosch</span>
-        </div>
+          <span className="text-[11px] text-slate-400 block mt-1.5 truncate">
+            {isLoadingMaterials ? 'Đang tải...' : kpiStats.importedBrandsSummary}
+          </span>
+        </button>
       </div>
 
-      {/* ─── Search &amp; Category Filters Bar ─── */}
+      {/* ─── Search &amp; Category &amp; Supply Filters Bar ─── */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-3">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
           {/* Search box */}
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Tìm theo tên vật liệu, thương hiệu, mã spec..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-[#0f4c3a]"
-            />
+          <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Tìm theo tên vật liệu, thương hiệu, xuất xứ, mã spec..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 focus:outline-hidden focus:ring-2 focus:ring-[#0f4c3a]"
+              />
+            </div>
+
+            {/* Supply Source Filter Pills */}
+            <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold">
+              {[
+                { key: 'all', label: 'Tất cả nguồn' },
+                { key: 'domestic', label: 'Nội địa' },
+                { key: 'imported', label: 'Nhập khẩu' },
+              ].map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setSupplyFilter(s.key as 'all' | MaterialSupplyType)}
+                  className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                    supplyFilter === s.key
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-bold'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <span className="text-xs text-slate-500 dark:text-slate-400 self-end sm:self-center font-medium">
@@ -1173,8 +947,55 @@ export default function InteriorMaterialsPage() {
         </div>
       </div>
 
-      {/* ─── View 1: Material Sample Card Grid ─── */}
-      {activeView === 'cards' ? (
+      {/* ─── Empty State when no real materials exist yet ─── */}
+      {!isLoadingMaterials && filteredMaterials.length === 0 ? (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3 shadow-2xs">
+          <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            {materials.length === 0
+              ? 'Dự án này chưa có danh mục vật liệu chỉ định nào.'
+              : 'Không tìm thấy vật tư phù hợp với bộ lọc hiện tại.'}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {materials.length === 0
+              ? 'Bấm "+ Thêm Vật Tư" để khai báo vật liệu cùng nguồn cung Nội địa / Nhập khẩu, hoặc dùng "Nhập Excel" để nhập hàng loạt.'
+              : 'Hãy thử xóa từ khóa tìm kiếm hoặc chọn lại Tất cả chủng loại / Tất cả nguồn.'}
+          </p>
+          <div className="flex items-center justify-center gap-2.5 pt-2">
+            {materials.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setSupplyFilter('all');
+                  setSearchQuery('');
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Đặt lại bộ lọc
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Nhập Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Thêm Vật Tư</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : activeView === 'cards' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {filteredMaterials.map((mat) => (
             <div
@@ -1277,7 +1098,18 @@ export default function InteriorMaterialsPage() {
                       <div className="text-[11px] text-slate-400 whitespace-nowrap">{mat.categoryLabel}</div>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">{mat.brand}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">{mat.brand}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            (mat.supplyType ?? inferMaterialSupplyType(mat.brand, mat.origin)) === 'domestic'
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                          }`}
+                        >
+                          {supplyTypeLabel(mat.supplyType ?? inferMaterialSupplyType(mat.brand, mat.origin))}
+                        </span>
+                      </div>
                       <div className="text-[11px] text-slate-400 whitespace-nowrap">{mat.origin}</div>
                     </td>
                     <td className="py-3.5 px-4 text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
@@ -1353,7 +1185,11 @@ export default function InteriorMaterialsPage() {
                 <div>
                   <span className="text-slate-400 block text-[11px]">Thương hiệu / Xuất xứ</span>
                   <span className="font-bold text-slate-900 dark:text-white">
-                    {activeModalItem.brand} ({activeModalItem.origin})
+                    {activeModalItem.brand} ({activeModalItem.origin}) •{' '}
+                    {supplyTypeLabel(
+                      activeModalItem.supplyType ??
+                        inferMaterialSupplyType(activeModalItem.brand, activeModalItem.origin),
+                    )}
                   </span>
                 </div>
                 <div>
@@ -1492,10 +1328,36 @@ export default function InteriorMaterialsPage() {
                   />
                 </div>
 
-                {/* Xuất xứ */}
+                {/* Xuất xứ & Nguồn cung */}
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Nguồn gốc / Xuất xứ
+                    Nguồn cung (Nội địa / Nhập khẩu)
+                  </label>
+                  <select
+                    value={formItem.supplyType}
+                    onChange={(e) => {
+                      const nextSupply = e.target.value as MaterialSupplyType;
+                      setFormItem((prev) => ({
+                        ...prev,
+                        supplyType: nextSupply,
+                        origin:
+                          prev.origin === 'Việt Nam' || prev.origin === 'Nhập khẩu' || !prev.origin.trim()
+                            ? nextSupply === 'domestic'
+                              ? 'Việt Nam'
+                              : 'Nhập khẩu'
+                            : prev.origin,
+                      }));
+                    }}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-[#0f4c3a] focus:outline-hidden"
+                  >
+                    <option value="domestic">Nguồn cung Nội địa (Việt Nam)</option>
+                    <option value="imported">Hàng Nhập khẩu chỉ định</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
+                    Nguồn gốc / Xuất xứ chi tiết
                   </label>
                   <input
                     type="text"
