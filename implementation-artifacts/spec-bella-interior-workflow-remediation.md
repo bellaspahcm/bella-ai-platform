@@ -155,6 +155,7 @@ The earlier broad audit findings outside these two owner-approved corrections re
 - Golden River fingerprints are identical before/after: contract `d7b9e2a49367b1330d19dab294454e84`, milestones `cb2180fbeadabca4f42efaeb55830162`, session `1065a2ce2440feac4e7ae70d3359a78d`, handover `ce65d9f542732a07bed1fd3e3c434624`. Counts remain 1/2/1/1.
 - Final full/incremental TypeScript and changed-file ESLint both exited 0; diff whitespace check passed. No Production browser write or clean-inspection attestation was manufactured.
 - The actual 50,000,000 remains unscheduled until the contract owner records its real payment terms. The repaired application identifies this fact and uses current value 600,000,000; deployment does not turn an absent agreement into a milestone.
+- PR #644 first CI run reached the existing commercial E2E and failed with `INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED`: its synthetic fixture requested zero-defect handover without any final inspection. Updated only that isolated CI fixture to assert rejection without an inspection, assert approval rejection without evidence, upload a real synthetic PNG to the private evidence bucket, register it through the trusted evidence RPC, and approve through the authenticated approval RPC before handover. Fixture rows roll back and the uploaded object is explicitly removed; no Production fixtures were created. CI rerun is required for this test change.
 
 ## Suggested Review Order
 
