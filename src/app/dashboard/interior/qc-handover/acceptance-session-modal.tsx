@@ -177,7 +177,7 @@ export default function AcceptanceSessionModal({
     } finally {
       setLoading(false);
     }
-  }, [projectId, projectName, selectedSessionId]);
+  }, [projectId, selectedSessionId]);
 
   useEffect(() => {
     void loadData();

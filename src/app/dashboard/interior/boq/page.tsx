@@ -1,5 +1,4 @@
 'use client';
-/* eslint-disable @next/next/no-img-element */
 
 /**
  * Bella Interior OS — BOQ & BOM Commercial & Manufacturing Costing Page
@@ -245,7 +244,7 @@ export default function InteriorBOQPage() {
     const found = projectOptions.find((p) => p.id === selectedProjectId);
     if (found) return found;
     return { id: '', code: '', name: '', customer_name: null, site_address: null };
-  }, [projectOptions, selectedProjectId, data.project]);
+  }, [projectOptions, selectedProjectId]);
 
   const handleSelectProject = (projectId: string) => {
     setSelectedProjectId(projectId);
