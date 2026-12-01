@@ -29,6 +29,9 @@ const MIGRATION_VERSION_ALIASES = new Map([
   // E2E database applied initial design revision audit action fix under 20261117195500
   // before version was aligned to applied Supabase version 20261117131034 (PR #550).
   ['20261117195500', '20261117131034'],
+  // Production applied the PR #642 migration via Supabase MCP and assigned this ledger version.
+  // The SQL was supplied from the exact local migration and its function/ACL were read back.
+  ['20261201222033', '20261201163412'],
 ]);
 
 function normalizeMigrationVersion(version) {
