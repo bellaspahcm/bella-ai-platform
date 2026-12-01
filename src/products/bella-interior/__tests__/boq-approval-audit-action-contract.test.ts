@@ -4,71 +4,81 @@ import { join } from 'node:path';
 describe('Interior BOQ Approval Audit Action Contract', () => {
   const migrationPath = join(
     process.cwd(),
-    'supabase/migrations/20261117150604_interior_boq_approval_audit_action_canonical.sql'
+    'supabase/migrations/20261201155345_bella_interior_boq_approval_requires_technical_drawing.sql'
   );
   let migrationSql: string;
 
   beforeAll(() => {
-    migrationSql = readFileSync(migrationPath, 'utf8').replace(/\r\n/g, '\n');
+    migrationSql = readFileSync(migrationPath, 'utf8')
+      .replace(/\r\n/g, '\n')
+      .replace(/\s+/g, '')
+      .toLowerCase();
   });
 
   it('defines canonical audit action UPDATE satisfying audit_logs_action_check', () => {
     // Check that BOQ approval uses canonical 'UPDATE' action
     expect(migrationSql).toContain(
-      "VALUES(v_tenant,'interior_boqs',v_boq.id,'UPDATE',to_jsonb(v_boq),"
+      "values(v_tenant,'interior_boqs',v_boq.id,'update',to_jsonb(v_boq),"
     );
 
     // Verify non-canonical actions are NOT used
     expect(migrationSql).not.toContain(
-      "VALUES(v_tenant,'interior_boqs',v_boq.id,'APPROVE',"
+      "values(v_tenant,'interior_boqs',v_boq.id,'approve',"
     );
   });
 
   it('preserves Four-Eyes principle preventing BOQ creator from self-approving', () => {
     expect(migrationSql).toContain(
-      "IF v_boq.status NOT IN ('draft','review') OR v_boq.prepared_by_user_id IS NULL\n     OR v_boq.prepared_by_user_id=v_actor THEN"
+      "ifv_boq.statusnotin('draft','under_review','review')orv_boq.prepared_by_user_idisnullorv_boq.prepared_by_user_id=v_actorthen"
     );
     expect(migrationSql).toContain(
-      "RETURN QUERY SELECT 'DENIED'::text,'BOQ_CREATOR_CANNOT_APPROVE_OR_STATE_NOT_APPROVABLE'::text,NULL::uuid;"
+      "returnqueryselect'denied'::text,'boq_creator_cannot_approve_or_state_not_approvable'::text,null::uuid;"
     );
   });
 
   it('preserves scoped permission check interior:boq:approve', () => {
     expect(migrationSql).toContain(
-      "IF NOT public.interior_has_permission('interior:boq:approve',v_tenant,v_boq.project_id,NULL) THEN"
+      "ifnotpublic.interior_has_permission('interior:boq:approve',v_tenant,v_boq.project_id,null)then"
     );
     expect(migrationSql).toContain(
-      "RETURN QUERY SELECT 'DENIED'::text,'BOQ_APPROVAL_PERMISSION_REQUIRED'::text,NULL::uuid;"
+      "returnqueryselect'denied'::text,'boq_approval_permission_required'::text,null::uuid;"
     );
   });
 
   it('preserves Lineage invariant requiring approved design revision', () => {
     expect(migrationSql).toContain(
-      "IF NOT EXISTS (SELECT 1 FROM public.interior_design_revisions r\n    WHERE r.id=v_boq.design_revision_id AND r.project_id=v_boq.project_id\n      AND r.tenant_id=v_tenant AND r.status='approved') THEN"
+      "ifnotexists(select1frompublic.interior_design_revisionsrwherer.id=v_boq.design_revision_idandr.project_id=v_boq.project_idandr.tenant_id=v_tenantandr.status='approved')then"
     );
     expect(migrationSql).toContain(
-      "RETURN QUERY SELECT 'DENIED'::text,'APPROVED_DESIGN_REVISION_REQUIRED'::text,NULL::uuid;"
+      "returnqueryselect'denied'::text,'approved_design_revision_required'::text,null::uuid;"
     );
+  });
+
+  it('requires a persisted technical drawing on the approved revision before BOQ approval', () => {
+    expect(migrationSql).toContain("'approved_technical_drawing_required'");
+    expect(migrationSql).toContain('frompublic.interior_design_assetsa');
+    expect(migrationSql).toContain("andnullif(btrim(a.file_url),'')isnotnull");
+    expect(migrationSql).toContain("'technical_2d','cad_dwg','pdf_drawing','technical_drawing'");
   });
 
   it('updates BOQ status to approved with approved_by_user_id and updated_at', () => {
     expect(migrationSql).toContain(
-      "UPDATE public.interior_boqs SET status='approved',approved_by_user_id=v_actor,updated_at=statement_timestamp()"
+      "updatepublic.interior_boqssetstatus='approved',approved_by_user_id=v_actor,updated_at=statement_timestamp()"
     );
   });
 
   it('grants execute permissions to authenticated role and revokes from public/anon', () => {
     expect(migrationSql).toContain(
-      'REVOKE ALL ON FUNCTION public.interior_approve_boq(uuid) FROM PUBLIC,anon,authenticated,service_role;'
+      'revokeallonfunctionpublic.interior_approve_boq(uuid)frompublic,anon,authenticated,service_role;'
     );
     expect(migrationSql).toContain(
-      'GRANT EXECUTE ON FUNCTION public.interior_approve_boq(uuid) TO authenticated;'
+      'grantexecuteonfunctionpublic.interior_approve_boq(uuid)toauthenticated;'
     );
   });
 
   it('enforces SECURITY DEFINER and search_path empty for defensive isolation', () => {
     expect(migrationSql).toContain(
-      "LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=''"
+      "languageplpgsqlvolatilesecuritydefinersetsearch_path=''"
     );
   });
 });

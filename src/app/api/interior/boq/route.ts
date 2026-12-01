@@ -27,9 +27,11 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   try {
-    const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('interior_read_boqs', {
-      p_project_id: effectiveProjectId,
-    });
+    const rpc = interiorRbacRpcClient(ctx.supabase);
+    const [{ data, error }, { data: zoneData, error: zoneError }] = await Promise.all([
+      rpc.rpc('interior_read_boqs', { p_project_id: effectiveProjectId }),
+      rpc.rpc('interior_list_room_zones', { p_project_id: effectiveProjectId }),
+    ]);
 
     if (error || !isInteriorRbacRecord(data) || !Array.isArray(data.boqs)) {
       return NextResponse.json({ success: false, error: 'INTERIOR_BOQ_LOOKUP_FAILED' }, {
@@ -37,7 +39,10 @@ export async function GET(request: Request): Promise<NextResponse> {
         headers: { 'Cache-Control': 'no-store, max-age=0' },
       });
     }
-    return NextResponse.json({ success: true, data: { ...data, hasBoq: data.boqs.length > 0 } }, {
+    const roomZones = !zoneError && Array.isArray(zoneData)
+      ? zoneData.filter(isInteriorRbacRecord)
+      : [];
+    return NextResponse.json({ success: true, data: { ...data, roomZones, hasBoq: data.boqs.length > 0 } }, {
       status: 200,
       headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
@@ -68,9 +73,6 @@ export async function POST(request: Request): Promise<NextResponse> {
   const action = payload.action;
   if (typeof action !== 'string') return fail('BOQ_ACTION_REQUIRED', 400);
   if (action === 'reset') return fail('BOQ_SAMPLE_RESET_DISABLED', 410);
-  if (action === 'add_zone' || action === 'delete_zone') {
-    return fail('PROJECT_ROOM_ZONE_WORKFLOW_REQUIRED', 409);
-  }
 
   const projectId = typeof payload.projectId === 'string' ? payload.projectId : null;
   const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectId);
@@ -79,6 +81,29 @@ export async function POST(request: Request): Promise<NextResponse> {
   const rpc = interiorRbacRpcClient(ctx.supabase);
 
   try {
+    if (action === 'create_draft') {
+      const { data, error } = await rpc.rpc('interior_create_boq_draft', { p_project_id: effectiveProjectId });
+      const outcome = interiorMutationRow(data);
+      if (error || !outcome) return fail('BOQ_DRAFT_CREATE_FAILED', 503);
+      if (outcome.status === 'DENIED') {
+        const reason = typeof outcome.reason === 'string' ? outcome.reason : '';
+        if (reason === 'APPROVED_TECHNICAL_DRAWING_REQUIRED') return fail('BOQ_TECHNICAL_DRAWING_REQUIRED', 409);
+        if (reason === 'APPROVED_DESIGN_REVISION_REQUIRED') return fail('BOQ_APPROVED_DESIGN_REVISION_REQUIRED', 409);
+        if (reason === 'BOQ_CREATE_PERMISSION_REQUIRED') return fail('BOQ_CREATE_DENIED', 403);
+        if (reason === 'PROJECT_NOT_FOUND') return fail('PROJECT_NOT_FOUND', 404);
+        return fail('BOQ_DRAFT_CREATE_DENIED', 403);
+      }
+      if (outcome.status !== 'COMMITTED' && outcome.status !== 'EXISTS') return fail('BOQ_DRAFT_CREATE_FAILED', 503);
+      return NextResponse.json({
+        success: true,
+        data: {
+          boqId: typeof outcome.boq_id === 'string' ? outcome.boq_id : null,
+          versionNumber: typeof outcome.version_number === 'number' ? outcome.version_number : null,
+          alreadyExists: outcome.status === 'EXISTS',
+        },
+      }, { status: 200, headers: noStore });
+    }
+
     const { data: readData, error: readError } = await rpc.rpc('interior_read_boqs', { p_project_id: effectiveProjectId });
     if (readError || !isInteriorRbacRecord(readData) || !Array.isArray(readData.boqs)) {
       return fail('INTERIOR_BOQ_LOOKUP_FAILED', 503);
@@ -117,7 +142,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (transition.targetStatus === 'approved') {
         const { data, error } = await rpc.rpc('interior_approve_boq', { p_boq_id: current.id });
         const outcome = interiorMutationRow(data);
-        if (error || !outcome || outcome.status !== 'COMMITTED') return fail('BOQ_APPROVAL_DENIED', 403);
+        if (error || !outcome || outcome.status !== 'COMMITTED') {
+          return outcome?.reason === 'APPROVED_TECHNICAL_DRAWING_REQUIRED'
+            ? fail('BOQ_TECHNICAL_DRAWING_REQUIRED', 409)
+            : fail('BOQ_APPROVAL_DENIED', 403);
+        }
         return NextResponse.json({ success: true, data: { boqId: current.id, status: 'approved' } }, { status: 200, headers: noStore });
       }
       if (transition.targetStatus === 'locked_for_contract') {
@@ -126,6 +155,43 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (error || !outcome || outcome.status !== 'COMMITTED') return fail('BOQ_LOCK_DENIED', 403);
         return NextResponse.json({ success: true, data: { boqId: current.id, status: 'locked_for_contract' } }, { status: 200, headers: noStore });
       }
+    }
+
+    if (action === 'add_zone') {
+      const zoneName = typeof payload.zoneName === 'string' ? payload.zoneName.trim() : '';
+      if (!zoneName || zoneName.length > 120) return fail('ROOM_ZONE_NAME_INVALID', 400);
+      const { data, error } = await rpc.rpc('interior_create_project_room_zone', {
+        p_project_id: effectiveProjectId,
+        p_name: zoneName,
+      });
+      const outcome = interiorMutationRow(data);
+      if (error || !outcome) return fail('ROOM_ZONE_CREATE_FAILED', 503);
+      if (outcome.status !== 'COMMITTED') {
+        const reason = typeof outcome.reason === 'string' ? outcome.reason : '';
+        if (reason === 'ROOM_ZONE_NAME_INVALID') return fail(reason, 400);
+        if (reason === 'ROOM_ZONE_NAME_ALREADY_EXISTS') return fail(reason, 409);
+        if (reason === 'PROJECT_NOT_FOUND') return fail(reason, 404);
+        return fail('ROOM_ZONE_CREATE_DENIED', 403);
+      }
+      return NextResponse.json({ success: true, data: { zoneId: outcome.zone_id } }, { status: 200, headers: noStore });
+    }
+
+    if (action === 'delete_zone') {
+      const zoneId = typeof payload.zoneId === 'string' ? payload.zoneId : '';
+      if (!zoneId) return fail('ROOM_ZONE_ID_REQUIRED', 400);
+      const { data, error } = await rpc.rpc('interior_delete_project_room_zone', {
+        p_project_id: effectiveProjectId,
+        p_zone_id: zoneId,
+      });
+      const outcome = interiorMutationRow(data);
+      if (error || !outcome) return fail('ROOM_ZONE_DELETE_FAILED', 503);
+      if (outcome.status !== 'COMMITTED') {
+        const reason = typeof outcome.reason === 'string' ? outcome.reason : '';
+        if (reason === 'ROOM_ZONE_IN_USE') return fail(reason, 409);
+        if (reason === 'ROOM_ZONE_NOT_FOUND') return fail(reason, 404);
+        return fail('ROOM_ZONE_DELETE_DENIED', 403);
+      }
+      return NextResponse.json({ success: true, data: { zoneId: outcome.zone_id } }, { status: 200, headers: noStore });
     }
 
     const currentItems = Array.isArray(current.items) ? current.items.filter(isInteriorRbacRecord) : [];
@@ -159,11 +225,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       const unit = typeof itemInput.unit === 'string' ? units[itemInput.unit] : undefined;
       if (!unit) return fail('BOQ_ITEM_UNIT_INVALID', 400);
       const zoneId = typeof itemInput.zoneId === 'string' ? itemInput.zoneId : '';
-      const zone = currentItems.find((item) => item.roomZoneId === zoneId);
+      const { data: roomZoneData, error: roomZoneError } = await rpc.rpc('interior_list_room_zones', {
+        p_project_id: effectiveProjectId,
+      });
+      if (roomZoneError || !Array.isArray(roomZoneData)) return fail('BOQ_ROOM_ZONE_LOOKUP_FAILED', 503);
+      const zone = roomZoneData.filter(isInteriorRbacRecord).find((item) => item.id === zoneId);
       if (!zone) return fail('BOQ_PROJECT_ROOM_ZONE_REQUIRED', 400);
       const newItem = {
         id: randomUUID(), tenantId: ctx.tenantId, boqId: current.id, roomZoneId: zoneId,
-        roomZoneName: typeof zone.roomZoneName === 'string' ? zone.roomZoneName : 'Chưa gán khu vực',
+        roomZoneName: typeof zone.name === 'string' ? zone.name : 'Chưa gán khu vực',
         itemCode: `BOQ-${randomUUID().slice(0, 8).toUpperCase()}`, itemName: name, category,
         dimensions: {}, specifications: typeof itemInput.specifications === 'string' ? itemInput.specifications.trim() : '',
         unit, quantity: qty,

@@ -258,7 +258,9 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
         return INTERIOR_PERMISSIONS.boqUpdate;
       }
       if (body?.action === 'create_revision') return INTERIOR_PERMISSIONS.boqCreate;
-      if (['add_item', 'update_item', 'delete_item', 'duplicate_item', 'add_zone', 'delete_zone'].includes(String(body?.action))) {
+      if (body?.action === 'add_zone') return INTERIOR_PERMISSIONS.designCreate;
+      if (body?.action === 'delete_zone') return INTERIOR_PERMISSIONS.designUpdate;
+      if (['add_item', 'update_item', 'delete_item', 'duplicate_item'].includes(String(body?.action))) {
         return INTERIOR_PERMISSIONS.boqUpdate;
       }
       const header = nestedRecord(body, 'boq_header') ?? nestedRecord(body, 'header');

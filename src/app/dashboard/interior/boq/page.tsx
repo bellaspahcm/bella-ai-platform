@@ -286,12 +286,22 @@ export default function InteriorBOQPage() {
           ? 'Cần quyền đọc giá vốn và giá bán của dự án để sửa BOQ.'
           : errorCode === 'BOQ_CONCURRENT_EDIT'
             ? 'BOQ vừa được người khác cập nhật. Tải lại dữ liệu rồi áp dụng thay đổi của bạn.'
+          : errorCode === 'BOQ_APPROVED_DESIGN_REVISION_REQUIRED'
+            ? 'Cần có revision thiết kế đang được duyệt trước khi tạo BOQ.'
+          : errorCode === 'BOQ_CREATE_DENIED'
+            ? 'Tài khoản không có quyền tạo BOQ cho dự án này.'
           : errorCode === 'BOQ_PROJECT_ROOM_ZONE_REQUIRED'
             ? 'Hạng mục phải gắn với khu vực đã khai báo trong hồ sơ dự án.'
-            : errorCode === 'PROJECT_ROOM_ZONE_WORKFLOW_REQUIRED'
-              ? 'Khu vực phải được quản lý trong hồ sơ phòng của dự án trước khi dùng trong BOQ.'
+            : errorCode === 'ROOM_ZONE_NAME_ALREADY_EXISTS'
+              ? 'Dự án đã có khu vực cùng tên.'
+            : errorCode === 'ROOM_ZONE_IN_USE'
+              ? 'Không thể xóa khu vực đang được bản vẽ, BOQ, takeoff hoặc thi công tham chiếu.'
+            : errorCode === 'ROOM_ZONE_CREATE_DENIED' || errorCode === 'ROOM_ZONE_DELETE_DENIED'
+              ? 'Tài khoản không có quyền thay đổi khu vực thiết kế của dự án.'
               : errorCode === 'BOQ_APPROVAL_DENIED'
                 ? 'Không thể duyệt BOQ. Kiểm tra quyền duyệt, người lập và revision thiết kế đã duyệt.'
+                : errorCode === 'BOQ_TECHNICAL_DRAWING_REQUIRED'
+                  ? 'Chưa thể tiếp tục BOQ: revision thiết kế đã duyệt cần có ít nhất một file bản vẽ kỹ thuật đã lưu.'
                 : errorCode === 'BOQ_PERSISTENCE_REJECTED'
                   ? 'Cơ sở dữ liệu từ chối lưu BOQ. Không có xác nhận thay đổi.'
                   : errorCode === 'BOQ_SAMPLE_RESET_DISABLED'
@@ -327,6 +337,17 @@ export default function InteriorBOQPage() {
     setFormInternalCost(0);
     setFormClientPrice(0);
     setShowAddItemModal(true);
+  };
+
+  const handleCreateBOQDraft = async () => {
+    try {
+      const result = await executeBOQAction({ action: 'create_draft' });
+      showNotification(result?.alreadyExists
+        ? 'Dự án đã có BOQ. Đã tải lại phiên bản hiện hành.'
+        : 'Đã tạo bản nháp BOQ từ revision thiết kế đã duyệt.');
+    } catch {
+      // executeBOQAction already shows the scoped server error.
+    }
   };
 
   const handleSaveAddItem = async () => {
@@ -434,7 +455,7 @@ export default function InteriorBOQPage() {
   };
 
   const handleDeleteZone = async (zoneId: string, zoneName: string) => {
-    if (!window.confirm(`Xác nhận xóa khu vực "${zoneName}" và tất cả cấu kiện liên quan?`)) {
+    if (!window.confirm(`Xóa khu vực trống "${zoneName}"? Khu vực đang được bản vẽ, BOQ, takeoff hoặc thi công tham chiếu sẽ không thể xóa.`)) {
       return;
     }
     await executeBOQAction(
@@ -508,16 +529,31 @@ export default function InteriorBOQPage() {
         const raw = json.data.boqs[0] as Record<string, unknown> | undefined;
         if (!raw) return;
         const rawItems = Array.isArray(raw.items) ? raw.items as Record<string, unknown>[] : [];
+        const hasBoqItems = rawItems.length > 0;
+        const rawZones = Array.isArray(json.data.roomZones)
+          ? (json.data.roomZones as unknown[]).flatMap((zone): Record<string, unknown>[] => {
+            if (typeof zone !== 'object' || zone === null || Array.isArray(zone)) return [];
+            const row = zone as Record<string, unknown>;
+            return typeof row.id === 'string' && typeof row.name === 'string' ? [row] : [];
+          })
+          : [];
         const currency = (value: unknown) => typeof value === 'number' ? `${new Intl.NumberFormat('vi-VN').format(value)} đ` : 'Không có quyền truy cập';
         const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
-        const grouped = new Map<string, Record<string, unknown>[]>();
+        const grouped = new Map<string, { zoneName: string; items: Record<string, unknown>[] }>();
+        for (const zone of rawZones) {
+          grouped.set(zone.id as string, { zoneName: zone.name as string, items: [] });
+        }
         for (const item of rawItems) {
           const zoneId = typeof item.roomZoneId === 'string' ? item.roomZoneId : 'unassigned';
-          const list = grouped.get(zoneId) || [];
-          list.push(item);
-          grouped.set(zoneId, list);
+          const zone = grouped.get(zoneId) || {
+            zoneName: typeof item.roomZoneName === 'string' ? item.roomZoneName : 'Chưa gán khu vực',
+            items: [],
+          };
+          zone.items.push(item);
+          grouped.set(zoneId, zone);
         }
-        const zoneGroups: BOQZoneGroup[] = Array.from(grouped.entries()).map(([zoneId, items]) => {
+        const zoneGroups: BOQZoneGroup[] = Array.from(grouped.entries()).map(([zoneId, zone]) => {
+          const items = zone.items;
           const mappedItems: BOQLineItem[] = items.map((item, index) => {
             const internalUnitCost = item.internalUnitCost;
             const internalTotalCost = item.internalTotalCost;
@@ -548,13 +584,14 @@ export default function InteriorBOQPage() {
           const subtotalPrice = mappedItems.reduce((sum, item) => sum + item.clientTotalPrice, 0);
           const subtotalProfit = mappedItems.reduce((sum, item) => sum + item.grossMarginAmount, 0);
           const margin = subtotalPrice > 0 ? subtotalProfit / subtotalPrice * 100 : 0;
+          const hasItems = mappedItems.length > 0;
           return {
             zoneId,
-            zoneName: typeof items[0]?.roomZoneName === 'string' ? items[0].roomZoneName : 'Chưa gán khu vực',
-            subtotalCogs, subtotalCogsFormatted: currency(items.every((item) => typeof item.internalTotalCost === 'number') ? subtotalCogs : null),
-            subtotalPrice, subtotalPriceFormatted: currency(items.every((item) => typeof item.clientTotalPrice === 'number') ? subtotalPrice : null),
-            subtotalProfit, subtotalProfitFormatted: currency(items.every((item) => typeof item.grossMarginAmount === 'number') ? subtotalProfit : null),
-            subtotalMarginPercent: margin, subtotalMarginPercentFormatted: items.every((item) => typeof item.grossMarginPercent === 'number') ? `${margin.toFixed(1)}%` : 'Không có quyền truy cập',
+            zoneName: zone.zoneName,
+            subtotalCogs, subtotalCogsFormatted: hasItems ? currency(items.every((item) => typeof item.internalTotalCost === 'number') ? subtotalCogs : null) : '—',
+            subtotalPrice, subtotalPriceFormatted: hasItems ? currency(items.every((item) => typeof item.clientTotalPrice === 'number') ? subtotalPrice : null) : '—',
+            subtotalProfit, subtotalProfitFormatted: hasItems ? currency(items.every((item) => typeof item.grossMarginAmount === 'number') ? subtotalProfit : null) : '—',
+            subtotalMarginPercent: margin, subtotalMarginPercentFormatted: hasItems ? (items.every((item) => typeof item.grossMarginPercent === 'number') ? `${margin.toFixed(1)}%` : 'Không có quyền truy cập') : '—',
             items: mappedItems,
           };
         });
@@ -569,10 +606,10 @@ export default function InteriorBOQPage() {
           tenantId: '',
           project: { id: selectedProjectId, code: project?.code || '', name: project?.name || '', breadcrumbLabel: `${project?.name || ''} (${project?.code || ''})`, clientName: project?.customer_name || project?.client_name || 'Chưa có dữ liệu', areaSquareMeters: 0, areaFormatted: 'Chưa có dữ liệu', location: project?.site_address || 'Chưa có dữ liệu', status: project?.status || 'unknown', statusLabel: project?.status || 'Chưa có trạng thái', statusBadgeClass: 'bg-slate-50 text-slate-700 border-slate-200' },
           kpis: {
-            totalCogs: { rawValue: amount(totalInternal), formattedValue: currency(totalInternal), label: 'Tổng giá vốn nội bộ (COGS)', tooltip: 'Tổng từ bản BOQ đang hiển thị', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'Layers', iconBgClass: 'bg-blue-50 text-blue-600' },
-            totalClientPrice: { rawValue: amount(totalClient), formattedValue: currency(totalClient), label: 'Tổng giá bán khách hàng', tooltip: 'Tổng từ bản BOQ đang hiển thị', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'Tag', iconBgClass: 'bg-emerald-50 text-emerald-600' },
-            grossProfit: { rawValue: amount(totalProfit), formattedValue: currency(totalProfit), label: 'Lợi nhuận gộp dự kiến', tooltip: 'Tổng từ bản BOQ đang hiển thị', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'TrendingUp', iconBgClass: 'bg-emerald-50 text-emerald-600' },
-            grossMargin: { rawPercentage: grossMargin || 0, formattedPercentage: grossMargin === null ? 'Không có quyền truy cập' : `${grossMargin.toFixed(1)}%`, label: 'Biên lợi nhuận BOQ', sparklineTrend: [] },
+            totalCogs: { rawValue: amount(totalInternal), formattedValue: hasBoqItems ? currency(totalInternal) : '—', label: 'Tổng giá vốn nội bộ (COGS)', tooltip: hasBoqItems ? 'Tổng từ bản BOQ đang hiển thị' : 'Chưa có hạng mục BOQ để tính', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'Layers', iconBgClass: 'bg-blue-50 text-blue-600' },
+            totalClientPrice: { rawValue: amount(totalClient), formattedValue: hasBoqItems ? currency(totalClient) : '—', label: 'Tổng giá bán khách hàng', tooltip: hasBoqItems ? 'Tổng từ bản BOQ đang hiển thị' : 'Chưa có hạng mục BOQ để tính', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'Tag', iconBgClass: 'bg-emerald-50 text-emerald-600' },
+            grossProfit: { rawValue: amount(totalProfit), formattedValue: hasBoqItems ? currency(totalProfit) : '—', label: 'Lợi nhuận gộp dự kiến', tooltip: hasBoqItems ? 'Tổng từ bản BOQ đang hiển thị' : 'Chưa có hạng mục BOQ để tính', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'TrendingUp', iconBgClass: 'bg-emerald-50 text-emerald-600' },
+            grossMargin: { rawPercentage: grossMargin || 0, formattedPercentage: !hasBoqItems ? '—' : grossMargin === null ? 'Không có quyền truy cập' : `${grossMargin.toFixed(1)}%`, label: 'Biên lợi nhuận BOQ', sparklineTrend: [] },
           },
           activeView: 'boq', zoneGroups, bomMaterials: [],
           boqId: typeof raw.id === 'string' ? raw.id : undefined,
@@ -830,6 +867,17 @@ export default function InteriorBOQPage() {
 
         {/* Action Buttons: Lifecycle &amp; Workspace Controls */}
         <div className="flex flex-wrap items-center gap-2">
+          {!hasBoq && selectedProjectId && (
+            <button
+              type="button"
+              onClick={() => void handleCreateBOQDraft()}
+              disabled={isSubmitting || isLoadingBoq || Boolean(boqLoadError)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+            >
+              <FilePlus className="w-3.5 h-3.5" />
+              <span>Tạo BOQ nháp từ thiết kế đã duyệt</span>
+            </button>
+          )}
           {/* Draft Mode Actions */}
               {hasBoq && boqStatus === 'draft' && (
             <>
@@ -1261,14 +1309,16 @@ export default function InteriorBOQPage() {
                                 <Plus className="w-3 h-3" />
                                 <span>Thêm cấu kiện</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteZone(group.zoneId, group.zoneName)}
-                                className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                                title="Xóa khu vực"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                              </button>
+                              {group.items.length === 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteZone(group.zoneId, group.zoneName)}
+                                  className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                  title="Xóa khu vực trống"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>

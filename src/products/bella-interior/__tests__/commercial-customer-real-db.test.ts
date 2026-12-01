@@ -133,8 +133,9 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
     const db = requireDatabase();
     const projectId = randomUUID();
     const designRevisionId = randomUUID();
-    const boqId = randomUUID();
+    let boqId = randomUUID();
     const boqItemId = randomUUID();
+    let roomZoneId = '';
     const stableComponentId = randomUUID();
     const quoteId = randomUUID();
     const quoteItemId = randomUUID();
@@ -183,26 +184,111 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
       [designRevisionId, projectId, tenantId],
     );
 
-    await setClaims('authenticated', staffPreparerId);
+    await assumeAdminRole();
     await db.query(
-      `INSERT INTO public.interior_boqs (
-        id, tenant_id, project_id, design_revision_id, boq_number, version_number, status,
-        total_internal_cost, total_client_price, total_gross_margin, gross_margin_percent, prepared_by
-      ) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,1,'draft',500000,1000000,500000,50,$6)`,
-      [boqId, tenantId, projectId, designRevisionId, `${marker}-BOQ-V1`, staffPreparerId],
+      'DELETE FROM public.interior_design_assets WHERE tenant_id=$1::uuid AND revision_id=$2::uuid',
+      [tenantId, designRevisionId],
     );
+    await assumeDatabaseRole('authenticated', staffPreparerId);
+    const draftWithoutDrawing = await db.query(
+      'SELECT status, reason FROM public.interior_create_boq_draft($1::uuid)', [projectId],
+    );
+    expect(draftWithoutDrawing.rows[0]).toEqual({ status: 'DENIED', reason: 'APPROVED_TECHNICAL_DRAWING_REQUIRED' });
+    await assumeAdminRole();
+    await db.query(
+      `INSERT INTO public.interior_design_assets (
+        tenant_id, revision_id, asset_type, title, file_url
+      ) VALUES ($1::uuid,$2::uuid,'technical_2d','E2E technical drawing',$3)`,
+      [tenantId, designRevisionId, `https://e2e.invalid/${marker}-drawing.pdf`],
+    );
+    await assumeDatabaseRole('authenticated', staffPreparerId);
+    const createdDraft = await db.query(
+      'SELECT status, reason, boq_id, version_number FROM public.interior_create_boq_draft($1::uuid)', [projectId],
+    );
+    expect(createdDraft.rows[0]).toMatchObject({ status: 'COMMITTED', reason: 'BOQ_DRAFT_CREATED', version_number: 1 });
+    boqId = createdDraft.rows[0].boq_id as string;
+    const idempotentDraft = await db.query(
+      'SELECT status, reason, boq_id, version_number FROM public.interior_create_boq_draft($1::uuid)', [projectId],
+    );
+    expect(idempotentDraft.rows[0]).toMatchObject({ status: 'EXISTS', boq_id: boqId, version_number: 1 });
+    await assumeDatabaseRole('authenticated', foreignStaffId, foreignTenantId);
+    const foreignDraft = await db.query(
+      'SELECT status, reason FROM public.interior_create_boq_draft($1::uuid)', [projectId],
+    );
+    expect(foreignDraft.rows[0]).toEqual({ status: 'DENIED', reason: 'PROJECT_NOT_FOUND' });
+
+    await assumeDatabaseRole('authenticated', staffPreparerId);
+    const createdZone = await db.query(
+      'SELECT status, reason, zone_id FROM public.interior_create_project_room_zone($1::uuid, $2)',
+      [projectId, 'Living room'],
+    );
+    expect(createdZone.rows[0]).toMatchObject({ status: 'COMMITTED', reason: 'ROOM_ZONE_CREATED' });
+    roomZoneId = createdZone.rows[0].zone_id as string;
+    const duplicateZone = await db.query(
+      'SELECT status, reason FROM public.interior_create_project_room_zone($1::uuid, $2)',
+      [projectId, ' living ROOM '],
+    );
+    expect(duplicateZone.rows[0]).toEqual({ status: 'DENIED', reason: 'ROOM_ZONE_NAME_ALREADY_EXISTS' });
+    const emptyZone = await db.query(
+      'SELECT status, zone_id FROM public.interior_create_project_room_zone($1::uuid, $2)',
+      [projectId, 'Unused E2E room'],
+    );
+    const emptyZoneId = emptyZone.rows[0].zone_id as string;
+    const deletedEmptyZone = await db.query(
+      'SELECT status, reason FROM public.interior_delete_project_room_zone($1::uuid, $2::uuid)',
+      [projectId, emptyZoneId],
+    );
+    expect(deletedEmptyZone.rows[0]).toEqual({ status: 'COMMITTED', reason: 'ROOM_ZONE_DELETED' });
+    await assumeDatabaseRole('authenticated', foreignStaffId, foreignTenantId);
+    const foreignZone = await db.query(
+      'SELECT status, reason FROM public.interior_create_project_room_zone($1::uuid, $2)',
+      [projectId, 'Foreign room'],
+    );
+    expect(foreignZone.rows[0]).toEqual({ status: 'DENIED', reason: 'PROJECT_NOT_FOUND' });
+
+    await assumeAdminRole();
     await db.query(
       `INSERT INTO public.interior_boq_items (
-        id, tenant_id, boq_id, room_zone_name, item_code, item_name, category,
+        id, tenant_id, boq_id, room_zone_id, room_zone_name, item_code, item_name, category,
         unit, quantity, internal_unit_cost, internal_total_cost, client_unit_price,
         client_total_price, gross_margin_amount, gross_margin_percent,
         specifications_json, stable_component_id
-      ) VALUES ($1::uuid,$2::uuid,$3::uuid,'Living room','CAB-001','Cabinet E2E','cabinet',
+      ) VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,'Living room','CAB-001','Cabinet E2E','cabinet',
         'bộ',1,500000,500000,1000000,1000000,500000,50,
-        '{"carcassMaterial":"MDF chống ẩm","doorFrontMaterial":"Veneer sồi","surfaceFinish":"Sơn mờ","hardwareSpec":"Blum","stoneOrGlassSpec":"Quartz"}'::jsonb,$4::uuid)`,
-      [boqItemId, tenantId, boqId, stableComponentId],
+        '{"carcassMaterial":"MDF chống ẩm","doorFrontMaterial":"Veneer sồi","surfaceFinish":"Sơn mờ","hardwareSpec":"Blum","stoneOrGlassSpec":"Quartz"}'::jsonb,$5::uuid)`,
+      [boqItemId, tenantId, boqId, roomZoneId, stableComponentId],
     );
 
+    await assumeDatabaseRole('authenticated', staffPreparerId);
+    const usedZoneDelete = await db.query(
+      'SELECT status, reason FROM public.interior_delete_project_room_zone($1::uuid, $2::uuid)',
+      [projectId, roomZoneId],
+    );
+    expect(usedZoneDelete.rows[0]).toEqual({ status: 'DENIED', reason: 'ROOM_ZONE_IN_USE' });
+
+    await assumeAdminRole();
+    await db.query(
+      `UPDATE public.interior_boqs
+       SET total_internal_cost=500000, total_client_price=1000000,
+         total_gross_margin=500000, gross_margin_percent=50
+       WHERE tenant_id=$1::uuid AND id=$2::uuid`,
+      [tenantId, boqId],
+    );
+    await db.query(
+      'DELETE FROM public.interior_design_assets WHERE tenant_id=$1::uuid AND revision_id=$2::uuid',
+      [tenantId, designRevisionId],
+    );
+    await assumeDatabaseRole('authenticated', staffApproverId);
+    const missingDrawingApproval = await db.query(
+      'SELECT status, reason FROM public.interior_approve_boq($1::uuid)', [boqId],
+    );
+    expect(missingDrawingApproval.rows[0]).toEqual({ status: 'DENIED', reason: 'APPROVED_TECHNICAL_DRAWING_REQUIRED' });
+    await assumeAdminRole();
+    await db.query(
+      `INSERT INTO public.interior_design_assets (tenant_id, revision_id, asset_type, title, file_url)
+       VALUES ($1::uuid,$2::uuid,'technical_2d','E2E technical drawing',$3)`,
+      [tenantId, designRevisionId, `https://e2e.invalid/${marker}-drawing.pdf`],
+    );
     await assumeDatabaseRole('authenticated', staffApproverId);
     const approvedBoq = await db.query(
       'SELECT status, reason FROM public.interior_approve_boq($1::uuid)', [boqId],

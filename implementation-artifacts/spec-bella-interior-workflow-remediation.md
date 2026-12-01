@@ -95,3 +95,13 @@ context:
 - Browser write success, cross-tenant actors and initial BOQ/room-zone creation remain NOT_PROVEN/held. Financial reconciliation and zero-finding inspection contract remain owner decisions. Source release/CI pending.
 
 - CI Core Freeze held accounting service changes: approved Core metadata is absent. Reverted only src/core/services/accounting/health.ts to baseline; source-unavailable UI handling remains. Shared accounting readiness semantics require separately approved Core change.
+
+## Verification update — 2026-12-01 (continued)
+
+- Production preflight and postflight were read through the connected Supabase project `lvnvkpyxtuilhrabtlwv`. BOQs awaiting review/approval: 0 before and after; no Production business records were inserted or updated by this remediation.
+- Production migration history now includes `20261201155345 bella_interior_boq_approval_requires_technical_drawing` and `20261201161835 bella_interior_boq_draft_and_room_zone_workflows`, after the previously applied schedule/BOQ migrations.
+- The new Product-local RPCs create one idempotent draft only from the project's active approved revision with a persisted technical drawing; add zones with `interior:design:create`; and delete only unreferenced zones with `interior:design:update`. They write actor-scoped audit entries. Production read-back confirms empty `search_path`, SECURITY DEFINER, EXECUTE for `authenticated` only, and no EXECUTE for `anon` or `service_role`.
+- The BOQ page now includes persisted empty zones and shows “—” for totals when a real draft has no BOQ items. Add-item validates the zone against the project's persisted zone list; the existing confirmation flow still requires a technical drawing before approval.
+- Source checks on this continuation: changed-scope TypeScript passed with zero diagnostics; ESLint passed with zero errors; 2 focused contract suites / 12 tests passed; RPC grants 36/36; zero-downtime migration check passed for 6 changed migrations; `git diff --check` passed.
+- Real Database Business E2E is pending the PR CI run; this checkout has no isolated E2E credentials. The local migration-history script also could not run because this checkout is not linked with `supabase link`; Production migration history was verified through the connected Supabase MCP instead.
+- Finance remains held because the observed 600m contract value versus 550m milestones has no approved reconciliation rule. A zero-finding QC acceptance remains unproven because no independent persisted inspection-evidence contract exists. No money or QC acceptance criteria were invented or changed. Application source release is pending exact-head CI.
