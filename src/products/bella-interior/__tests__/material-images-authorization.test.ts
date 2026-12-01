@@ -19,6 +19,8 @@ describe('material image action authorization', () => {
   afterEach(() => jest.clearAllMocks());
   it('maps collection actions and image operations to the existing design permissions', () => {
     const collection = 'http://localhost/api/interior/materials';
+    expect(requiredInteriorPermission(new Request(`http://localhost/api/interior/design/files/${MATERIAL}/file.pdf`), null)).toBe('interior:design:read');
+    expect(requiredInteriorPermission(new Request('http://localhost/api/interior/design', { method: 'DELETE' }), { action: 'delete_visual' })).toBe('interior:design:update');
     expect(requiredInteriorPermission(new Request(collection), null)).toBe('interior:design:read');
     expect(requiredInteriorPermission(new Request(collection, { method: 'POST' }), {})).toBe('interior:design:create');
     expect(requiredInteriorPermission(new Request(collection, { method: 'POST' }), { action: 'toggle_spec_lock' })).toBe('interior:design:approve');

@@ -1,47 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
-import { interiorMutationRow, interiorRbacRpcClient, isInteriorRbacRecord } from '@/products/bella-interior/lib/rbac-api';
+import { interiorMutationRow, interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid, type InteriorRbacRpcError } from '@/products/bella-interior/lib/rbac-api';
 import { resolveTenantProject } from '@/products/bella-interior/lib/project-resolver';
-import { InteriorDesignAnalyticsService } from '@/products/bella-interior/services/interior-design-analytics.service';
-import type {
-  CreateVisualPerspectiveInput,
-  CreateTechnicalDrawingInput,
-  CreateDesignDocumentInput,
-  DesignStudioOverviewResponse,
-} from '@/products/bella-interior/domain/design-overview.types';
+import { emptyDesignOverview } from '@/products/bella-interior/lib/empty-design-overview';
+import { formatDesignBudget, isTechnicalAsset, isUsableAssetUrl, TECHNICAL_ASSET_TYPES, VISUAL_ASSET_TYPES } from '@/products/bella-interior/lib/design-catalogue';
+import { isMaterialImageKey } from '@/products/bella-interior/lib/material-image-storage';
+import type { DesignStudioOverviewResponse } from '@/products/bella-interior/domain/design-overview.types';
 
 export const dynamic = 'force-dynamic';
 
-interface GenericDynamicTable {
-  select: (cols?: string) => GenericDynamicQuery;
-  insert: (values: Record<string, unknown>) => GenericDynamicInsertQuery;
-  update: (values: Record<string, unknown>) => GenericDynamicQuery;
-}
-
-interface GenericDynamicQuery {
-  eq: (col: string, val: unknown) => GenericDynamicQuery;
-  order: (col: string, opts?: { ascending?: boolean }) => GenericDynamicQuery;
-  limit: (count: number) => GenericDynamicQuery;
-  maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
-  single: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
-  then: <TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
-    onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-  ) => Promise<TResult1 | TResult2>;
-}
-
-interface GenericDynamicInsertQuery {
-  select: (cols?: string) => {
-    single: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
-  };
-  then: <TResult1 = { data: unknown; error: unknown }, TResult2 = never>(
-    onfulfilled?: ((value: { data: unknown; error: unknown }) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
-  ) => Promise<TResult1 | TResult2>;
-}
-
-function getDynamicTable(supabase: unknown, tableName: string): GenericDynamicTable {
-  return (supabase as { from: (table: string) => GenericDynamicTable }).from(tableName);
+const commandFailure = (error: string, status: number) => NextResponse.json({ success: false, error }, { status, headers: { 'Cache-Control': 'private, no-store' } });
+function commandDatabaseFailure(error: InteriorRbacRpcError) {
+  if (error.code === '42501' || error.message?.includes('AuthorizationViolation')) return commandFailure('INTERIOR_PERMISSION_DENIED', 403);
+  if (error.code === 'P0002') return commandFailure('INTERIOR_DESIGN_RESOURCE_NOT_FOUND', 404);
+  if (['23514','23505','40001','40P01'].includes(error.code ?? '')) return commandFailure('INTERIOR_DESIGN_REVISION_CONFLICT', 409);
+  if (error.code?.startsWith('22')) return commandFailure('INVALID_DESIGN_ASSET_INPUT', 422);
+  return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503);
 }
 
 function formatStatusLabel(status: string): string {
@@ -103,9 +77,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   const effectiveProjectId = projectResult.projectId;
+  const selectedRevisionId = request.nextUrl.searchParams.get('revisionId');
+  if (selectedRevisionId !== null && !validInteriorUuid(selectedRevisionId)) return commandFailure('INVALID_REVISION_ID', 422);
 
   try {
-    const overview = await InteriorDesignAnalyticsService.getDesignStudioOverview(ctx.tenantId, effectiveProjectId);
+    const overview = emptyDesignOverview(ctx.tenantId);
 
     if (effectiveProjectId) {
       const rpc = interiorRbacRpcClient(ctx.supabase);
@@ -139,13 +115,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const pStatus = typeof projectRow.status === 'string' ? projectRow.status : 'in_progress';
         const rawCustomerName = projectRow.customerName ?? projectRow.customer_name;
         const rawBudget = projectRow.estimatedBudget ?? projectRow.estimated_budget;
-        const pCustomer = typeof rawCustomerName === 'string' ? rawCustomerName : 'Khách hàng';
-        const budgetNum = Number(rawBudget) || 0;
-        const budgetFormatted = budgetNum >= 1_000_000_000
-          ? `${(budgetNum / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '')} tỷ`
-          : budgetNum >= 1_000_000
-          ? `${(budgetNum / 1_000_000).toFixed(0)} triệu`
-          : `${budgetNum.toLocaleString('vi-VN')} đ`;
+        const pCustomer = typeof rawCustomerName === 'string' && rawCustomerName.trim() ? rawCustomerName : 'Chưa có thông tin';
+        const budgetFormatted = formatDesignBudget(typeof rawBudget === 'number' || typeof rawBudget === 'string' ? rawBudget : null);
 
         finalOverview = {
           ...finalOverview,
@@ -178,7 +149,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const activeApprovedRevision = sortedRevisions.find(
         (revision) => revision.status === 'approved' && revision.isActiveRevision === true
       ) ?? null;
-      const displayedRevision = sortedRevisions[0] ?? null;
+      const selectedRevision = selectedRevisionId ? sortedRevisions.find(revision => revision.id === selectedRevisionId) : null;
+      if (selectedRevisionId && !selectedRevision) return commandFailure('INTERIOR_DESIGN_REVISION_NOT_FOUND', 404);
+      const displayedRevision = selectedRevision ?? sortedRevisions[0] ?? null;
 
       // ─── Synchronize version lock from latest revision or robust default ───
       if (displayedRevision) {
@@ -299,12 +272,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       // ─── Extract real assets & material specs from Supabase revisions ───
       const rawAssets: Array<Record<string, unknown>> = [];
       const rawMaterials: Array<Record<string, unknown>> = [];
-      const drawingRevision = activeApprovedRevision ?? latestApprovedRevision ?? sortedRevisions[0] ?? null;
+      const drawingRevision = selectedRevision ?? activeApprovedRevision ?? latestApprovedRevision ?? sortedRevisions[0] ?? null;
 
       for (const rev of revisions) {
         if (rev === drawingRevision && Array.isArray(rev.assets)) {
           for (const a of rev.assets) {
-            if (typeof a === 'object' && a !== null) {
+            if (isInteriorRbacRecord(a) && typeof a.id === 'string') {
               rawAssets.push({
                 ...a,
                 revisionStatus: rev.status,
@@ -315,7 +288,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             }
           }
         }
-        if (Array.isArray(rev.materialSpecs)) {
+        if (rev === drawingRevision && Array.isArray(rev.materialSpecs)) {
           for (const m of rev.materialSpecs) {
             if (typeof m === 'object' && m !== null) {
               rawMaterials.push(m as Record<string, unknown>);
@@ -326,41 +299,34 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
       // If database has technical drawings or assets, map them directly into finalOverview
       if (rawAssets.length > 0) {
-        const technicalDrawingTypes = new Set<string>([
-          'technical_2d',
-          'cad_dwg',
-          'pdf_drawing',
-          'technical_drawing',
-          '2d_cad',
-          'technical',
-          'cad',
-          'dwg',
-          'dxf',
-        ]);
-        const visualAssetTypes = new Set<string>(['concept_3d', 'moodboard', '3d_render', 'perspective', 'render']);
+        const technicalDrawingTypes = TECHNICAL_ASSET_TYPES;
+        const visualAssetTypes = VISUAL_ASSET_TYPES;
         const dbVisuals = rawAssets
           .filter((asset) =>
             visualAssetTypes.has(String(asset.type ?? asset.assetType ?? asset.asset_type ?? '').toLowerCase()) &&
-            String(asset.fileUrl ?? asset.file_url ?? '').trim().length > 0
+            isUsableAssetUrl(String(asset.fileUrl ?? asset.file_url ?? ''))
           )
-          .map((asset, index) => {
+          .map((asset) => {
             const assetType = String(asset.type ?? asset.assetType ?? asset.asset_type ?? '').toLowerCase();
             const fileUrl = String(asset.fileUrl ?? asset.file_url ?? '');
             const extension = getFileExtension(fileUrl);
-            const rawAuthor = asset.submittedBy ?? asset.submitted_by;
+            let metadata: Record<string, unknown> = {};
+            try { const parsed: unknown = typeof asset.notes === 'string' ? JSON.parse(asset.notes) : null; if (isInteriorRbacRecord(parsed)) metadata = parsed; } catch { /* No optional metadata was stored. */ }
+            const rawAuthor = metadata.author ?? asset.submittedBy ?? asset.submitted_by;
             const authorName = typeof rawAuthor === 'string' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawAuthor)
               ? rawAuthor
               : 'Chưa ghi nhận';
             return {
-              id: String(asset.id ?? `visual-${index}`),
+              id: String(asset.id),
               title: String(asset.title ?? 'Phối cảnh thiết kế'),
-              roomZone: '',
+              roomZone: typeof metadata.roomZone === 'string' ? metadata.roomZone : '',
               category: assetType === 'moodboard' ? 'document' as const : '3d' as const,
               categoryLabel: assetType === 'moodboard' ? 'Moodboard' : 'Phối cảnh 3D',
               imageUrl: fileUrl,
               thumbnailUrl: fileUrl,
               isPrimary: false,
-              viewAngleName: String(asset.title ?? 'Phối cảnh thiết kế'),
+              viewAngleName: typeof metadata.viewAngleName === 'string' ? metadata.viewAngleName : '',
+              resolution: typeof metadata.resolution === 'string' ? metadata.resolution : undefined,
               fileFormat: extension ? extension.toUpperCase() : 'Tệp',
               updatedDateFormatted: '—',
               authorName,
@@ -370,10 +336,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           .filter((asset) => {
             const assetType = String(asset.type ?? asset.assetType ?? asset.asset_type ?? '').toLowerCase();
             const fileUrl = String(asset.fileUrl ?? asset.file_url ?? '');
-            const extension = getFileExtension(fileUrl);
-            return (technicalDrawingTypes.has(assetType) || ['dwg', 'dxf'].includes(extension)) && fileUrl.trim().length > 0;
+            return isTechnicalAsset(assetType, fileUrl) && isUsableAssetUrl(fileUrl);
           })
-          .map((a, idx) => {
+          .map((a) => {
             let parsedNotes: Record<string, string> = {};
             try {
               if (typeof a.notes === 'string' && a.notes.startsWith('{')) {
@@ -398,7 +363,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
               }
             }
             return {
-              id: String(a.id || `dwg-${idx}`),
+              id: String(a.id),
               revisionId: typeof a.revisionId === 'string' ? a.revisionId : typeof a.revision_id === 'string' ? a.revision_id : undefined,
               approvedBy: isApproved
                 ? typeof a.revisionApprovedBy === 'string' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a.revisionApprovedBy)
@@ -438,9 +403,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             const assetType = String(asset.type ?? asset.assetType ?? asset.asset_type ?? '').toLowerCase();
             const fileUrl = String(asset.fileUrl ?? asset.file_url ?? '');
             const extension = getFileExtension(fileUrl);
-            return (assetType === 'document' || assetType === 'pdf' || (extension === 'pdf' && !technicalDrawingTypes.has(assetType))) && fileUrl.trim().length > 0;
+            return (assetType === 'document' || assetType === 'pdf' || (extension === 'pdf' && !technicalDrawingTypes.has(assetType))) && isUsableAssetUrl(fileUrl);
           })
-          .map((a, idx) => {
+          .map((a) => {
             let parsedNotes: Record<string, string> = {};
             try {
               if (typeof a.notes === 'string' && a.notes.startsWith('{')) {
@@ -456,9 +421,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
               : 'Chưa ghi nhận';
             const extension = getFileExtension(fileUrl);
             return {
-              id: String(a.id || `doc-${idx}`),
+              id: String(a.id),
               title: String(a.title || 'Hồ sơ tài liệu'),
-              documentCategory: typeof a.notes === 'string' && !a.notes.startsWith('{') ? a.notes : 'Tài liệu',
+              documentCategory: typeof parsedNotes.category === 'string' ? parsedNotes.category : typeof a.notes === 'string' && !a.notes.startsWith('{') ? a.notes : 'Tài liệu',
               fileType: extension ? extension.toUpperCase() : 'Tệp',
               author,
               updatedDateFormatted: '—',
@@ -477,44 +442,50 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         };
       }
 
-      // If database has material specs, map them directly into finalOverview
-      if (rawMaterials.length > 0) {
-        const MATERIAL_THUMBNAILS: Record<string, string> = {
-          'Veneer Óc Chó Bắc Mỹ':
-            'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-          'Đá Thạch Anh Nhân Tạo':
-            'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/accent-wall-detail.jpg',
-          'Bản Lề Giảm Chấn Thép':
-            'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/materials/wood-panel.jpg',
-          'Khung Cánh Kính Slim':
-            'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/project-render-warm.jpg',
-        };
-        const dbMaterials = rawMaterials.map((m, idx) => {
-          const name = String(m.name || 'Vật liệu thi công');
-          const isApproved = Boolean(m.approvedForUse);
-          return {
-            id: String(m.id || `mat-${idx}`),
-            name,
-            code: String(m.code || 'MS-SPEC'),
-            brand: String(m.brand || 'Bella Standard'),
-            specification: String(m.specDescription || m.spec_description || 'Đạt tiêu chuẩn xuất xưởng'),
-            usageArea: String(m.itemCategory || m.item_category || 'Nội thất chung'),
-            status: isApproved ? ('approved' as const) : ('reference' as const),
-            statusLabel: isApproved ? 'Đã duyệt' : 'Tham khảo',
-            statusBadgeClass: isApproved
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-blue-50 text-blue-700 border-blue-200',
-            thumbnailImage:
-              MATERIAL_THUMBNAILS[name] ||
-              'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-          };
-        });
-
-        finalOverview = {
-          ...finalOverview,
-          materials: dbMaterials,
-        };
+      // Materials share the operating revision with the rendered design assets.
+      const materialImages = new Map<string, string>();
+      // Use the authorized revision snapshot, never direct table access or a privileged fallback.
+      for (const row of rawMaterials) {
+        if (typeof row.id === 'string' && typeof row.imageObjectKey === 'string'
+          && isMaterialImageKey(row.imageObjectKey, ctx.tenantId, effectiveProjectId, row.id)) {
+          materialImages.set(row.id, `/api/interior/materials/${row.id}/image?projectId=${encodeURIComponent(effectiveProjectId)}`);
+        }
       }
+      const dbMaterials = rawMaterials.map((m) => {
+        const isApproved = m.approvedForUse === true;
+        return {
+          id: String(m.id), name: String(m.name || 'Vật liệu chưa đặt tên'),
+          code: String(m.code || 'Chưa có mã'), brand: String(m.brand || 'Chưa có thông tin'),
+          specification: String(m.specDescription ?? m.spec_description ?? 'Chưa có quy cách'),
+          usageArea: 'Chưa ghi nhận khu vực áp dụng',
+          status: isApproved ? ('approved' as const) : ('pending' as const),
+          statusLabel: isApproved ? 'Đã duyệt sử dụng' : 'Chưa duyệt sử dụng',
+          statusBadgeClass: isApproved ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200',
+          thumbnailImage: materialImages.get(String(m.id)) ?? '',
+          imageAvailability: materialImages.has(String(m.id)) ? 'available' as const
+            : m.imageObjectKey === null ? 'missing' as const : 'unavailable' as const,
+        };
+      });
+      const approvedCount = dbMaterials.filter(m => m.status === 'approved').length;
+      finalOverview = {
+        ...finalOverview,
+        revisionView: selectedRevision ? 'revision' : 'operational',
+        assetRevisionStatus: drawingRevision ? String(drawingRevision.status) : null,
+        assetRevisionId: drawingRevision ? String(drawingRevision.id) : null,
+        assetRevisionNumber: drawingRevision ? Number(drawingRevision.versionNumber ?? drawingRevision.version_number) : null,
+        materials: dbMaterials,
+        materialAudit: {
+          allCompliant: false,
+          auditTitle: dbMaterials.length ? `${approvedCount}/${dbMaterials.length} vật liệu đã duyệt sử dụng` : 'Chưa có dữ liệu vật liệu',
+          auditSubtitle: 'Trạng thái duyệt sử dụng không thay thế kết quả kiểm định chất lượng.',
+          approvedCount, referenceCount: dbMaterials.length - approvedCount, totalCount: dbMaterials.length,
+        },
+        availableVersions: sortedRevisions.map(revision => ({
+          id: String(revision.id), isLatest: revision.id === sortedRevisions[0]?.id,
+          versionNumber: `R${Number(revision.versionNumber ?? revision.version_number)}.0`,
+          status: String(revision.status), isCurrent: revision.id === drawingRevision?.id,
+        })),
+      };
 
       return NextResponse.json({
         success: true,
@@ -555,8 +526,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const payload = body as Record<string, unknown>;
   const action = payload.action;
-
+  if (!validInteriorUuid(payload.projectId)) return commandFailure('PROJECT_ID_REQUIRED', 422);
+  if (!validInteriorUuid(payload.revisionId ?? payload.versionId)) return commandFailure('REVISION_ID_REQUIRED', 422);
   try {
+    const project = await resolveTenantProject(ctx.supabase, ctx.tenantId, payload.projectId);
+    if (!project.ok) return commandFailure('INTERIOR_PROJECT_NOT_FOUND', 404);
+    const projectId = project.projectId;
+    const revisionId = payload.revisionId ?? payload.versionId;
+    const rpc = interiorRbacRpcClient(ctx.supabase);
     if (action === 'toggle_lock') {
       const versionId = typeof payload.versionId === 'string' ? payload.versionId : '';
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(versionId)) {
@@ -570,7 +547,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         }, { status: 409 });
       }
 
-      const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('interior_approve_design_revision', {
+      if (payload.revisionId !== undefined && payload.revisionId !== versionId) return commandFailure('REVISION_SCOPE_MISMATCH', 422);
+      const revisions = await rpc.rpc('interior_list_design_revisions', { p_project_id: projectId });
+      if (revisions.error) return commandDatabaseFailure(revisions.error);
+      if (!Array.isArray(revisions.data)) return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503);
+      if (!revisions.data.some(row => isInteriorRbacRecord(row) && row.id === versionId && row.projectId === projectId)) return commandFailure('INTERIOR_DESIGN_REVISION_NOT_FOUND', 404);
+      const { data, error } = await rpc.rpc('interior_approve_design_revision', {
         p_revision_id: versionId,
         p_approval_notes: null,
       });
@@ -616,201 +598,42 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    if (action === 'add_visual') {
-      const visualInput = payload.visual as CreateVisualPerspectiveInput;
-      if (!visualInput || typeof visualInput.title !== 'string' || typeof visualInput.imageUrl !== 'string') {
-        return NextResponse.json({ success: false, error: 'Invalid visual perspective input' }, { status: 422 });
-      }
-      const item = InteriorDesignAnalyticsService.addVisualPerspective(ctx.tenantId, visualInput);
-      return NextResponse.json({
-        success: true,
-        data: { item },
-      }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
+    if (action !== 'add_visual' && action !== 'add_drawing' && action !== 'add_document') return commandFailure('UNRECOGNIZED_ACTION', 422);
+    const nested = action === 'add_visual' ? payload.visual : action === 'add_drawing' ? payload.drawing : payload.document;
+    if (nested !== undefined && !isInteriorRbacRecord(nested)) return commandFailure('INVALID_DESIGN_ASSET_INPUT', 422);
+    const input = isInteriorRbacRecord(nested) ? nested : payload;
+    const title = typeof input.title === 'string' ? input.title.trim() : '';
+    const url = action === 'add_visual' ? input.imageUrl : input.fileUrl;
+    if (!title || title.length > 300 || typeof url !== 'string' || url.length > 4000 || !isUsableAssetUrl(url) || (!url.startsWith('https://') && !/^\/[^/\s]/.test(url))) return commandFailure('INVALID_DESIGN_ASSET_INPUT', 422);
+    const notes: Record<string, string | boolean> = {};
+    const metadata = action === 'add_visual' ? { roomZone: 'roomZone', viewAngleName: 'viewAngleName', resolution: 'resolution', fileFormat: 'fileFormat', authorName: 'author' }
+      : action === 'add_drawing' ? { drawingCode: 'code', author: 'author', fileSize: 'fileSize' }
+        : { documentCategory: 'category', author: 'author', fileSize: 'fileSize' };
+    for (const [key, target] of Object.entries(metadata)) {
+      if (input[key] !== undefined && typeof input[key] !== 'string') return commandFailure('INVALID_DESIGN_ASSET_INPUT', 422);
+      if (typeof input[key] === 'string' && input[key].trim()) notes[target] = input[key].trim();
     }
-
-    if (action === 'add_drawing') {
-      const rawInput = (payload.drawing && typeof payload.drawing === 'object' ? payload.drawing : payload) as Record<string, unknown>;
-      const drawingInput: CreateTechnicalDrawingInput = {
-        title: String(rawInput.title || ''),
-        fileUrl: String(rawInput.fileUrl || ''),
-        drawingCode: String(rawInput.drawingCode || 'REV 1 - ARCH'),
-        fileType: String(rawInput.fileType || 'DWG'),
-        author: String(rawInput.author || 'KTS. Bella Interior'),
-        fileSize: typeof rawInput.fileSize === 'string' ? rawInput.fileSize : undefined,
-        statusLabel: typeof rawInput.statusLabel === 'string' ? rawInput.statusLabel : undefined,
-      };
-      if (!drawingInput.title.trim() || !drawingInput.fileUrl.trim()) {
-        return NextResponse.json({ success: false, error: 'Invalid technical drawing input' }, { status: 422 });
-      }
-      const item = InteriorDesignAnalyticsService.addTechnicalDrawing(ctx.tenantId, drawingInput);
-
-      // Persist to Supabase database if projectId provided
-      const projectId = typeof payload.projectId === 'string' ? payload.projectId : undefined;
-      if (projectId) {
-        try {
-          const revTable = getDynamicTable(ctx.supabase, 'interior_design_revisions');
-          const { data: revData } = await revTable
-            .select('id')
-            .eq('tenant_id', ctx.tenantId)
-            .eq('project_id', projectId)
-            .order('version_number', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          let revisionId = typeof revData?.id === 'string' ? revData.id : undefined;
-          if (!revisionId) {
-            const { data: newRev } = await revTable
-              .insert({
-                tenant_id: ctx.tenantId,
-                project_id: projectId,
-                version_number: 1,
-                title: 'Hồ sơ thiết kế kỹ thuật R1.0',
-                status: 'draft',
-                submitted_by: drawingInput.author,
-              })
-              .select('id')
-              .single();
-            revisionId = typeof newRev?.id === 'string' ? newRev.id : undefined;
-          }
-
-          if (revisionId) {
-            const assetTable = getDynamicTable(ctx.supabase, 'interior_design_assets');
-            await assetTable
-              .insert({
-                tenant_id: ctx.tenantId,
-                revision_id: revisionId,
-                asset_type: '2d_cad',
-                title: drawingInput.title,
-                file_url: drawingInput.fileUrl,
-                notes: JSON.stringify({
-                  code: drawingInput.drawingCode,
-                  author: drawingInput.author,
-                  fileSize: drawingInput.fileSize || '14.5 MB',
-                  scale: '1:100',
-                  sheet: 'KT-NEW',
-                }),
-              });
-          }
-        } catch {
-          // Non-blocking for local fallback
-        }
-      }
-
-      return NextResponse.json({
-        success: true,
-        data: item,
-      }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
-    }
-
-    if (action === 'add_document') {
-      const rawDoc = (payload.document && typeof payload.document === 'object' ? payload.document : payload) as Record<string, unknown>;
-      const docInput: CreateDesignDocumentInput = {
-        title: String(rawDoc.title || ''),
-        fileUrl: String(rawDoc.fileUrl || ''),
-        documentCategory: String(rawDoc.documentCategory || 'Chỉ dẫn kỹ thuật'),
-        fileType: String(rawDoc.fileType || 'PDF'),
-        author: String(rawDoc.author || 'Phòng Kỹ Thuật Bella'),
-        fileSize: typeof rawDoc.fileSize === 'string' ? rawDoc.fileSize : undefined,
-      };
-      if (!docInput.title.trim() || !docInput.fileUrl.trim()) {
-        return NextResponse.json({ success: false, error: 'Invalid document input' }, { status: 422 });
-      }
-      const item = InteriorDesignAnalyticsService.addDesignDocument(ctx.tenantId, docInput);
-
-      // Persist to Supabase database if projectId provided
-      const projectId = typeof payload.projectId === 'string' ? payload.projectId : undefined;
-      if (projectId) {
-        try {
-          const revTable = getDynamicTable(ctx.supabase, 'interior_design_revisions');
-          const { data: revData } = await revTable
-            .select('id')
-            .eq('tenant_id', ctx.tenantId)
-            .eq('project_id', projectId)
-            .order('version_number', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          let revisionId = typeof revData?.id === 'string' ? revData.id : undefined;
-          if (!revisionId) {
-            const { data: newRev } = await revTable
-              .insert({
-                tenant_id: ctx.tenantId,
-                project_id: projectId,
-                version_number: 1,
-                title: 'Hồ sơ thiết kế kỹ thuật R1.0',
-                status: 'draft',
-                submitted_by: docInput.author,
-              })
-              .select('id')
-              .single();
-            revisionId = typeof newRev?.id === 'string' ? newRev.id : undefined;
-          }
-
-          if (revisionId) {
-            const assetTable = getDynamicTable(ctx.supabase, 'interior_design_assets');
-            await assetTable
-              .insert({
-                tenant_id: ctx.tenantId,
-                revision_id: revisionId,
-                asset_type: 'document',
-                title: docInput.title,
-                file_url: docInput.fileUrl,
-                notes: JSON.stringify({
-                  author: docInput.author,
-                  fileSize: docInput.fileSize || '5.0 MB',
-                  category: docInput.documentCategory,
-                }),
-              });
-          }
-        } catch {
-          // Non-blocking
-        }
-      }
-
-      return NextResponse.json({
-        success: true,
-        data: item,
-      }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
-    }
-
-    return NextResponse.json({ success: false, error: 'UNRECOGNIZED_ACTION' }, { status: 400 });
-  } catch {
-    return NextResponse.json({ success: false, error: 'INTERIOR_DESIGN_COMMAND_EXECUTION_FAILED' }, { status: 500 });
-  }
+    const assetType = action === 'add_visual' ? 'concept_3d' : action === 'add_document' ? 'document' : getFileExtension(url) === 'pdf' ? 'pdf_drawing' : 'cad_dwg';
+    const saved = await rpc.rpc('interior_create_design_asset', { p_project_id: projectId, p_revision_id: revisionId, p_asset_type: assetType, p_title: title, p_file_url: url, p_notes: JSON.stringify(notes) });
+    if (saved.error) return commandDatabaseFailure(saved.error);
+    if (!isInteriorRbacRecord(saved.data) || saved.data.status !== 'COMMITTED' || !validInteriorUuid(saved.data.id) || saved.data.revisionId !== revisionId || saved.data.projectId !== projectId) return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503);
+    return NextResponse.json({ success: true, data: saved.data }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } });
+  } catch { return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503); }
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
   const ctx = await resolveInteriorContext(request);
   if (!ctx.ok) return ctx.response;
-
-  let body: unknown;
+  let payload: unknown;
+  try { payload = await request.json(); } catch { return commandFailure('INVALID_JSON', 400); }
+  if (!isInteriorRbacRecord(payload) || !validInteriorUuid(payload.projectId) || !validInteriorUuid(payload.revisionId) || !validInteriorUuid(payload.id)) return commandFailure('INVALID_DESIGN_ASSET_SCOPE', 422);
+  if (!['delete_visual', 'delete_drawing', 'delete_document'].includes(String(payload.action))) return commandFailure('UNRECOGNIZED_ACTION', 422);
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 });
-  }
-
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    return NextResponse.json({ success: false, error: 'Request body must be an object' }, { status: 400 });
-  }
-
-  const payload = body as Record<string, unknown>;
-  const action = payload.action;
-  const id = typeof payload.id === 'string' ? payload.id : undefined;
-
-  if (!id) {
-    return NextResponse.json({ success: false, error: 'Field "id" is required' }, { status: 422 });
-  }
-
-  if (action === 'delete_visual' || payload.type === 'visual') {
-    const deleted = InteriorDesignAnalyticsService.deleteVisualPerspective(ctx.tenantId, id);
-    return NextResponse.json({ success: true, data: { deleted } }, { headers: { 'Cache-Control': 'no-store' } });
-  }
-
-  if (action === 'delete_drawing' || payload.type === 'drawing') {
-    const deleted = InteriorDesignAnalyticsService.deleteTechnicalDrawing(ctx.tenantId, id);
-    return NextResponse.json({ success: true, data: { deleted } }, { headers: { 'Cache-Control': 'no-store' } });
-  }
-
-  return NextResponse.json({ success: false, error: 'UNRECOGNIZED_ACTION' }, { status: 400 });
+    const project = await resolveTenantProject(ctx.supabase, ctx.tenantId, payload.projectId);
+    if (!project.ok) return commandFailure('INTERIOR_PROJECT_NOT_FOUND', 404);
+    const saved = await interiorRbacRpcClient(ctx.supabase).rpc('interior_delete_design_asset', { p_project_id: project.projectId, p_revision_id: payload.revisionId, p_asset_id: payload.id });
+    if (saved.error) return commandDatabaseFailure(saved.error);
+    if (!isInteriorRbacRecord(saved.data) || saved.data.status !== 'COMMITTED' || saved.data.id !== payload.id || saved.data.revisionId !== payload.revisionId || saved.data.projectId !== project.projectId) return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503);
+    return NextResponse.json({ success: true, data: { deleted: true, id: saved.data.id } }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch { return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503); }
 }

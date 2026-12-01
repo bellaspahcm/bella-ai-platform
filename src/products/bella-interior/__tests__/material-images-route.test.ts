@@ -15,21 +15,19 @@ const PROJECT = '22222222-2222-4222-8222-222222222222';
 const ID = '33333333-3333-4333-8333-333333333333';
 const REV = '44444444-4444-4444-8444-444444444444';
 const params = () => ({ params: Promise.resolve({ id: ID }) });
-function query(result: unknown) {
-  return { eq: jest.fn().mockReturnThis(), is: jest.fn().mockReturnThis(), select: jest.fn().mockReturnThis(), maybeSingle: jest.fn().mockResolvedValue(result) };
-}
-function setup({ key = null, status = 'draft', saved = { data: { id: ID }, error: null }, missing = false }: { key?: string | null; status?: string; saved?: { data: Record<string, unknown> | null; error: { code?: string } | null }; missing?: boolean } = {}) {
-  const material = query({ data: missing ? null : { id: ID, revision_id: REV, image_object_key: key }, error: null });
-  const revision = query({ data: { id: REV, project_id: PROJECT, status }, error: null });
-  const update = query(saved);
-  const writes = jest.fn().mockReturnValue(update);
-  const from = jest.fn((table: string) => table === 'interior_design_revisions' ? { select: () => revision } : { select: () => material, update: writes });
-  (resolveInteriorContext as jest.Mock).mockResolvedValue({ ok: true, tenantId: TENANT, supabase: { from } });
+function setup({ key = null, status = 'draft', saved = { data: { status: 'COMMITTED', id: ID }, error: null }, missing = false }: { key?: string | null; status?: string; saved?: { data: Record<string, unknown> | null; error: { code?: string } | null }; missing?: boolean } = {}) {
+  const rpc = jest.fn(async (name: string, args: Record<string, unknown>) => {
+    if (name === 'interior_read_material_spec') return { data: missing || args.p_project_id !== PROJECT ? null : { id: ID, revision_id: REV, project_id: PROJECT, image_object_key: key, status }, error: null };
+    if (name === 'interior_set_material_image') return saved;
+    throw new Error(`Unexpected RPC ${name}`);
+  });
+  const from = jest.fn(() => { throw new Error('Direct table access is forbidden'); });
+  (resolveInteriorContext as jest.Mock).mockResolvedValue({ ok: true, tenantId: TENANT, supabase: { rpc, from } });
   (requestedProjectScope as jest.Mock).mockResolvedValue({ status: 'OK', projectId: PROJECT });
   (normalizeMaterialImage as jest.Mock).mockResolvedValue(Buffer.from('normalized image'));
   (uploadMaterialImage as jest.Mock).mockResolvedValue(undefined);
   (deleteMaterialImage as jest.Mock).mockResolvedValue(undefined);
-  return { from, material, revision, update, writes };
+  return { from, rpc };
 }
 function uploadRequest() {
   const body = new FormData();
@@ -65,29 +63,48 @@ describe('material image authorization, persistence and failure paths', () => {
     expect(uploadMaterialImage).not.toHaveBeenCalled();
   });
   it('commits a new R2 key under the original-null condition before reporting success', async () => {
-    const { update, writes } = setup();
+    const { rpc, from } = setup();
     const response = await POST(uploadRequest(), params());
     expect(response.status).toBe(200);
-    expect(update.is).toHaveBeenCalledWith('image_object_key', null);
     const uploadedKey = (uploadMaterialImage as jest.Mock).mock.calls[0][0];
-    expect(writes).toHaveBeenCalledWith({ image_object_key: uploadedKey });
-    expect(update.eq).toHaveBeenCalledWith('tenant_id', TENANT);
-    expect(update.eq).toHaveBeenCalledWith('id', ID);
+    expect(rpc).toHaveBeenCalledWith('interior_read_material_spec', { p_project_id: PROJECT, p_material_id: ID, p_code: null, p_for_write: true });
+    expect(rpc).toHaveBeenCalledWith('interior_set_material_image', { p_project_id: PROJECT, p_material_id: ID, p_expected_key: null, p_new_key: uploadedKey });
+    expect(from).not.toHaveBeenCalled();
     expect(await response.json()).toEqual({ success: true, imageUrl: `/api/interior/materials/${ID}/image?projectId=${PROJECT}` });
   });
   it('cleans only the new upload after a DB/CAS or lock conflict, retaining the old image', async () => {
     const old = materialImageKey(TENANT, PROJECT, ID);
-    const { update } = setup({ key: old, saved: { data: null, error: { code: '23514' } } });
+    const { rpc } = setup({ key: old, saved: { data: null, error: { code: '23514' } } });
     expect((await POST(uploadRequest(), params())).status).toBe(409);
-    expect(update.eq).toHaveBeenCalledWith('image_object_key', old);
+    expect(rpc).toHaveBeenCalledWith('interior_set_material_image', expect.objectContaining({ p_expected_key: old }));
     expect(deleteMaterialImage).toHaveBeenCalledWith((uploadMaterialImage as jest.Mock).mock.calls[0][0]);
     expect(deleteMaterialImage).not.toHaveBeenCalledWith(old);
   });
+  it('deletes only the uncommitted upload when the RPC explicitly returns CAS CONFLICT', async () => {
+    const old = materialImageKey(TENANT, PROJECT, ID);
+    setup({ key: old, saved: { data: { status: 'CONFLICT' }, error: null } });
+    expect((await POST(uploadRequest(), params())).status).toBe(409);
+    expect(deleteMaterialImage).toHaveBeenCalledTimes(1);
+    expect(deleteMaterialImage).toHaveBeenCalledWith((uploadMaterialImage as jest.Mock).mock.calls[0][0]);
+    expect(deleteMaterialImage).not.toHaveBeenCalledWith(old);
+  });
+  it.each([['42501', 403], ['P0002', 404], ['22023', 422]])('sanitizes write denial %s and cleans a rolled-back upload', async (code, status) => {
+    setup({ saved: { data: null, error: { code } } });
+    const response = await POST(uploadRequest(), params());
+    expect(response.status).toBe(status);
+    expect(deleteMaterialImage).toHaveBeenCalledTimes(1);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+  it('retains a new object on an unrecognized success payload rather than guessing its commit state', async () => {
+    setup({ saved: { data: { status: 'UNKNOWN' }, error: null } });
+    expect((await POST(uploadRequest(), params())).status).toBe(503);
+    expect(deleteMaterialImage).not.toHaveBeenCalled();
+  });
   it('retains the old DB image when upload fails and never writes a guessed URL', async () => {
-    const { writes } = setup();
+    const { rpc } = setup();
     (uploadMaterialImage as jest.Mock).mockRejectedValue(new Error('R2 failed'));
     expect((await POST(uploadRequest(), params())).status).toBe(500);
-    expect(writes).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith('interior_set_material_image', expect.anything());
     expect(deleteMaterialImage).not.toHaveBeenCalled();
   });
   it('retains the uploaded object when a transport failure might hide a committed DB update', async () => {
@@ -95,9 +112,12 @@ describe('material image authorization, persistence and failure paths', () => {
     const response = await POST(uploadRequest(), params());
     expect(response.status).toBe(503);
     expect(deleteMaterialImage).not.toHaveBeenCalled();
-    const { update } = setup();
-    update.maybeSingle.mockRejectedValue(new Error('response lost after commit'));
-    expect((await POST(uploadRequest(), params())).status).toBe(500);
+    const { rpc } = setup();
+    rpc.mockImplementation(async (name: string) => {
+      if (name === 'interior_set_material_image') throw new Error('response lost after commit');
+      return { data: { id: ID, revision_id: REV, project_id: PROJECT, image_object_key: null, status: 'draft' }, error: null };
+    });
+    expect((await POST(uploadRequest(), params())).status).toBe(503);
     expect(deleteMaterialImage).not.toHaveBeenCalled();
   });
   it('rejects JSON without invoking the generic body/context parser', async () => {
@@ -107,16 +127,17 @@ describe('material image authorization, persistence and failure paths', () => {
   });
   it('deletes replaced objects only after a successful conditional commit', async () => {
     const old = materialImageKey(TENANT, PROJECT, ID);
-    const { update } = setup({ key: old });
+    const { rpc } = setup({ key: old });
     expect((await POST(uploadRequest(), params())).status).toBe(200);
     expect(deleteMaterialImage).toHaveBeenCalledWith(old);
-    expect(update.maybeSingle.mock.invocationCallOrder[0]).toBeLessThan((deleteMaterialImage as jest.Mock).mock.invocationCallOrder[0]);
+    expect(rpc.mock.invocationCallOrder[1]).toBeLessThan((deleteMaterialImage as jest.Mock).mock.invocationCallOrder[0]);
   });
   it('serves authorized bytes privately and refuses foreign keys', async () => {
-    setup({ key: materialImageKey(TENANT, PROJECT, ID) });
+    const { rpc } = setup({ key: materialImageKey(TENANT, PROJECT, ID) });
     (readMaterialImage as jest.Mock).mockResolvedValue(new Response('webp bytes'));
     const response = await GET(new Request('http://localhost/image'), params());
     expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('interior_read_material_spec', expect.objectContaining({ p_for_write: false }));
     expect(await response.text()).toBe('webp bytes');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
     expect(response.headers.get('Content-Type')).toBe('image/webp');

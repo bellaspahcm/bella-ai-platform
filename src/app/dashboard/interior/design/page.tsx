@@ -1,27 +1,14 @@
 'use client';
 /* eslint-disable @next/next/no-img-element */
 
-/**
- * Bella Interior OS — Design Studio & Specification Showcase Page
- *
- * Implements the executive Design Studio dashboard matching reference design:
- * - Top breadcrumb & user status bar (Villa Sunrise Renovation INT-2024-001)
- * - Approved Design Lock strip (R1.0, approval metadata, lock invariant)
- * - 3D Perspectives Showcase with 4K renders and +3 gallery thumbnails
- * - Ingestion of 2D technical CAD blueprints (DWG/PDF/DXF) and 3D visual perspectives
- * - Direct upload pipeline to Cloudflare R2 (`https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev`)
- * - Intermediate canonical domain store persistence (zero data loss across F5 refreshes)
- * - Material & Specification Cards (Veneer Óc Chó, Đá Thạch Anh, Bản Lề, Khung Nhôm Slim)
- * - Material Compliance Audit Banner ("Tất cả vật liệu đều đạt tiêu chuẩn")
- * - Technical CAD Blueprints (DWG, PDF) and Document archives
- * - Zero UI logic: All business rules & calculations are computed server-side.
- *
- * @module src/app/dashboard/interior/design/page
- */
+/** Design Studio reads authorized revision snapshots; mutations persist through Product RPCs. */
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { emptyDesignOverview } from '@/products/bella-interior/lib/empty-design-overview';
+import { useDesignCatalogue } from '@/products/bella-interior/lib/use-design-catalogue';
+import { designRevisionLabel, filterDesignCatalogue, formatDesignBudget } from '@/products/bella-interior/lib/design-catalogue';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
 import {
   Layers,
@@ -91,143 +78,7 @@ const NO_DESIGN_VERSION_LOCK: DesignVersionLockInfo = {
 };
 
 // Baseline initial state for instant zero-flicker render
-const INITIAL_DESIGN_OVERVIEW: DesignStudioOverviewResponse = {
-  tenantId: 'tenant-bella-interior-default',
-  project: {
-    id: 'proj-villa-sunrise',
-    code: 'INT-2024-001',
-    name: 'Villa Sunrise Renovation',
-    breadcrumbLabel: 'Dự án > Villa Sunrise Renovation (INT-2024-001)',
-    status: 'in_progress',
-    statusLabel: 'Đang thực hiện',
-    statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    clientName: 'Trần Thị Mai',
-    contractValueFormatted: '3.85 tỷ',
-  },
-  versionLock: NO_DESIGN_VERSION_LOCK,
-  activeTab: 'design',
-  subTabs: [
-    { key: 'overview', label: 'Tổng quan', href: '/dashboard/interior/projects', isActive: false },
-    { key: 'design', label: 'Thiết kế', href: '/dashboard/interior/design', isActive: true },
-    { key: 'materials', label: 'Vật liệu', href: '/dashboard/interior/materials', isActive: false },
-    { key: 'boq', label: 'BOQ & Dự toán', href: '/dashboard/interior/boq', isActive: false },
-    { key: 'production', label: 'Sản xuất', href: '/dashboard/interior/production', isActive: false },
-    { key: 'installation', label: 'Thi công', href: '/dashboard/interior/installation', isActive: false },
-    { key: 'reports', label: 'Báo cáo', href: '/dashboard/interior/reports', isActive: false },
-  ],
-  visuals: [],
-  technicalDrawings: [],
-  relatedDocuments: [],
-  materials: [
-    {
-      id: 'mat-1',
-      name: 'Veneer Óc Chó Bắc Mỹ',
-      code: 'Code: MS-440 EV',
-      brand: 'An Cường',
-      specification: 'Hoàn thiện sơn bóng mờ 50% PU cao cấp',
-      usageArea: 'Vách ốp phòng khách, kệ tivi, bàn trà',
-      status: 'approved',
-      statusLabel: 'Đã duyệt',
-      statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      thumbnailImage: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/material-texture-board.jpg',
-    },
-    {
-      id: 'mat-2',
-      name: 'Đá Thạch Anh Nhân Tạo',
-      code: 'Code: BQ8628 Nero Marquina',
-      brand: 'Vicostone',
-      specification: 'Dày 20mm, bo mài 45 độ',
-      usageArea: 'Mặt bàn trà, mặt đảo bếp, lavabo',
-      status: 'approved',
-      statusLabel: 'Đã duyệt',
-      statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      thumbnailImage: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/accent-wall-detail.jpg',
-    },
-    {
-      id: 'mat-3',
-      name: 'Bản Lề Giảm Chấn Thép',
-      code: 'Code: Clip Top BLUMOTION 110',
-      brand: 'Blum (Áo)',
-      specification: 'Bảo hành 5 năm',
-      usageArea: 'Hệ cánh tủ áo, tủ bếp, tủ giày',
-      status: 'approved',
-      statusLabel: 'Đã duyệt',
-      statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-      thumbnailImage: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/materials/wood-panel.jpg',
-    },
-    {
-      id: 'mat-4',
-      name: 'Khung Cánh Kính Slim',
-      code: 'Code: SLIM-CHAMPAGNE-05',
-      brand: 'Bella Slim Aluminium',
-      specification: 'Kính xám khói cường lực 5mm',
-      usageArea: 'Tủ rượu trang trí, tủ áo walk-in closet',
-      status: 'reference',
-      statusLabel: 'Tham khảo',
-      statusBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-      thumbnailImage: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/project-render-warm.jpg',
-    },
-  ],
-  materialAudit: {
-    allCompliant: true,
-    auditTitle: 'Tất cả vật liệu đều đạt tiêu chuẩn',
-    auditSubtitle: 'Theo danh mục được phê duyệt',
-    approvedCount: 3,
-    referenceCount: 1,
-    totalCount: 4,
-  },
-  availableVersions: [
-    { versionNumber: 'R1.0', status: 'Approved – Locked', isCurrent: true },
-    { versionNumber: 'R1.1', status: 'Draft – Editing', isCurrent: false },
-    { versionNumber: 'R0.9', status: 'Concept Review', isCurrent: false },
-  ],
-};
-
-interface InteriorProjectItem {
-  id: string;
-  code: string;
-  name: string;
-  status: string;
-  customer_name?: string | null;
-  client_name?: string | null;
-  site_address?: string | null;
-  project_type?: string | null;
-  estimated_budget?: number | string | null;
-  contract_value?: number | string | null;
-  lead_architect_name?: string | null;
-  leadArchitect?: string | null;
-  created_at?: string | null;
-}
-
-const PROJECT_COVER_IMAGES = [
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/installation/site-progress-main.jpg',
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/luxury-living-room.jpg',
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/bedroom-render-modern.jpg',
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/kitchen-design-render.jpg',
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/office-tower-wide.jpg',
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/bathroom-design.jpg',
-  'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/design/project-render-warm.jpg',
-];
-
-function getProjectCoverImage(index: number): string {
-  return PROJECT_COVER_IMAGES[index % PROJECT_COVER_IMAGES.length];
-}
-
-function formatProjectStatusLabel(status: string): string {
-  switch (status) {
-    case 'inquiry': return 'Khảo sát / Tiếp nhận';
-    case 'design': return 'Đang thiết kế';
-    case 'approved': return 'Đã duyệt thiết kế';
-    case 'production': return 'Sản xuất xưởng';
-    case 'installation': return 'Thi công lắp đặt';
-    case 'handover': return 'Nghiệm thu bàn giao';
-    case 'completed': return 'Hoàn thành';
-    case 'cancelled': return 'Đã hủy';
-    case 'active':
-    case 'in_progress':
-    default: return 'Đang thực hiện';
-  }
-}
+const INITIAL_DESIGN_OVERVIEW = emptyDesignOverview('');
 
 function formatProjectStatusBadge(status: string): string {
   switch (status) {
@@ -237,32 +88,36 @@ function formatProjectStatusBadge(status: string): string {
     case 'production':
     case 'installation':
       return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800';
+    case 'draft':
+    case 'review':
+    case 'in_review':
+    case 'client_review':
     case 'inquiry':
     case 'design':
       return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800';
+    case 'rejected':
     case 'cancelled':
       return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800';
     default:
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+      return 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
   }
-}
-
-function formatBudgetDisplay(budget?: number | string | null): string {
-  if (!budget) return '3.85 tỷ';
-  const num = Number(budget);
-  if (isNaN(num) || num <= 0) return '3.85 tỷ';
-  if (num >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(2).replace(/\.?0+$/, '')} tỷ`;
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(0)} triệu`;
-  return `${num.toLocaleString('vi-VN')} đ`;
 }
 
 function InteriorDesignStudioContent() {
   const searchParams = useSearchParams();
-  const initialProjectId = searchParams.get('projectId');
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(initialProjectId || null);
-  const selectedProjectIdRef = useRef<string | null>(initialProjectId || null);
-  const [projectOptions, setProjectOptions] = useState<InteriorProjectItem[]>([]);
-  const [projectsLoading, setProjectsLoading] = useState<boolean>(true);
+  const router = useRouter();
+  const selectedProjectId = searchParams.get('projectId') || null;
+  const selectedRevisionId = searchParams.get('revisionId') || null;
+  const selectedProjectIdRef = useRef<string | null>(selectedProjectId);
+  useLayoutEffect(() => { selectedProjectIdRef.current = selectedProjectId; }, [selectedProjectId]);
+  const catalogue = useDesignCatalogue();
+  const projectOptions = catalogue.projects;
+  const projectsLoading = !catalogue.loaded;
+  const [detailScope, setDetailScope] = useState('');
+  const currentDetailScope = `${catalogue.actorScope}:${selectedProjectId ?? ''}:${selectedRevisionId ?? 'operational'}`;
+  const currentScopeRef = useRef(currentDetailScope);
+  useLayoutEffect(() => { currentScopeRef.current = currentDetailScope; }, [currentDetailScope]);
+  const requestedDetailScope = useRef('');
   const [viewMode, setViewMode] = useState<'gallery' | 'list'>('gallery');
   const [hubSearchQuery, setHubSearchQuery] = useState<string>('');
   const [hubStatusFilter, setHubStatusFilter] = useState<string>('all');
@@ -270,7 +125,9 @@ function InteriorDesignStudioContent() {
   const [switcherSearch, setSwitcherSearch] = useState<string>('');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const [data, setData] = useState<DesignStudioOverviewResponse>(INITIAL_DESIGN_OVERVIEW);
+  const [storedData, setData] = useState<DesignStudioOverviewResponse>(INITIAL_DESIGN_OVERVIEW);
+  const data = !catalogue.error && catalogue.tenantId && detailScope === currentDetailScope ? storedData : INITIAL_DESIGN_OVERVIEW;
+  const hasCurrentDetail = Boolean(selectedProjectId && data.project.id === selectedProjectId && data.tenantId === catalogue.tenantId);
   const [drawingLoadStatus, setDrawingLoadStatus] = useState<'loading' | 'loaded' | 'unavailable'>('loading');
   const displayedRevisionIdRef = useRef(data.versionLock.versionId);
   const [selectedVisualId, setSelectedVisualId] = useState<string>('vis-1');
@@ -294,15 +151,16 @@ function InteriorDesignStudioContent() {
   const [showUpload2DModal, setShowUpload2DModal] = useState<boolean>(false);
   const [showUploadDocModal, setShowUploadDocModal] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const canEditAssets = hasCurrentDetail && drawingLoadStatus === 'loaded' && data.assetRevisionId === data.versionLock.versionId && data.assetRevisionStatus === 'draft';
 
   // Form states
   const [visualForm, setVisualForm] = useState({
     title: '',
     roomZone: 'Phòng khách',
     viewAngleName: '',
-    resolution: '4K Ultra-HD (3840x2160)',
-    fileFormat: 'Corona Render',
-    authorName: 'KTS. Hoàng Long',
+    resolution: '',
+    fileFormat: '',
+    authorName: '',
     isPrimary: false,
     file: null as File | null,
     previewUrl: '',
@@ -312,8 +170,8 @@ function InteriorDesignStudioContent() {
     title: '',
     drawingCode: '',
     fileType: 'DWG',
-    author: 'KTS. Lê Hoàng',
-    statusLabel: 'Đã duyệt',
+    author: '',
+    statusLabel: 'Bản nháp',
     file: null as File | null,
   });
 
@@ -321,7 +179,7 @@ function InteriorDesignStudioContent() {
     title: '',
     documentCategory: 'Chỉ dẫn kỹ thuật',
     fileType: 'PDF',
-    author: 'Phòng Kỹ Thuật Bella',
+    author: '',
     file: null as File | null,
   });
 
@@ -344,7 +202,8 @@ function InteriorDesignStudioContent() {
       fileUrl.startsWith('http://') ||
       fileUrl.startsWith('https://') ||
       fileUrl.startsWith('/drawings/') ||
-      fileUrl.startsWith('/docs/');
+      fileUrl.startsWith('/docs/') ||
+      fileUrl.startsWith('/api/interior/design/files/');
     if (isRealUrl) {
       window.open(fileUrl, '_blank', 'noopener,noreferrer');
     } else {
@@ -356,42 +215,9 @@ function InteriorDesignStudioContent() {
     }
   };
 
-  // Load projects list
-  useEffect(() => {
-    let isMounted = true;
-    async function loadProjects() {
-      try {
-        const res = await fetch('/api/interior/projects', { cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          const items = Array.isArray(json.data?.projects) ? (json.data.projects as InteriorProjectItem[]) : [];
-          if (isMounted) {
-            setProjectOptions(items);
-            setProjectsLoading(false);
-          }
-        } else {
-          if (isMounted) setProjectsLoading(false);
-        }
-      } catch {
-        if (isMounted) setProjectsLoading(false);
-      }
-    }
-    loadProjects();
-    return () => { isMounted = false; };
-  }, []);
-
-  // Sync selected project with URL query param if present
   useEffect(() => {
     displayedRevisionIdRef.current = data.versionLock.versionId;
   }, [data.versionLock.versionId]);
-
-  useEffect(() => {
-    const urlProjectId = searchParams.get('projectId');
-    if (urlProjectId && urlProjectId !== selectedProjectId) {
-      selectedProjectIdRef.current = urlProjectId;
-      setSelectedProjectId(urlProjectId);
-    }
-  }, [searchParams, selectedProjectId]);
 
   // Click outside to close Project Switcher dropdown
   useEffect(() => {
@@ -410,25 +236,25 @@ function InteriorDesignStudioContent() {
 
   // Load design data whenever selectedProjectId changes
   useEffect(() => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || catalogue.error || !catalogue.tenantId) return;
+    const requestScope = currentDetailScope;
     const requestGeneration = ++revisionReadGeneration.current;
-    setData((previous) => ({
-      ...previous,
-      visuals: [],
-      technicalDrawings: [],
-      relatedDocuments: [],
-      versionLock: NO_DESIGN_VERSION_LOCK,
-    }));
-    setSelectedVisualId('');
-    setSelectedDrawingForView(null);
-    setSelectedDocForView(null);
-    setShowFullscreenModal(false);
+    if (requestedDetailScope.current !== requestScope) {
+      setData(INITIAL_DESIGN_OVERVIEW);
+      setDetailScope(requestScope);
+      requestedDetailScope.current = requestScope;
+      setSelectedVisualId('');
+      setSelectedDrawingForView(null);
+      setSelectedDocForView(null);
+      setShowFullscreenModal(false);
+      setShowUpload3DModal(false); setShowUpload2DModal(false); setShowUploadDocModal(false);
+    }
     setDrawingLoadStatus('loading');
     let isMounted = true;
 
     async function fetchDesignData() {
       try {
-        const res = await fetch(`/api/interior/design?projectId=${encodeURIComponent(selectedProjectId || '')}`, {
+        const res = await fetch(`/api/interior/design?projectId=${encodeURIComponent(selectedProjectId || '')}${selectedRevisionId ? `&revisionId=${encodeURIComponent(selectedRevisionId)}` : ''}`, {
           cache: 'no-store',
         });
         if (res.ok) {
@@ -437,6 +263,7 @@ function InteriorDesignStudioContent() {
           if (isMounted && selectedProjectIdRef.current === selectedProjectId
             && requestGeneration === revisionReadGeneration.current
             && json.success === true
+            && incoming?.tenantId === catalogue.tenantId
             && incoming && typeof incoming === 'object' && incoming.project?.id === selectedProjectId
             && Array.isArray(incoming.visuals)) {
             setData((previous) => selectedProjectIdRef.current === selectedProjectId
@@ -446,21 +273,28 @@ function InteriorDesignStudioContent() {
             setDrawingLoadStatus('loaded');
             if (incoming.visuals.length > 0) {
               const primary = incoming.visuals.find((v: { isPrimary?: boolean }) => v.isPrimary) || incoming.visuals[0];
-              setSelectedVisualId(primary.id);
+              setSelectedVisualId(previous => incoming.visuals.some((visual: { id: string }) => visual.id === previous) ? previous : primary.id);
             } else {
               setSelectedVisualId('');
             }
+            setSelectedDrawingForView(previous => previous ? incoming.technicalDrawings.find((drawing: DesignTechnicalDrawingItem) => drawing.id === previous.id) ?? null : null);
+            setSelectedDocForView(previous => previous ? incoming.relatedDocuments.find((document: DesignDocumentItem) => document.id === previous.id) ?? null : null);
           } else if (isMounted && selectedProjectIdRef.current === selectedProjectId
             && requestGeneration === revisionReadGeneration.current) {
+            setData(INITIAL_DESIGN_OVERVIEW);
             setDrawingLoadStatus('unavailable');
           }
         } else if (isMounted && selectedProjectIdRef.current === selectedProjectId
           && requestGeneration === revisionReadGeneration.current) {
+          setData(INITIAL_DESIGN_OVERVIEW);
           setDrawingLoadStatus('unavailable');
         }
       } catch {
         if (isMounted && selectedProjectIdRef.current === selectedProjectId
-          && requestGeneration === revisionReadGeneration.current) setDrawingLoadStatus('unavailable');
+          && requestGeneration === revisionReadGeneration.current) {
+          setData(INITIAL_DESIGN_OVERVIEW);
+          setDrawingLoadStatus('unavailable');
+        }
       }
     }
 
@@ -469,45 +303,22 @@ function InteriorDesignStudioContent() {
     return () => {
       isMounted = false;
     };
-  }, [selectedProjectId]);
+  }, [selectedProjectId, selectedRevisionId, currentDetailScope, catalogue.generation, catalogue.error, catalogue.tenantId]);
 
   // Project navigation handlers
   const handleSelectProject = (projectId: string) => {
     selectedProjectIdRef.current = projectId;
-    setSelectedProjectId(projectId);
     setShowProjectDropdown(false);
-    const url = new URL(window.location.href);
-    url.searchParams.set('projectId', projectId);
-    window.history.pushState(null, '', url.toString());
+    router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(projectId)}`, { scroll: false });
   };
 
   const handleReturnToHub = () => {
     selectedProjectIdRef.current = null;
-    setSelectedProjectId(null);
     setShowProjectDropdown(false);
-    const url = new URL(window.location.href);
-    url.searchParams.delete('projectId');
-    window.history.pushState(null, '', url.pathname);
+    router.push('/dashboard/interior/design', { scroll: false });
   };
 
-  // Filtered projects for the Project Hub
-  const filteredProjects = projectOptions.filter((p) => {
-    const matchesSearch =
-      !hubSearchQuery.trim() ||
-      p.name?.toLowerCase().includes(hubSearchQuery.toLowerCase()) ||
-      p.code?.toLowerCase().includes(hubSearchQuery.toLowerCase()) ||
-      (p.customer_name && p.customer_name.toLowerCase().includes(hubSearchQuery.toLowerCase())) ||
-      (p.client_name && p.client_name.toLowerCase().includes(hubSearchQuery.toLowerCase())) ||
-      (p.site_address && p.site_address.toLowerCase().includes(hubSearchQuery.toLowerCase()));
-
-    const matchesStatus =
-      hubStatusFilter === 'all' ||
-      (hubStatusFilter === 'in_progress' && (p.status === 'in_progress' || p.status === 'active' || p.status === 'design' || p.status === 'inquiry')) ||
-      (hubStatusFilter === 'approved' && p.status === 'approved') ||
-      (hubStatusFilter === 'production' && (p.status === 'production' || p.status === 'installation' || p.status === 'handover'));
-
-    return matchesSearch && matchesStatus;
-  });
+  const filteredProjects = filterDesignCatalogue(projectOptions, hubSearchQuery, hubStatusFilter);
 
   // Filtered projects for the Quick Switcher dropdown inside Studio
   const filteredSwitcherProjects = projectOptions.filter((p) => {
@@ -528,6 +339,8 @@ function InteriorDesignStudioContent() {
   const handleToggleLock = async () => {
     const requestedProjectId = data.project.id;
     const requestedVersionId = data.versionLock.versionId;
+    const requestedScope = currentDetailScope;
+    if (!hasCurrentDetail || data.assetRevisionId !== requestedVersionId || drawingLoadStatus !== 'loaded') return;
     try {
       setIsTogglingLock(true);
       const res = await fetch('/api/interior/design', {
@@ -536,6 +349,7 @@ function InteriorDesignStudioContent() {
         body: JSON.stringify({
           action: 'toggle_lock',
           versionId: requestedVersionId,
+          revisionId: requestedVersionId,
           projectId: requestedProjectId,
           targetState: true,
         }),
@@ -544,7 +358,7 @@ function InteriorDesignStudioContent() {
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
-          const isStillDisplayed = selectedProjectIdRef.current === requestedProjectId
+          const isStillDisplayed = currentScopeRef.current === requestedScope && selectedProjectIdRef.current === requestedProjectId
             && displayedRevisionIdRef.current === requestedVersionId;
           if (!isStillDisplayed) {
             setToastMessage('Revision đã được xử lý; màn hình đang xem không bị thay đổi.');
@@ -573,7 +387,7 @@ function InteriorDesignStudioContent() {
 
           try {
             const refreshedResponse = await fetch(
-              `/api/interior/design?projectId=${encodeURIComponent(requestedProjectId)}`,
+              `/api/interior/design?projectId=${encodeURIComponent(requestedProjectId)}&revisionId=${encodeURIComponent(requestedVersionId)}`,
               { cache: 'no-store' },
             );
             if (!refreshedResponse.ok) {
@@ -583,7 +397,7 @@ function InteriorDesignStudioContent() {
             }
             const refreshedJson = await refreshedResponse.json();
             const refreshedOverview = refreshedJson.data?.overview;
-            if (refreshedJson.success && refreshedOverview?.project?.id === requestedProjectId
+            if (currentScopeRef.current === requestedScope && refreshedJson.success && refreshedOverview?.tenantId === catalogue.tenantId && refreshedOverview?.project?.id === requestedProjectId
               && selectedProjectIdRef.current === requestedProjectId
               && displayedRevisionIdRef.current === requestedVersionId
               && revisionReadGeneration.current === requestGeneration) {
@@ -621,8 +435,14 @@ function InteriorDesignStudioContent() {
   };
 
   // ─── 3D Visual Upload Handler ───
+  const validUploadFile = (file: File, extensions: string[]) => {
+    if (file.size < 1 || file.size > 4 * 1024 * 1024) { setToastMessage('Mỗi tệp phải có dung lượng từ 1 byte đến 4 MiB.'); return false; }
+    if (!extensions.includes(file.name.split('.').pop()?.toLowerCase() ?? '')) { setToastMessage('Định dạng tệp không được hỗ trợ.'); return false; }
+    return true;
+  };
   const handleFile3DChange = (file: File | null) => {
     if (!file) return;
+    if (!validUploadFile(file, ['jpg','jpeg','png','webp'])) { setVisualForm(prev => ({ ...prev, file: null, previewUrl: '' })); return; }
     const previewUrl = URL.createObjectURL(file);
     const inferredTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
     setVisualForm((prev) => ({
@@ -633,103 +453,78 @@ function InteriorDesignStudioContent() {
     }));
   };
 
+  const persistAssetUpload = async (file: File, action: 'add_visual' | 'add_drawing' | 'add_document', input: Record<string, unknown>) => {
+    const projectId = data.project.id;
+    const revisionId = data.assetRevisionId;
+    const scope = currentDetailScope;
+    const stillCurrent = () => currentScopeRef.current === scope && selectedProjectIdRef.current === projectId
+      && displayedRevisionIdRef.current === revisionId;
+    if (!validUploadFile(file, ['jpg','jpeg','png','webp','dwg','dxf','pdf','doc','docx','zip'])) return false;
+    if (!canEditAssets || !revisionId) throw new Error('Hãy mở revision nháp cần chỉnh sửa trước khi tải tệp.');
+    const form = new FormData();
+    form.append('file', file);
+    form.append('projectId', projectId);
+    form.append('revisionId', revisionId);
+    const uploadResponse = await fetch(`/api/interior/upload?projectId=${encodeURIComponent(projectId)}&revisionId=${encodeURIComponent(revisionId)}`, { method: 'POST', body: form });
+    const upload = await uploadResponse.json();
+    if (!stillCurrent()) return false;
+    if (!uploadResponse.ok || upload.success === false || typeof upload.url !== 'string') throw new Error(upload.error === 'INTERIOR_PRIVATE_STORAGE_NOT_CONFIGURED' ? 'Kho lưu trữ riêng tư chưa được cấu hình. Chưa thể tải tệp thiết kế.' : 'Không tải được tệp thiết kế. Vui lòng thử lại.');
+    const fileSize = typeof upload.fileSize === 'string' ? upload.fileSize : `${(file.size / 1024).toFixed(1)} KB`;
+    const nested = action === 'add_visual' ? 'visual' : action === 'add_drawing' ? 'drawing' : 'document';
+    const savedResponse = await fetch('/api/interior/design', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, projectId, revisionId, [nested]: { ...input, fileSize, ...(action === 'add_visual' ? { imageUrl: upload.url } : { fileUrl: upload.url }) } }) });
+    const saved = await savedResponse.json();
+    if (!stillCurrent()) return false;
+    if (!savedResponse.ok || saved.success !== true || typeof saved.data?.id !== 'string' || saved.data.projectId !== projectId || saved.data.revisionId !== revisionId) throw new Error('Không lưu được tài sản vào hồ sơ thiết kế. Tệp tải lên chưa được xác nhận trong revision.');
+    const generation = ++revisionReadGeneration.current;
+    setDrawingLoadStatus('loading');
+    try {
+      const refreshedResponse = await fetch(`/api/interior/design?projectId=${encodeURIComponent(projectId)}${selectedRevisionId ? `&revisionId=${encodeURIComponent(revisionId)}` : ''}`, { cache: 'no-store' });
+      const refreshed = await refreshedResponse.json();
+      if (!stillCurrent() || generation !== revisionReadGeneration.current) return false;
+      const overview = refreshed.data?.overview;
+      if (!refreshedResponse.ok || refreshed.success !== true || overview?.tenantId !== catalogue.tenantId || overview?.project?.id !== projectId || overview?.assetRevisionId !== revisionId) throw new Error('READ_BACK_UNAVAILABLE');
+      const assets = [...overview.visuals, ...overview.technicalDrawings, ...overview.relatedDocuments];
+      if (!assets.some(asset => asset.id === saved.data.id)) throw new Error('ASSET_NOT_IN_SNAPSHOT');
+      setData(overview);
+      setDrawingLoadStatus('loaded');
+      return true;
+    } catch {
+      if (!stillCurrent() || generation !== revisionReadGeneration.current) return false;
+      setData(INITIAL_DESIGN_OVERVIEW);
+      setDrawingLoadStatus('unavailable');
+      // Persistence succeeded: clear the form to prevent creating the same asset again on retry.
+      setShowUpload3DModal(false); setShowUpload2DModal(false); setShowUploadDocModal(false);
+      if (action === 'add_visual') {
+        if (visualForm.previewUrl) URL.revokeObjectURL(visualForm.previewUrl);
+        setVisualForm(previous => ({ ...previous, title: '', file: null, previewUrl: '' }));
+      } else if (action === 'add_drawing') {
+        setDrawingForm(previous => ({ ...previous, title: '', drawingCode: '', file: null }));
+      } else {
+        setDocForm(previous => ({ ...previous, title: '', file: null }));
+      }
+      throw new Error('Đã lưu nhưng chưa đọc lại được revision. Vui lòng tải lại hồ sơ, không tải tệp lần nữa.');
+    }
+  };
+
   const handleUpload3D = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!visualForm.file) {
-      setToastMessage('Vui lòng chọn tệp hình ảnh phối cảnh (JPG, PNG, WebP).');
-      return;
-    }
-    if (!visualForm.title.trim()) {
-      setToastMessage('Vui lòng nhập tiêu đề phối cảnh.');
-      return;
-    }
-
+    if (!visualForm.file || !visualForm.title.trim() || !canEditAssets) return;
+    const scope = currentDetailScope;
+    setIsUploading(true);
     try {
-      setIsUploading(true);
-
-      // 1. Upload to Cloudflare R2 Bucket
-      const formData = new FormData();
-      formData.append('file', visualForm.file);
-      formData.append('folder', 'interior/design');
-      formData.append('category', '3d');
-      formData.append('tenantId', data.tenantId);
-
-      const uploadRes = await fetch('/api/interior/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!uploadRes.ok) {
-        throw new Error('Upload ảnh lên Cloudflare R2 thất bại');
-      }
-
-      const uploadJson = await uploadRes.json();
-      const cdnUrl = uploadJson.url;
-
-      // 2. Persist to Intermediate Canonical Service
-      const designRes = await fetch('/api/interior/design', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'add_visual',
-          tenantId: data.tenantId,
-          title: visualForm.title,
-          roomZone: visualForm.roomZone,
-          viewAngleName: visualForm.viewAngleName || `Góc nhìn ${visualForm.roomZone}`,
-          imageUrl: cdnUrl,
-          thumbnailUrl: cdnUrl,
-          isPrimary: visualForm.isPrimary,
-          resolution: visualForm.resolution,
-          fileFormat: visualForm.fileFormat,
-          authorName: visualForm.authorName,
-        }),
-      });
-
-      if (!designRes.ok) {
-        throw new Error('Đăng ký phối cảnh vào hệ thống thất bại');
-      }
-
-      const designJson = await designRes.json();
-      const newVisual: DesignVisualItem = designJson.data;
-
-      // 3. Update UI state immediately
-      setData((prev) => {
-        const visuals = prev.visuals.map((v) =>
-          newVisual.isPrimary ? { ...v, isPrimary: false } : v
-        );
-        return {
-          ...prev,
-          visuals: [newVisual, ...visuals],
-        };
-      });
-
-      setSelectedVisualId(newVisual.id);
+      if (!await persistAssetUpload(visualForm.file, 'add_visual', { title: visualForm.title, roomZone: visualForm.roomZone, viewAngleName: visualForm.viewAngleName, resolution: visualForm.resolution, fileFormat: visualForm.fileFormat, authorName: visualForm.authorName })) return;
       setShowUpload3DModal(false);
-      setVisualForm({
-        title: '',
-        roomZone: 'Phòng khách',
-        viewAngleName: '',
-        resolution: '4K Ultra-HD (3840x2160)',
-        fileFormat: 'Corona Render',
-        authorName: 'KTS. Hoàng Long',
-        isPrimary: false,
-        file: null,
-        previewUrl: '',
-      });
-      setToastMessage('Tải lên Cloudflare R2 & lưu phối cảnh 3D thành công!');
-      setTimeout(() => setToastMessage(null), 4000);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi khi tải lên phối cảnh 3D';
-      setToastMessage(msg);
-      setTimeout(() => setToastMessage(null), 4000);
-    } finally {
-      setIsUploading(false);
-    }
+      if (visualForm.previewUrl) URL.revokeObjectURL(visualForm.previewUrl);
+      setVisualForm(prev => ({ ...prev, title: '', file: null, previewUrl: '' }));
+      setToastMessage('Đã lưu phối cảnh vào revision và đọc lại hồ sơ.');
+    } catch (error) { if (currentScopeRef.current === scope) setToastMessage(error instanceof Error ? error.message : 'Không lưu được phối cảnh.'); }
+    finally { setIsUploading(false); }
   };
 
   // ─── 2D CAD Technical Drawing Upload Handler ───
   const handleFile2DChange = (file: File | null) => {
     if (!file) return;
+    if (!validUploadFile(file, ['dwg','dxf','pdf'])) { setDrawingForm(prev => ({ ...prev, file: null })); return; }
     const ext = file.name.split('.').pop()?.toUpperCase() || 'DWG';
     const inferredTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
     setDrawingForm((prev) => ({
@@ -743,169 +538,61 @@ function InteriorDesignStudioContent() {
 
   const handleUpload2D = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!drawingForm.file) {
-      setToastMessage('Vui lòng chọn tệp bản vẽ kỹ thuật (DWG, DXF, PDF).');
-      return;
-    }
-    if (!drawingForm.title.trim()) {
-      setToastMessage('Vui lòng nhập tên bản vẽ kỹ thuật.');
-      return;
-    }
-
+    if (!drawingForm.file || !drawingForm.title.trim() || !canEditAssets) return;
+    const scope = currentDetailScope;
+    setIsUploading(true);
     try {
-      setIsUploading(true);
-
-      // 1. Upload to Cloudflare R2
-      const formData = new FormData();
-      formData.append('file', drawingForm.file);
-      formData.append('folder', 'interior/blueprints');
-      formData.append('category', '2d');
-      formData.append('tenantId', data.tenantId);
-
-      const uploadRes = await fetch('/api/interior/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!uploadRes.ok) {
-        throw new Error('Upload bản vẽ lên Cloudflare R2 thất bại');
-      }
-
-      const uploadJson = await uploadRes.json();
-      const cdnUrl = uploadJson.url;
-      const fileSize = uploadJson.fileSize || '14.5 MB';
-
-      // 2. Persist to Intermediate Canonical Service
-      const designRes = await fetch('/api/interior/design', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'add_drawing',
-          tenantId: data.tenantId,
-          title: drawingForm.title,
-          drawingCode: drawingForm.drawingCode || `REV 1 - DWG-${String(Date.now()).slice(-4)}`,
-          fileType: drawingForm.fileType,
-          author: drawingForm.author,
-          fileUrl: cdnUrl,
-          fileSize,
-          statusLabel: drawingForm.statusLabel,
-        }),
-      });
-
-      if (!designRes.ok) {
-        throw new Error('Đăng ký bản vẽ vào hệ thống thất bại');
-      }
-
-      const designJson = await designRes.json();
-      const newDrawing: DesignTechnicalDrawingItem = designJson.data;
-
-      // 3. Update UI state
-      setData((prev) => ({
-        ...prev,
-        technicalDrawings: [newDrawing, ...prev.technicalDrawings],
-      }));
-
+      if (!await persistAssetUpload(drawingForm.file, 'add_drawing', { title: drawingForm.title, drawingCode: drawingForm.drawingCode, fileType: drawingForm.fileType, author: drawingForm.author })) return;
       setShowUpload2DModal(false);
-      setDrawingForm({
-        title: '',
-        drawingCode: '',
-        fileType: 'DWG',
-        author: 'KTS. Lê Hoàng',
-        statusLabel: 'Đã duyệt',
-        file: null,
-      });
+      setDrawingForm(prev => ({ ...prev, title: '', drawingCode: '', file: null }));
       setActiveViewerTab('technical');
-      setToastMessage('Đã tải lên Cloudflare R2 và lưu bản vẽ kỹ thuật 2D thành công!');
-      setTimeout(() => setToastMessage(null), 4000);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi khi tải lên bản vẽ kỹ thuật 2D';
-      setToastMessage(msg);
-      setTimeout(() => setToastMessage(null), 4000);
-    } finally {
-      setIsUploading(false);
-    }
+      setToastMessage('Đã lưu bản vẽ vào revision và đọc lại hồ sơ.');
+    } catch (error) { if (currentScopeRef.current === scope) setToastMessage(error instanceof Error ? error.message : 'Không lưu được bản vẽ.'); }
+    finally { setIsUploading(false); }
   };
 
   // ─── Technical Document Upload Handler ───
   const handleUploadDoc = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!docForm.file) {
-      setToastMessage('Vui lòng chọn tệp tài liệu kỹ thuật.');
-      return;
-    }
-    if (!docForm.title.trim()) {
-      setToastMessage('Vui lòng nhập tên tài liệu.');
-      return;
-    }
-
+    if (!docForm.file || !docForm.title.trim() || !canEditAssets) return;
+    const scope = currentDetailScope;
+    setIsUploading(true);
     try {
-      setIsUploading(true);
-
-      const formData = new FormData();
-      formData.append('file', docForm.file);
-      formData.append('folder', 'interior/docs');
-      formData.append('category', 'document');
-      formData.append('tenantId', data.tenantId);
-
-      const uploadRes = await fetch('/api/interior/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!uploadRes.ok) {
-        throw new Error('Upload tài liệu lên Cloudflare R2 thất bại');
-      }
-
-      const uploadJson = await uploadRes.json();
-      const cdnUrl = uploadJson.url;
-      const fileSize = uploadJson.fileSize || '3.5 MB';
-
-      const designRes = await fetch('/api/interior/design', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'add_document',
-          tenantId: data.tenantId,
-          title: docForm.title,
-          documentCategory: docForm.documentCategory,
-          fileType: docForm.fileType,
-          author: docForm.author,
-          fileSize,
-          fileUrl: cdnUrl,
-        }),
-      });
-
-      if (!designRes.ok) {
-        throw new Error('Lưu tài liệu thất bại');
-      }
-
-      const designJson = await designRes.json();
-      const newDoc: DesignDocumentItem = designJson.data;
-
-      setData((prev) => ({
-        ...prev,
-        relatedDocuments: [newDoc, ...prev.relatedDocuments],
-      }));
-
+      if (!await persistAssetUpload(docForm.file, 'add_document', { title: docForm.title, documentCategory: docForm.documentCategory, fileType: docForm.fileType, author: docForm.author })) return;
       setShowUploadDocModal(false);
-      setDocForm({
-        title: '',
-        documentCategory: 'Chỉ dẫn kỹ thuật',
-        fileType: 'PDF',
-        author: 'Phòng Kỹ Thuật Bella',
-        file: null,
-      });
+      setDocForm(prev => ({ ...prev, title: '', file: null }));
       setActiveViewerTab('documents');
-      setToastMessage('Đã tải lên và lưu tài liệu kỹ thuật thành công!');
-      setTimeout(() => setToastMessage(null), 4000);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Lỗi khi tải tài liệu';
-      setToastMessage(msg);
-      setTimeout(() => setToastMessage(null), 4000);
-    } finally {
-      setIsUploading(false);
-    }
+      setToastMessage('Đã lưu tài liệu vào revision và đọc lại hồ sơ.');
+    } catch (error) { if (currentScopeRef.current === scope) setToastMessage(error instanceof Error ? error.message : 'Không lưu được tài liệu.'); }
+    finally { setIsUploading(false); }
   };
+
+  const handleNewDraft = async () => {
+    if (!hasCurrentDetail || isUploading || isTogglingLock) return;
+    const projectId = data.project.id;
+    const scope = currentDetailScope;
+    const next = Math.max(0, ...data.availableVersions.map(version => Number(version.versionNumber.replace(/^R/, '')) || 0)) + 1;
+    setIsTogglingLock(true);
+    try {
+      const response = await fetch('/api/interior/design/revisions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId, revisionName: `Hồ sơ thiết kế R${next}.0`, revisionNumber: `R${next}.0` }) });
+      const saved = await response.json();
+      if (currentScopeRef.current !== scope) return;
+      if (!response.ok || saved.success !== true || typeof saved.data?.revision?.id !== 'string') throw new Error('Không tạo được revision nháp mới. Vui lòng thử lại.');
+      router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(projectId)}&revisionId=${encodeURIComponent(saved.data.revision.id)}`, { scroll: false });
+    } catch (error) { if (currentScopeRef.current === scope) setToastMessage(error instanceof Error ? error.message : 'Không tạo được revision nháp.'); }
+    finally { setIsTogglingLock(false); }
+  };
+
+  const revisionChoices = <div className="space-y-2">
+    {data.availableVersions.length === 0 && <p>Chưa có revision đã lưu.</p>}
+    {data.availableVersions.map(version => <button key={version.id ?? version.versionNumber} type="button" disabled={!version.id || isUploading || isTogglingLock} onClick={() => {
+      setShowHistoryModal(false); setShowCompareModal(false);
+      router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(data.project.id)}&revisionId=${encodeURIComponent(version.id ?? '')}`, { scroll: false });
+    }} className="w-full rounded-xl border border-slate-200 p-3 text-left text-xs">
+      {version.versionNumber} · {designRevisionLabel(version.status)}{version.isLatest ? ' · Mới nhất' : ''}{version.isCurrent ? ' · Hồ sơ đang xem' : ''}
+    </button>)}
+    <button type="button" onClick={() => { setShowHistoryModal(false); setShowCompareModal(false); router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(data.project.id)}`, { scroll: false }); }} className="text-xs underline">Xem hồ sơ vận hành</button>
+  </div>;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 dark:bg-slate-950 dark:text-slate-100 p-4 sm:p-6 lg:p-8 space-y-5">
@@ -932,6 +619,11 @@ function InteriorDesignStudioContent() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-slate-500" role="status">
+        <span>{catalogue.connection === 'connected' ? 'Đã kết nối cập nhật' : 'Cập nhật định kỳ mỗi 60 giây'}</span>
+        <button type="button" onClick={() => void catalogue.refresh()} className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-700 dark:text-slate-200">Làm mới dữ liệu</button>
+      </div>
+      {catalogue.error && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Không thể tải dữ liệu dự án. Vui lòng làm mới để thử lại.</div>}
       {!selectedProjectId ? (
         /* ─── 00. DESIGN STUDIO PROJECT HUB (GALLERY / LIST VIEW) ─── */
         <div className="space-y-6 animate-in fade-in duration-200">
@@ -980,6 +672,7 @@ function InteriorDesignStudioContent() {
                 <button
                   type="button"
                   onClick={() => setHubSearchQuery('')}
+                  aria-label="Xóa tìm kiếm"
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1001,6 +694,7 @@ function InteriorDesignStudioContent() {
                     key={f.key}
                     type="button"
                     onClick={() => setHubStatusFilter(f.key)}
+                    aria-pressed={hubStatusFilter === f.key}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       hubStatusFilter === f.key
                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
@@ -1022,6 +716,7 @@ function InteriorDesignStudioContent() {
                       ? 'bg-amber-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
+                  aria-pressed={viewMode === 'gallery'}
                   title="Chế độ xem Gallery (Thẻ ảnh 3D)"
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
@@ -1035,6 +730,7 @@ function InteriorDesignStudioContent() {
                       ? 'bg-amber-600 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
+                  aria-pressed={viewMode === 'list'}
                   title="Chế độ xem Danh sách bảng"
                 >
                   <ListIcon className="w-3.5 h-3.5" />
@@ -1045,7 +741,7 @@ function InteriorDesignStudioContent() {
           </div>
 
           {/* Content: Gallery Mode or List Mode */}
-          {projectsLoading ? (
+          {catalogue.error ? null : projectsLoading ? (
             <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
               <p className="text-xs font-medium">Đang tải danh mục dự án...</p>
@@ -1070,11 +766,11 @@ function InteriorDesignStudioContent() {
           ) : viewMode === 'gallery' ? (
             /* ─── GALLERY VIEW (CARDS WITH 3D RENDERS) ─── */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProjects.map((p, idx) => {
-                const cover = getProjectCoverImage(idx);
-                const statusLabel = formatProjectStatusLabel(p.status);
-                const statusBadge = formatProjectStatusBadge(p.status);
-                const budgetStr = formatBudgetDisplay(p.estimated_budget || p.contract_value);
+              {filteredProjects.map((p) => {
+                const cover = p.design.coverUrl;
+                const statusLabel = designRevisionLabel(p.design.status, p.design.access);
+                const statusBadge = formatProjectStatusBadge(p.design.status ?? 'unknown');
+                const budgetStr = formatDesignBudget(p.estimated_budget);
 
                 return (
                   <div
@@ -1084,12 +780,7 @@ function InteriorDesignStudioContent() {
                   >
                     {/* Card Cover Image */}
                     <div className="relative aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-                      <img
-                        src={cover}
-                        alt={p.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        loading="lazy"
-                      />
+                      {cover ? <img src={cover} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" /> : <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-500"><ImageIcon className="w-10 h-10" /><span className="text-xs">{p.design.access === 'restricted' ? 'Không có quyền xem ảnh' : 'Chưa có ảnh phối cảnh'}</span></div>}
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30" />
 
                       {/* Top Badges */}
@@ -1106,7 +797,7 @@ function InteriorDesignStudioContent() {
                       <div className="absolute bottom-3 left-3 right-3 text-white">
                         <p className="text-[11px] font-medium text-amber-300 flex items-center gap-1">
                           <MapPin className="w-3 h-3" />
-                          <span className="truncate">{p.site_address || 'TP. Hồ Chí Minh'}</span>
+                          <span className="truncate">{p.site_address || 'Chưa có địa chỉ'}</span>
                         </p>
                       </div>
                     </div>
@@ -1118,19 +809,19 @@ function InteriorDesignStudioContent() {
                           {p.name}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                          Khách hàng: <strong className="text-slate-700 dark:text-slate-300">{p.customer_name || p.client_name || 'Khách hàng'}</strong>
+                          Khách hàng: <strong className="text-slate-700 dark:text-slate-300">{p.customer_name || 'Chưa có thông tin'}</strong>
                         </p>
                       </div>
 
                       {/* Quick Metrics */}
                       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-center">
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
-                          <span className="block text-[10px] uppercase font-bold text-slate-400">3D Render</span>
-                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">5 views</span>
+                          <span className="block text-[10px] uppercase font-bold text-slate-400">Phối cảnh</span>
+                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.visualCount === null ? 'Không có quyền xem' : `${p.design.visualCount} phối cảnh`}</span>
                         </div>
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Bản vẽ CAD</span>
-                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">3 DWG</span>
+                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.drawingCount === null ? 'Không có quyền xem' : `${p.design.drawingCount} tệp`}</span>
                         </div>
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Dự toán</span>
@@ -1166,18 +857,18 @@ function InteriorDesignStudioContent() {
                     <tr>
                       <th className="py-3 px-4">Dự án &amp; Mã</th>
                       <th className="py-3 px-4">Khách hàng &amp; Địa điểm</th>
-                      <th className="py-3 px-4">Trạng thái thiết kế</th>
+                      <th className="py-3 px-4">Revision thiết kế</th>
                       <th className="py-3 px-4">KTS Chủ trì</th>
                       <th className="py-3 px-4">Dự toán</th>
                       <th className="py-3 px-4 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredProjects.map((p, idx) => {
-                      const cover = getProjectCoverImage(idx);
-                      const statusLabel = formatProjectStatusLabel(p.status);
-                      const statusBadge = formatProjectStatusBadge(p.status);
-                      const budgetStr = formatBudgetDisplay(p.estimated_budget || p.contract_value);
+                    {filteredProjects.map((p) => {
+                      const cover = p.design.coverUrl;
+                      const statusLabel = designRevisionLabel(p.design.status, p.design.access);
+                      const statusBadge = formatProjectStatusBadge(p.design.status ?? 'unknown');
+                      const budgetStr = formatDesignBudget(p.estimated_budget);
 
                       return (
                         <tr
@@ -1187,11 +878,7 @@ function InteriorDesignStudioContent() {
                         >
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
-                              <img
-                                src={cover}
-                                alt={p.name}
-                                className="w-12 h-10 object-cover rounded-lg shrink-0 border border-slate-200 dark:border-slate-700"
-                              />
+                              {cover ? <img src={cover} alt={p.name} className="w-12 h-10 object-cover rounded-lg shrink-0 border border-slate-200 dark:border-slate-700" /> : <ImageIcon aria-label="Chưa có ảnh phối cảnh" className="w-12 h-10 text-slate-400 shrink-0" />}
                               <div className="min-w-0">
                                 <p className="font-bold text-slate-900 dark:text-white truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
                                   {p.name}
@@ -1204,10 +891,10 @@ function InteriorDesignStudioContent() {
                           </td>
                           <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
                             <p className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                              {p.customer_name || p.client_name || 'Khách hàng'}
+                              {p.customer_name || 'Chưa có thông tin'}
                             </p>
                             <p className="text-[10px] text-slate-400 truncate">
-                              {p.site_address || 'TP. Hồ Chí Minh'}
+                              {p.site_address || 'Chưa có địa chỉ'}
                             </p>
                           </td>
                           <td className="py-3 px-4">
@@ -1216,7 +903,7 @@ function InteriorDesignStudioContent() {
                             </span>
                           </td>
                           <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                            {p.lead_architect_name || p.leadArchitect || 'KTS. Bella Interior'}
+                            {p.lead_architect_name || 'Chưa phân công'}
                           </td>
                           <td className="py-3 px-4 font-bold text-amber-600 dark:text-amber-400">
                             {budgetStr}
@@ -1341,7 +1028,7 @@ function InteriorDesignStudioContent() {
                                 {p.name}
                               </p>
                               <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                                {p.code} • {p.customer_name || 'Khách hàng'} • {formatBudgetDisplay(p.estimated_budget)}
+                                {p.code} • {p.customer_name || 'Chưa có thông tin'} • {formatDesignBudget(p.estimated_budget)}
                               </p>
                             </div>
                             {isCurrent && (
@@ -1376,6 +1063,7 @@ function InteriorDesignStudioContent() {
           {/* Primary Upload 2D / 3D Gateway */}
           <button
             type="button"
+            disabled={!canEditAssets || isUploading || isTogglingLock}
             onClick={() => {
               if (activeViewerTab === 'technical') {
                 setShowUpload2DModal(true);
@@ -1391,6 +1079,7 @@ function InteriorDesignStudioContent() {
             <span>+ Tải lên thiết kế (2D / 3D)</span>
           </button>
 
+          <button type="button" disabled={!hasCurrentDetail || isUploading || isTogglingLock} onClick={handleNewDraft} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">Tạo revision nháp mới</button>
           {/* So sánh phiên bản */}
           <button
             type="button"
@@ -1429,7 +1118,7 @@ function InteriorDesignStudioContent() {
         {data.subTabs.map((tab) => (
           <Link
             key={tab.key}
-            href={tab.href}
+            href={selectedProjectId ? `${tab.href}?projectId=${encodeURIComponent(selectedProjectId)}` : tab.href}
             className={`pb-3 border-b-2 whitespace-nowrap transition-colors ${
               tab.isActive
                 ? 'border-[#0f4c3a] text-[#0f4c3a] dark:border-emerald-400 dark:text-emerald-400 font-bold'
@@ -1441,6 +1130,10 @@ function InteriorDesignStudioContent() {
         ))}
       </div>
 
+      <div role="status" className="rounded-xl border border-slate-200 p-3 text-xs">
+        {data.revisionView === 'revision' ? `Đang xem revision R${data.assetRevisionNumber ?? '—'}.0 — ${designRevisionLabel(data.assetRevisionStatus ?? null)}` : `Hồ sơ vận hành: ${data.assetRevisionNumber ? `R${data.assetRevisionNumber}.0` : 'Chưa có revision'}. Trạng thái phía trên theo revision mới nhất.`}
+        {!canEditAssets && <span> Chọn revision nháp trong Lịch sử để chỉnh sửa.</span>}
+      </div>
       {/* ─── Approved Design Lock &amp; Version Info Strip ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left Card: Version Information */}
@@ -1478,7 +1171,7 @@ function InteriorDesignStudioContent() {
             <div>
               <div className="text-[10px] font-medium text-slate-400">Ngày duyệt</div>
               <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                {data.versionLock?.approvalDateFormatted || '06/11/2026'}
+                {data.versionLock?.approvalDateFormatted || '—'}
               </div>
             </div>
           </div>
@@ -1495,7 +1188,7 @@ function InteriorDesignStudioContent() {
               <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
                 {/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.versionLock?.approvedBy || '')
                   ? (data.project?.clientName || 'KTS. Trưởng (Thiết kế)')
-                  : (data.versionLock?.approvedBy || data.project?.clientName || 'Trần Thị Mai')}
+                  : (data.versionLock?.approvedBy || 'Chưa ghi nhận')}
               </div>
             </div>
           </div>
@@ -1536,7 +1229,7 @@ function InteriorDesignStudioContent() {
           <button
             type="button"
             onClick={handleToggleLock}
-            disabled={isTogglingLock || !data.versionLock?.versionId || !['draft', 'review'].includes(data.versionLock.status)}
+            disabled={isUploading || drawingLoadStatus !== 'loaded' || data.assetRevisionId !== data.versionLock.versionId || isTogglingLock || !data.versionLock?.versionId || !['draft', 'review'].includes(data.versionLock.status)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 transition-colors shrink-0 shadow-2xs"
           >
             {data.versionLock?.isLocked ? (
@@ -1611,6 +1304,7 @@ function InteriorDesignStudioContent() {
               {activeViewerTab === '3d' && (
                 <button
                   type="button"
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
                   onClick={() => setShowUpload3DModal(true)}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
                 >
@@ -1622,7 +1316,8 @@ function InteriorDesignStudioContent() {
               {activeViewerTab === 'technical' && (
                 <button
                   type="button"
-                  onClick={() => setShowUpload2DModal(true)}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
+                onClick={() => setShowUpload2DModal(true)}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -1633,7 +1328,8 @@ function InteriorDesignStudioContent() {
               {activeViewerTab === 'documents' && (
                 <button
                   type="button"
-                  onClick={() => setShowUploadDocModal(true)}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
+                onClick={() => setShowUploadDocModal(true)}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -1743,7 +1439,8 @@ function InteriorDesignStudioContent() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setShowUpload3DModal(true)}
+                    disabled={!canEditAssets || isUploading || isTogglingLock}
+                  onClick={() => setShowUpload3DModal(true)}
                     className="relative aspect-16/10 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-all flex flex-col items-center justify-center text-slate-400 hover:text-emerald-700 gap-0.5"
                   >
                     <Plus className="w-4 h-4" />
@@ -1759,7 +1456,6 @@ function InteriorDesignStudioContent() {
             <div className="space-y-3 flex-1">
               {/* Quick Action Dropzone Banner */}
               <div
-                onClick={() => setShowUpload2DModal(true)}
                 className="p-3.5 rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer flex items-center justify-between gap-3 transition-colors group"
               >
                 <div className="flex items-center gap-3">
@@ -1777,6 +1473,8 @@ function InteriorDesignStudioContent() {
                 </div>
                 <button
                   type="button"
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
+                  onClick={() => setShowUpload2DModal(true)}
                   className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shrink-0 transition-colors"
                 >
                   + Tải lên ngay
@@ -1849,7 +1547,8 @@ function InteriorDesignStudioContent() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setShowUpload2DModal(true)}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
+                onClick={() => setShowUpload2DModal(true)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 transition-colors shadow-2xs"
                           title="Tải lên tệp bản vẽ"
                         >
@@ -1869,7 +1568,6 @@ function InteriorDesignStudioContent() {
             <div className="space-y-3 flex-1">
               {/* Quick Action Dropzone Banner */}
               <div
-                onClick={() => setShowUploadDocModal(true)}
                 className="p-3.5 rounded-xl border-2 border-dashed border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer flex items-center justify-between gap-3 transition-colors group"
               >
                 <div className="flex items-center gap-3">
@@ -1887,6 +1585,8 @@ function InteriorDesignStudioContent() {
                 </div>
                 <button
                   type="button"
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
+                  onClick={() => setShowUploadDocModal(true)}
                   className="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold shrink-0 transition-colors"
                 >
                   + Tải lên tài liệu
@@ -1919,7 +1619,7 @@ function InteriorDesignStudioContent() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold border ${hasFile ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
-                        {hasFile ? 'Đã duyệt' : 'Chờ nộp'}
+                        {hasFile ? (data.assetRevisionStatus === 'approved' ? 'Revision đã duyệt' : 'Đã có tệp') : 'Chưa có tệp'}
                       </span>
                       {hasFile ? (
                         <button
@@ -1934,7 +1634,8 @@ function InteriorDesignStudioContent() {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setShowUploadDocModal(true)}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
+                onClick={() => setShowUploadDocModal(true)}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 transition-colors shadow-2xs"
                           title="Tải lên tài liệu"
                         >
@@ -1971,7 +1672,9 @@ function InteriorDesignStudioContent() {
               </button>
             </div>
 
-            {/* List of 4 Material Cards */}
+            <p className="text-xs text-slate-500">{data.assetRevisionNumber ? `${data.revisionView === 'revision' ? 'Hồ sơ revision' : 'Hồ sơ vận hành'} R${data.assetRevisionNumber}.0` : 'Chưa có revision'}</p>
+            {data.materials.length === 0 && <p className="text-xs text-slate-500 py-3">Chưa có vật liệu trong revision này.</p>}
+            {/* Materials of the operating revision */}
             <div className="space-y-3 pt-3">
               {data.materials.map((material) => (
                 <div
@@ -1980,11 +1683,7 @@ function InteriorDesignStudioContent() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <img
-                        src={material.thumbnailImage}
-                        alt={material.name}
-                        className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 dark:border-slate-700 shrink-0"
-                      />
+                      {material.thumbnailImage ? <img src={material.thumbnailImage} alt={material.name} className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 dark:border-slate-700 shrink-0" /> : <ImageIcon aria-label={material.imageAvailability === 'unavailable' ? 'Ảnh vật liệu chưa khả dụng' : 'Chưa có ảnh vật liệu'} className="w-10 h-10 text-slate-400 shrink-0" />}
                       <div>
                         <div className="text-xs font-bold text-slate-900 dark:text-white">
                           {material.name}
@@ -2011,15 +1710,15 @@ function InteriorDesignStudioContent() {
           </div>
 
           {/* Bottom Green Material Audit Banner */}
-          <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/50 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4" />
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center shrink-0">
+              <FileText className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-xs font-bold text-emerald-950 dark:text-emerald-200">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
                 {data.materialAudit.auditTitle}
               </div>
-              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
                 {data.materialAudit.auditSubtitle}
               </div>
             </div>
@@ -2094,37 +1793,7 @@ function InteriorDesignStudioContent() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-extrabold text-slate-900 dark:text-white">R1.0 (Hiện tại)</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    Approved – Locked
-                  </span>
-                </div>
-                <ul className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
-                  <li>• Người duyệt: Trần Thị Mai</li>
-                  <li>• Ngày duyệt: 06/11/2026</li>
-                  <li>• Trạng thái BOQ: Đủ điều kiện sản xuất</li>
-                  <li>• Vật liệu: 4 hạng mục chính</li>
-                </ul>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-extrabold text-slate-900 dark:text-white">R1.1 (Dự thảo)</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
-                    Draft – Editing
-                  </span>
-                </div>
-                <ul className="text-xs space-y-1.5 text-slate-600 dark:text-slate-300">
-                  <li>• Kiến trúc sư: KTS. Hoàng Long</li>
-                  <li>• Cập nhật: Thay đổi chất liệu đá lavabo</li>
-                  <li>• Trạng thái: Đang chỉnh sửa, chưa khóa</li>
-                  <li>• Tác động BOQ: Ước tính +15 triệu</li>
-                </ul>
-              </div>
-            </div>
+            {revisionChoices}
 
             <div className="flex justify-end pt-2">
               <button
@@ -2147,7 +1816,7 @@ function InteriorDesignStudioContent() {
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Lập BOQ / Dự toán từ thiết kế R1.0
+                  Lập BOQ / Dự toán theo hồ sơ thiết kế
                 </h3>
               </div>
               <button onClick={() => setShowBoqModal(false)} className="text-slate-400 hover:text-slate-600">
@@ -2158,10 +1827,10 @@ function InteriorDesignStudioContent() {
             <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 text-xs text-emerald-900 dark:text-emerald-200">
               <div className="font-bold flex items-center gap-1.5 mb-1">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                Bản vẽ R1.0 đã đủ điều kiện khóa sản xuất!
+                Kiểm tra điều kiện lập BOQ tại phân hệ dự toán
               </div>
               <div>
-                Hệ thống sẽ tự động bóc tách vật liệu (gỗ óc chó, đá thạch anh Vicostone, phụ kiện Blum) và đồng bộ sang phân hệ BOQ &amp; Dự toán.
+                Dữ liệu và trạng thái revision được kiểm tra qua quy trình lập BOQ hiện có. Chưa có kết quả bóc tách hoặc phê duyệt mới từ thao tác này.
               </div>
             </div>
 
@@ -2174,7 +1843,7 @@ function InteriorDesignStudioContent() {
                 Hủy
               </button>
               <Link
-                href="/dashboard/interior/boq"
+                href={`/dashboard/interior/boq?projectId=${encodeURIComponent(data.project.id)}`}
                 className="px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold"
               >
                 Chuyển sang phân hệ BOQ →
@@ -2200,27 +1869,7 @@ function InteriorDesignStudioContent() {
               </button>
             </div>
 
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80">
-                <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                  <span>06/11/2026 14:30</span>
-                  <span className="text-emerald-600">Approved Design Lock</span>
-                </div>
-                <div className="text-slate-600 dark:text-slate-300 mt-1">
-                  Chủ đầu tư Trần Thị Mai ký duyệt phiên bản R1.0 và kích hoạt khóa sản xuất.
-                </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80">
-                <div className="flex items-center justify-between font-bold text-slate-900 dark:text-white">
-                  <span>04/11/2026 09:15</span>
-                  <span className="text-blue-600">Client Review</span>
-                </div>
-                <div className="text-slate-600 dark:text-slate-300 mt-1">
-                  KTS. Hoàng Long trình duyệt 4K render phòng khách và danh mục vật liệu An Cường.
-                </div>
-              </div>
-            </div>
+            {revisionChoices}
 
             <div className="flex justify-end pt-2">
               <button
@@ -2243,7 +1892,7 @@ function InteriorDesignStudioContent() {
               <div className="flex items-center gap-2">
                 <Box className="w-4 h-4 text-emerald-600" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Toàn bộ danh mục vật liệu &amp; phụ kiện (R1.0)
+                  Toàn bộ vật liệu &amp; phụ kiện {data.assetRevisionNumber ? `(R${data.assetRevisionNumber}.0)` : ''}
                 </h3>
               </div>
               <button onClick={() => setShowAllMaterialsModal(false)} className="text-slate-400 hover:text-slate-600">
@@ -2258,11 +1907,7 @@ function InteriorDesignStudioContent() {
                   className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3">
-                    <img
-                      src={mat.thumbnailImage}
-                      alt={mat.name}
-                      className="w-12 h-12 rounded-lg object-cover border"
-                    />
+                    {mat.thumbnailImage ? <img src={mat.thumbnailImage} alt={mat.name} className="w-12 h-12 rounded-lg object-cover border" /> : <ImageIcon aria-label={mat.imageAvailability === 'unavailable' ? 'Ảnh vật liệu chưa khả dụng' : 'Chưa có ảnh vật liệu'} className="w-12 h-12 text-slate-400 shrink-0" />}
                     <div>
                       <div className="text-xs font-bold text-slate-900 dark:text-white">{mat.name}</div>
                       <div className="text-[11px] font-mono text-slate-400">{mat.code} · Thương hiệu: {mat.brand}</div>
@@ -2302,7 +1947,7 @@ function InteriorDesignStudioContent() {
                     Tải lên Phối cảnh 3D mới
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Lưu trữ ảnh gốc trên Cloudflare R2 bucket: <code className="text-emerald-700 font-bold">bella-production</code>
+                    Tệp lưu trong kho riêng tư; mỗi lần xem đều kiểm tra quyền dự án và revision.
                   </p>
                 </div>
               </div>
@@ -2322,6 +1967,7 @@ function InteriorDesignStudioContent() {
                 </label>
                 <input
                   type="file"
+                  aria-label="Tệp phối cảnh"
                   ref={fileInput3DRef}
                   accept="image/jpeg,image/png,image/webp"
                   className="hidden"
@@ -2358,7 +2004,7 @@ function InteriorDesignStudioContent() {
                         Kéo thả ảnh vào đây hoặc bấm để chọn tệp
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        Hỗ trợ độ phân giải cao 2K / 4K / 8K (tối đa 50MB)
+                        JPG, PNG, WebP; tối đa 4 MiB mỗi tệp. Ảnh được chuẩn hóa để lưu riêng tư.
                       </div>
                     </div>
                   )}
@@ -2425,6 +2071,7 @@ function InteriorDesignStudioContent() {
                     onChange={(e) => setVisualForm({ ...visualForm, resolution: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none"
                   >
+                    <option value="">Chưa ghi nhận</option>
                     <option value="4K Ultra-HD (3840x2160)">4K Ultra-HD (3840x2160)</option>
                     <option value="2K HD (2560x1440)">2K HD (2560x1440)</option>
                     <option value="Full HD (1920x1080)">Full HD (1920x1080)</option>
@@ -2472,7 +2119,7 @@ function InteriorDesignStudioContent() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-sm disabled:opacity-50"
                 >
                   {isUploading ? (
@@ -2505,7 +2152,7 @@ function InteriorDesignStudioContent() {
                     Tải lên Bản vẽ kỹ thuật 2D (CAD / DWG / PDF)
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Lưu trữ bản vẽ kỹ thuật trên Cloudflare R2: <code className="text-emerald-700 font-bold">interior/blueprints/</code>
+                    Bản vẽ lưu riêng tư theo dự án và revision.
                   </p>
                 </div>
               </div>
@@ -2521,12 +2168,13 @@ function InteriorDesignStudioContent() {
               {/* File Dropzone */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  Tệp bản vẽ kỹ thuật (.DWG, .DXF, .PDF, .CAD) *
+                  Tệp bản vẽ kỹ thuật (.DWG, .DXF, .PDF) *
                 </label>
                 <input
                   type="file"
+                  aria-label="Tệp bản vẽ"
                   ref={fileInput2DRef}
-                  accept=".dwg,.dxf,.pdf,.cad,.zip"
+                  accept=".dwg,.dxf,.pdf"
                   className="hidden"
                   onChange={(e) => handleFile2DChange(e.target.files?.[0] || null)}
                 />
@@ -2559,7 +2207,7 @@ function InteriorDesignStudioContent() {
                         Kéo thả tệp bản vẽ vào đây hoặc bấm để chọn tệp
                       </div>
                       <div className="text-[10px] text-slate-400">
-                        Định dạng AutoCAD .DWG, .DXF hoặc bản vẽ vector .PDF (Tối đa 100MB)
+                        DWG, DXF hoặc PDF; tối đa 4 MiB mỗi tệp.
                       </div>
                     </div>
                   )}
@@ -2638,7 +2286,7 @@ function InteriorDesignStudioContent() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-sm disabled:opacity-50"
                 >
                   {isUploading ? (
@@ -2684,17 +2332,20 @@ function InteriorDesignStudioContent() {
             </div>
 
             <form onSubmit={handleUploadDoc} className="space-y-4 text-xs">
+              <p>PDF, DOC, DOCX hoặc ZIP; tối đa 4 MiB. Tài liệu được tải xuống dưới dạng tệp đính kèm.</p>
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   Tệp tài liệu (PDF, DOCX, ZIP) *
                 </label>
                 <input
                   type="file"
+                  aria-label="Tệp tài liệu"
                   ref={fileInputDocRef}
                   accept=".pdf,.doc,.docx,.zip"
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
+                    if (file && !validUploadFile(file, ['pdf','doc','docx','zip'])) { setDocForm(prev => ({ ...prev, file: null })); return; }
                     if (file) {
                       setDocForm((prev) => ({
                         ...prev,
@@ -2785,7 +2436,7 @@ function InteriorDesignStudioContent() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading}
+                  disabled={!canEditAssets || isUploading || isTogglingLock}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-bold transition-all shadow-sm disabled:opacity-50"
                 >
                   {isUploading ? (
@@ -2807,7 +2458,7 @@ function InteriorDesignStudioContent() {
       )}
 
       {/* ─── Modal 8: Thông tin tệp CAD kỹ thuật & Tải về máy tính ─── */}
-      {selectedDrawingForView && (
+      {selectedDrawingForView && hasCurrentDetail && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Header */}
@@ -2948,7 +2599,7 @@ function InteriorDesignStudioContent() {
       )}
 
       {/* ─── Modal 9: Xem tài liệu kỹ thuật & biên bản nghiệm thu (Document Viewer) ─── */}
-      {selectedDocForView && (
+      {selectedDocForView && hasCurrentDetail && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Header */}
@@ -2975,69 +2626,22 @@ function InteriorDesignStudioContent() {
               </button>
             </div>
 
-            {/* Document Paper Container */}
-            <div className="flex-1 overflow-auto p-6 bg-slate-100 dark:bg-slate-950/60 flex justify-center">
-              <div className="w-full max-w-2xl bg-white dark:bg-slate-900 shadow-md border border-slate-200 dark:border-slate-800 p-8 rounded-xl space-y-5 text-slate-800 dark:text-slate-200 text-xs sm:text-sm">
-                {/* Doc Header Stamp */}
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
-                  <div>
-                    <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest">
-                      BELLA INTERIOR OS — OFFICIAL SPECIFICATION
-                    </div>
-                    <div className="text-base font-bold text-slate-900 dark:text-white mt-1">
-                      {selectedDocForView.title}
-                    </div>
-                  </div>
-                  <div className="border-2 border-emerald-600 text-emerald-600 font-bold px-3 py-1 rounded text-xs uppercase tracking-wider rotate-[-4deg]">
-                    APPROVED SIGN-OFF
-                  </div>
-                </div>
-
-                <div className="space-y-3 leading-relaxed">
-                  <p>
-                    <strong>Dự án:</strong> {data.project.name} ({data.project.code})
-                  </p>
-                  <p>
-                    <strong>Chủ đầu tư / Khách hàng:</strong> {data.project.clientName}
-                  </p>
-                  <p>
-                    <strong>Ngày nghiệm thu phát hành:</strong> {selectedDocForView.updatedDateFormatted}
-                  </p>
-                  <p>
-                    <strong>Người phê duyệt kỹ thuật:</strong> {selectedDocForView.author}
-                  </p>
-
-                  <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200 dark:border-slate-700 space-y-2 mt-4">
-                    <div className="font-bold text-slate-900 dark:text-white">Nội dung chỉ dẫn &amp; tiêu chuẩn kỹ thuật:</div>
-                    <ul className="list-disc pl-5 space-y-1 text-slate-600 dark:text-slate-300 text-xs">
-                      <li>Độ ẩm cốt gỗ tự nhiên và ván MDF kháng ẩm đạt chuẩn ≤ 12% theo tiêu chuẩn TCVN.</li>
-                      <li>Sơn phủ bóng mờ 50% PU Inchem 4 lớp chống ố vàng và trầy xước.</li>
-                      <li>Hệ phụ kiện ray trượt, bản lề giảm chấn Blum Clip Top BLUMOTION bảo hành 5 năm.</li>
-                      <li>Đá thạch anh Vicostone độ dày 20mm bo mài mòi 45 độ sắc nét, liền mạch.</li>
-                    </ul>
-                  </div>
-                </div>
-
-                {/* Signatures */}
-                <div className="grid grid-cols-2 gap-6 pt-6 border-t border-slate-200 dark:border-slate-800">
-                  <div className="text-center space-y-1">
-                    <div className="text-[11px] text-slate-400">Đại diện khách hàng</div>
-                    <div className="font-bold text-slate-900 dark:text-white pt-8">{data.project.clientName}</div>
-                    <div className="text-[10px] text-emerald-600">Đã ký xác nhận</div>
-                  </div>
-                  <div className="text-center space-y-1">
-                    <div className="text-[11px] text-slate-400">Chủ trì thiết kế Bella</div>
-                    <div className="font-bold text-slate-900 dark:text-white pt-8">{selectedDocForView.author}</div>
-                    <div className="text-[10px] text-emerald-600">Phê duyệt kỹ thuật</div>
-                  </div>
-                </div>
-              </div>
+            {/* Metadata only: document contents and signatures are not inferred. */}
+            <div className="flex-1 overflow-auto p-6 space-y-4 text-sm text-slate-700 dark:text-slate-300">
+              <p><strong>Dự án:</strong> {data.project.name} ({data.project.code})</p>
+              <p><strong>Khách hàng:</strong> {data.project.clientName}</p>
+              <p><strong>Người tải / tác giả:</strong> {selectedDocForView.author}</p>
+              <p><strong>Ngày cập nhật:</strong> {selectedDocForView.updatedDateFormatted}</p>
+              <p><strong>Revision:</strong> {designRevisionLabel(data.assetRevisionStatus ?? null)}</p>
+              <p className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+                Mở hoặc tải tệp gốc để xem nội dung. Trạng thái revision không xác nhận chữ ký, nghiệm thu hay tiêu chuẩn chất lượng của tài liệu.
+              </p>
             </div>
 
             {/* Footer */}
             <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900">
               <span className="text-xs text-slate-400">
-                Tài liệu pháp lý đính kèm hợp đồng thi công fit-out
+                Tệp tài liệu được lưu trong revision thiết kế
               </span>
               <div className="flex items-center gap-2">
                 <button
