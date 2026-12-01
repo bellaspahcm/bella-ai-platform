@@ -176,6 +176,7 @@ function IconHistory({ className }: { className?: string }) {
 export default function InteriorQCHandoverPage() {
   const [data, setData] = useState<QCHandoverOverviewResponse | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const analyticsRequest = useRef(0);
   const [activeTab, setActiveTab] = useState<string>('all');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -206,7 +207,7 @@ export default function InteriorQCHandoverPage() {
   // Customer Acceptance flow states
   const [handoverData, setHandoverData] = useState<HandoverAcceptanceData | null>(null);
   const [handoverRequesting, setHandoverRequesting] = useState(false);
-  const [customerNotes, setCustomerNotes] = useState('Đã kiểm tra hiện trường, hoàn toàn đồng ý nghiệm thu.');
+  const [customerNotes, setCustomerNotes] = useState('');
   const [signatureFile, setSignatureFile] = useState<File | null>(null);
   const [signingAcceptance, setSigningAcceptance] = useState(false);
   const [handoverCompleted, setHandoverCompleted] = useState(false);
@@ -250,21 +251,23 @@ export default function InteriorQCHandoverPage() {
 
   // ─── 2. Fetch Base Analytics Overview (for layout & metadata) ───────────────
   const fetchAnalytics = useCallback(async (projectId?: string) => {
+    const requestId = ++analyticsRequest.current;
     try {
       const q = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
       const res = await fetch(`/api/interior/qc-handover/analytics${q}`, { cache: 'no-store' });
       if (res.ok) {
         const json = (await res.json()) as { success: boolean; data: { overview: QCHandoverOverviewResponse } };
+        if (requestId !== analyticsRequest.current) return;
         if (json.success && json.data?.overview) {
           setData(json.data.overview);
           return;
         }
       }
-      setData(null);
+      if (requestId === analyticsRequest.current) setData(null);
     } catch {
-      setData(null);
+      if (requestId === analyticsRequest.current) setData(null);
     } finally {
-      setHasLoaded(true);
+      if (requestId === analyticsRequest.current) setHasLoaded(true);
     }
   }, []);
 
@@ -422,6 +425,7 @@ export default function InteriorQCHandoverPage() {
       const json = (await res.json()) as {
         success?: boolean;
         error?: string;
+        message?: string;
         data?: HandoverAcceptanceData;
       };
       if (res.ok && json.success && json.data) {
@@ -433,7 +437,7 @@ export default function InteriorQCHandoverPage() {
           ? 'Không thể bàn giao: Vẫn còn khiếm khuyết Critical/Major chưa được QC nghiệm thu (Verified)!'
           : json.error === 'INTERIOR_HANDOVER_SIGNED_CONTRACT_REQUIRED'
           ? 'Không thể bàn giao: Cần có hợp đồng đã ký kết hợp lệ trước khi bàn giao!'
-          : json.error || 'Không thể khởi tạo bàn giao.';
+          : json.message || json.error || 'Không thể khởi tạo bàn giao.';
         setFeedback({ type: 'error', message: errorMsg });
       }
     } catch {
@@ -466,7 +470,9 @@ export default function InteriorQCHandoverPage() {
         setFeedback({ type: 'success', message: 'Khách hàng đã ký nghiệm thu bàn giao thành công! Hồ sơ đã lưu trữ vào DB.' });
         await fetchPunchList(selectedProjectId);
       } else {
-        setFeedback({ type: 'error', message: json.error || 'Xác nhận bàn giao không thành công.' });
+        setFeedback({ type: 'error', message: json.error === 'INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED'
+          ? 'Hồ sơ QC sạch mới nhất chưa đủ bằng chứng hoặc chưa được quản lý duyệt. Hãy hoàn tất QC trước khi ký bàn giao.'
+          : json.error || 'Xác nhận bàn giao không thành công.' });
       }
     } catch {
       setFeedback({ type: 'error', message: 'Không thể gửi biên bản ký nhận.' });
@@ -493,7 +499,7 @@ export default function InteriorQCHandoverPage() {
     );
   }
 
-  const { projectHeader, projectInfoCard, qualityRoadmap, commitmentBanner } = data;
+  const { projectHeader, projectInfoCard, qualityRoadmap, commitmentBanner, handoverGate } = data;
   const currentProject = projects.find((p) => p.id === selectedProjectId);
 
   // ─── Punch list counts & Handover Gate check ────────────────────────────────
@@ -506,7 +512,9 @@ export default function InteriorQCHandoverPage() {
   const unverifiedCriticalMajor = punchList.filter(
     (i) => (i.severity === 'critical' || i.severity === 'major') && i.status !== 'verified',
   );
-  const hasQcEvidence = hasLoaded && !punchLoading && punchProjectId === selectedProjectId && punchList.length > 0;
+  const qcDataLoaded = hasLoaded && !punchLoading && punchProjectId === selectedProjectId
+    && projectHeader.id === selectedProjectId;
+  const hasQcEvidence = qcDataLoaded && (totalPunchCount > 0 || handoverGate.cleanInspectionStatus === 'VERIFIED');
   const isHandoverBlocked = !hasQcEvidence || unverifiedCriticalMajor.length > 0;
 
   const filteredPunchItems = punchList.filter(
@@ -578,7 +586,7 @@ export default function InteriorQCHandoverPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              void fetchAnalytics();
+              void fetchAnalytics(selectedProjectId || undefined);
               if (selectedProjectId) void fetchPunchList(selectedProjectId);
             }}
             className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 shadow-2xs transition-colors"
@@ -658,12 +666,12 @@ export default function InteriorQCHandoverPage() {
             {isHandoverBlocked ? (
               <span>
                 {!hasQcEvidence
-                  ? 'Chưa có bằng chứng QC đã lưu cho dự án này; hệ thống chưa thể xác nhận đủ điều kiện bàn giao.'
+                  ? qcDataLoaded ? handoverGate.description : 'Đang chờ dữ liệu QC của đúng dự án; chưa thể xác nhận điều kiện bàn giao.'
                   : <>Chính sách nghiệm thu yêu cầu 100% khiếm khuyết Critical và Major phải được xử lý và kiểm định (Verified) trước khi trình ký biên bản bàn giao. Hiện tại còn <strong className="text-rose-600 font-bold">{unverifiedCriticalMajor.length} khiếm khuyết</strong> chưa được nghiệm thu xác thực.</>}
               </span>
             ) : (
               <span>
-                Không còn lỗi Critical/Major chưa được QC xác thực. Hợp đồng và các điều kiện còn lại vẫn được kiểm tra khi lập hồ sơ bàn giao.
+                {totalPunchCount === 0 ? handoverGate.description : 'Không còn lỗi Critical/Major chưa được QC xác thực.'} Hợp đồng và các điều kiện còn lại vẫn được kiểm tra khi lập hồ sơ bàn giao.
               </span>
             )}
           </p>
@@ -1333,7 +1341,7 @@ export default function InteriorQCHandoverPage() {
           projectName={currentProject ? currentProject.name : projectHeader.name}
           onClose={() => setShowInternalSessionsModal(false)}
           onUpdated={() => {
-            void fetchAnalytics();
+            void fetchAnalytics(selectedProjectId || undefined);
             if (selectedProjectId) void fetchPunchList(selectedProjectId);
           }}
         />

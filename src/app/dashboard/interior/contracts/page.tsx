@@ -920,6 +920,24 @@ export default function InteriorContractsPage() {
         </div>
       </div>
 
+      {typeof data.scheduleVariance === 'number' && data.scheduleVariance !== 0 && (
+        <aside
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <p className="font-bold">Lịch thanh toán chưa khớp giá trị hợp đồng hiện hành</p>
+          <p className="mt-1">
+            Giá trị hiện hành: <strong>{kpis.totalContractValue.formattedValue}</strong>
+            {' · '}Tổng các đợt đã lưu: <strong>{data.scheduledAmountFormatted ?? 'Chưa có dữ liệu'}</strong>
+            {' · '}{data.scheduleVariance > 0 ? 'Chưa phân bổ vào lịch' : 'Lịch đang vượt giá trị hợp đồng'}:
+            {' '}<strong>{data.scheduleVarianceFormatted ?? 'Chưa có dữ liệu'}</strong>.
+          </p>
+          {data.scheduleVariance > 0 && (
+            <p className="mt-1">Không tạo yêu cầu thu cho phần chưa phân bổ; chỉ ghi lịch theo điều khoản thanh toán thực tế đã được xác nhận.</p>
+          )}
+        </aside>
+      )}
+
       {/* ─── 3. MAIN SECTION (2 COLUMNS: 75% / 25%) ────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
         {/* LEFT COLUMN (~75% / 3 cols) */}

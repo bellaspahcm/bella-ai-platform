@@ -25,6 +25,7 @@ import type {
   AcceptanceNoteItem,
   AcceptanceEvidenceObject,
   AcceptanceSessionType,
+  InspectionResult,
   NoteCategory,
   NoteSeverity,
   AssessmentStatus,
@@ -116,12 +117,13 @@ export default function AcceptanceSessionModal({
   const [sessionEvidence, setSessionEvidence] = useState<AcceptanceEvidenceObject[]>([]);
 
   // Create session form
-  const [newSessionCode, setNewSessionCode] = useState('SS-01');
+  const [newSessionCode, setNewSessionCode] = useState('');
   const [newSessionType, setNewSessionType] = useState<AcceptanceSessionType>('ROOM_BY_ROOM');
-  const [newInspectionScope, setNewInspectionScope] = useState('Phòng khách & Ban công (Sofa, Kệ tivi)');
-  const [newInspectionDate, setNewInspectionDate] = useState('2026-11-21');
-  const [newCustomerRep, setNewCustomerRep] = useState('Nguyễn Văn A');
-  const [newCustomerContact, setNewCustomerContact] = useState('0901234567');
+  const [newInspectionResult, setNewInspectionResult] = useState<InspectionResult>('PENDING_REMEDIATION');
+  const [newInspectionScope, setNewInspectionScope] = useState('');
+  const [newInspectionDate, setNewInspectionDate] = useState('');
+  const [newCustomerRep, setNewCustomerRep] = useState('');
+  const [newCustomerContact, setNewCustomerContact] = useState('');
 
   // Create note form
   const [noteCategory, setNoteCategory] = useState<NoteCategory>('QUALITY_ISSUE');
@@ -139,7 +141,7 @@ export default function AcceptanceSessionModal({
 
   // Approval form
   const [approvalDecision, setApprovalDecision] = useState<'APPROVED' | 'REJECTED'>('APPROVED');
-  const [approvalNotes, setApprovalNotes] = useState('Duyệt bàn giao có điều kiện. Tồn đọng xử lý đúng hạn.');
+  const [approvalNotes, setApprovalNotes] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [isCreatingCampaign, setIsCreatingCampaign] = useState(false);
@@ -262,6 +264,7 @@ export default function AcceptanceSessionModal({
           inspectionDate: newInspectionDate,
           customerRepresentative: newCustomerRep.trim(),
           customerContact: newCustomerContact.trim() || null,
+          inspectionResult: newInspectionResult,
         }),
       });
       const json = await res.json();
@@ -270,9 +273,9 @@ export default function AcceptanceSessionModal({
         return;
       }
       setFeedback({ type: 'success', message: `Đã tạo đợt nghiệm thu ${newSessionCode}.` });
-      setActiveTab('sessions');
       await loadData();
       if (json.data?.id) setSelectedSessionId(json.data.id);
+      setActiveTab(newSessionType === 'FINAL_HANDOVER' && newInspectionResult === 'ACCEPTED_WITHOUT_ISSUES' ? 'evidence' : 'sessions');
       if (onUpdated) onUpdated();
     } catch {
       setFeedback({ type: 'error', message: 'Lỗi kết nối khi tạo đợt nghiệm thu.' });
@@ -356,6 +359,21 @@ export default function AcceptanceSessionModal({
   const handleApprovalDecision = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSessionId) return;
+    const approvingCleanFinalInspection = approvalDecision === 'APPROVED'
+      && selectedSession?.sessionType === 'FINAL_HANDOVER'
+      && selectedSession.inspectionResult === 'ACCEPTED_WITHOUT_ISSUES';
+    const hasInspectionEvidence = sessionEvidence.some((item) => item.noteId == null
+      && (item.evidenceCategory === 'OVERALL'
+        || item.evidenceCategory === 'DETAIL'
+        || item.evidenceCategory === 'COMPLETED_PRODUCT'));
+    if (approvingCleanFinalInspection && !hasInspectionEvidence) {
+      setFeedback({
+        type: 'error',
+        message: 'Cần lưu ảnh tổng thể, chi tiết hoặc sản phẩm hoàn thiện trước khi duyệt kết quả QC sạch.',
+      });
+      setActiveTab('evidence');
+      return;
+    }
     setIsSubmittingApproval(true);
     try {
       const res = await fetch(`/api/interior/delivery/acceptance/sessions/${selectedSessionId}/approval`, {
@@ -370,7 +388,7 @@ export default function AcceptanceSessionModal({
       const json = await res.json();
       setIsSubmittingApproval(false);
       if (!res.ok || !json.success) {
-        setFeedback({ type: 'error', message: json.error || 'Phê duyệt thất bại.' });
+        setFeedback({ type: 'error', message: json.message || json.error || 'Phê duyệt thất bại.' });
         return;
       }
       setFeedback({
@@ -386,6 +404,10 @@ export default function AcceptanceSessionModal({
   };
 
   const selectedSession = sessions.find((s) => s.id === selectedSessionId);
+  const hasCleanInspectionEvidence = sessionEvidence.some((item) => item.noteId == null
+    && (item.evidenceCategory === 'OVERALL'
+      || item.evidenceCategory === 'DETAIL'
+      || item.evidenceCategory === 'COMPLETED_PRODUCT'));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 md:p-6">
@@ -656,6 +678,24 @@ export default function AcceptanceSessionModal({
                       className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
                       required
                     />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-700 font-semibold mb-1">Kết quả kiểm tra thực tế</label>
+                    <select
+                      value={newInspectionResult}
+                      onChange={(e) => setNewInspectionResult(e.target.value as InspectionResult)}
+                      className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800 focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+                    >
+                      <option value="PENDING_REMEDIATION">Chưa kết luận / cần khắc phục</option>
+                      <option value="ACCEPTED_WITH_REMARKS">Đạt có ghi nhận</option>
+                      <option value="ACCEPTED_WITHOUT_ISSUES">Đạt, không có lỗi</option>
+                    </select>
+                    {newSessionType === 'FINAL_HANDOVER' && newInspectionResult === 'ACCEPTED_WITHOUT_ISSUES' && (
+                      <p className="mt-1 text-[11px] text-amber-800">
+                        Trước khi quản lý duyệt, cần tải ảnh tổng thể hoặc sản phẩm hoàn thiện làm bằng chứng kiểm định.
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-3">
@@ -1010,6 +1050,22 @@ export default function AcceptanceSessionModal({
                       </div>
                     )}
                   </div>
+
+                  {selectedSession.sessionType === 'FINAL_HANDOVER'
+                    && selectedSession.inspectionResult === 'ACCEPTED_WITHOUT_ISSUES' && (
+                    <div className={`rounded-xl border p-3 text-xs ${hasCleanInspectionEvidence
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
+                      {hasCleanInspectionEvidence
+                        ? 'Đã lưu bằng chứng kiểm tra tổng thể/sản phẩm hoàn thiện cho kết quả QC sạch.'
+                        : 'Chưa có bằng chứng kiểm tra QC sạch. Tải ảnh tổng thể, chi tiết hoặc sản phẩm hoàn thiện lên trước khi duyệt.'}
+                      {!hasCleanInspectionEvidence && (
+                        <button type="button" onClick={() => setActiveTab('evidence')} className="ml-1 font-bold underline">
+                          Mở phần bằng chứng
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-slate-700 font-semibold mb-1">Quyết định phê duyệt</label>

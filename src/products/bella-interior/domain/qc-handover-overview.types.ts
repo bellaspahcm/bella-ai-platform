@@ -32,7 +32,17 @@ export interface HandoverGateDossier {
   isEligibleForHandover: boolean;
   warrantyCertificateButtonLabel: string;
   bannerImageUrl: string;
+  cleanInspectionStatus?: CleanInspectionStatus;
 }
+
+export type CleanInspectionStatus =
+  | 'VERIFIED'
+  | 'NO_FINAL_INSPECTION'
+  | 'INSPECTION_NOT_CLEAN'
+  | 'APPROVAL_REQUIRED'
+  | 'EVIDENCE_REQUIRED'
+  | 'PERMISSION_REQUIRED'
+  | 'UNAVAILABLE';
 
 export interface QCKpiItem {
   rawValue: number;

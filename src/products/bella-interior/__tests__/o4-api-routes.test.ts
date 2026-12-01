@@ -356,6 +356,23 @@ describe('Bella Interior O4-C: API Route Handlers', () => {
   // ─── Approval Route ─────────────────────────────────────────────────────────
 
   describe('Approval Route (/api/interior/delivery/acceptance/sessions/[id]/approval)', () => {
+    it('returns an actionable conflict when persisted clean-inspection evidence is missing', async () => {
+      mockRepoInstance.decideAcceptanceSession.mockRejectedValueOnce(
+        new Error('INTERIOR_ACCEPTANCE_CLEAN_EVIDENCE_REQUIRED'),
+      );
+      const response = await decideApproval(
+        new Request(`http://localhost/api/interior/delivery/acceptance/sessions/${sessionId}/approval`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ decision: 'APPROVED' }),
+        }),
+        { params: Promise.resolve({ id: sessionId }) },
+      );
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.error).toBe('CLEAN_INSPECTION_EVIDENCE_REQUIRED');
+      expect(body.message).toContain('QC sạch');
+    });
+
     it('POST: approves session through the context-authorized atomic flow', async () => {
       const context = { params: Promise.resolve({ id: sessionId }) };
       const res = await decideApproval(

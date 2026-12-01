@@ -56,6 +56,13 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
     return NextResponse.json({ success: true, data: session });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'ACCEPTANCE_APPROVAL_FAILED';
+    if (message.includes('CLEAN_EVIDENCE_REQUIRED')) {
+      return NextResponse.json({
+        success: false,
+        error: 'CLEAN_INSPECTION_EVIDENCE_REQUIRED',
+        message: 'Tải ảnh tổng thể, chi tiết hoặc sản phẩm hoàn thiện lên trước khi duyệt kết quả QC sạch.',
+      }, { status: 409 });
+    }
     const status = message.includes('interior:acceptance:approve') ? 403 : 500;
     return NextResponse.json({ success: false, error: message }, { status });
   }

@@ -246,6 +246,9 @@ export async function POST(request: Request, { params }: RouteContext): Promise<
       if (error?.message?.includes('OPEN_QC_ITEMS_REMAIN')) {
         return errorResponse(422, 'INTERIOR_HANDOVER_OPEN_QC_ITEMS_REMAIN');
       }
+      if (error?.message?.includes('CLEAN_QC_EVIDENCE_REQUIRED')) {
+        return errorResponse(422, 'INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED');
+      }
       return errorResponse(data === false ? 409 : 503, data === false
         ? 'INTERIOR_HANDOVER_ACCEPTANCE_NOT_ACTIONABLE'
         : 'INTERIOR_HANDOVER_ACCEPTANCE_PERSISTENCE_FAILED');
