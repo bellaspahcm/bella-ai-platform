@@ -2,8 +2,8 @@
 title: 'Bella Interior: hoàn thiện độ tin cậy workflow đầu-cuối'
 type: 'bugfix'
 created: '2026-12-01'
-status: 'in-review'
-baseline_commit: '07c62360759539bfa138560c5613588e6a8de068'
+status: 'in-progress'
+baseline_commit: '5791a13708d76367b8296b9e3cd21a59c732f6b5'
 context:
   - '{project-root}/implementation-artifacts/investigations/bella-interior-full-workflow-audit-20261201.md'
   - '{project-root}/docs/governance/BELLA_AI_CODING_CONSTITUTION.md'
@@ -105,3 +105,8 @@ context:
 - Source checks on this continuation: changed-scope TypeScript passed with zero diagnostics; ESLint passed with zero errors; 2 focused contract suites / 12 tests passed; RPC grants 36/36; zero-downtime migration check passed for 6 changed migrations; `git diff --check` passed.
 - Real Database Business E2E is pending the PR CI run; this checkout has no isolated E2E credentials. The local migration-history script also could not run because this checkout is not linked with `supabase link`; Production migration history was verified through the connected Supabase MCP instead.
 - Finance remains held because the observed 600m contract value versus 550m milestones has no approved reconciliation rule. A zero-finding QC acceptance remains unproven because no independent persisted inspection-evidence contract exists. No money or QC acceptance criteria were invented or changed. Application source release is pending exact-head CI.
+
+## CI correction — 2026-12-01
+
+- The exact-head Real Database Business E2E failed when deleting an empty room zone because its isolated DB profile does not contain `public.interior_takeoff_components`; Production has that canonical table. Keep the takeoff-history guard active when the relation exists, and make the RPC safe to execute on isolated profiles where that table is absent. Do not weaken the other project/tenant and history checks.
+- Added forward migration `20261201163412` with the optional-relation guard and the same authenticated-only RPC ACL. Local verification: 2 suites / 13 tests passed, changed-scope TypeScript had zero diagnostics, ESLint had zero errors, RPC grants 36/36, zero-downtime migration gate 7/7, and `git diff --check` passed. CI rerun and Production migration read-back remain pending.
