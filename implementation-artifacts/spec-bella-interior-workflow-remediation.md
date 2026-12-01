@@ -93,3 +93,5 @@ context:
 - Seven existing suites / 89 tests passed (Warranty, Reports, Finance, schedule route, BOQ approval contract, QC analytics, accounting health). These do not prove new live write flows.
 - Production migrations applied: 20261201151353 schedule RLS, 20261201151440 BOQ review approval/lock, 20261201151445 BOQ timestamp guard. Postflight: 9 schedule / 20 BOQ / 20 items unchanged. Four schedule policies now enforce tenant and project permission; assignee_user_id exists. BOQ RPCs have empty search_path and authenticated-only execute; missing actor approval/lock return DENIED. No customer record updated.
 - Browser write success, cross-tenant actors and initial BOQ/room-zone creation remain NOT_PROVEN/held. Financial reconciliation and zero-finding inspection contract remain owner decisions. Source release/CI pending.
+
+- CI Core Freeze held accounting service changes: approved Core metadata is absent. Reverted only src/core/services/accounting/health.ts to baseline; source-unavailable UI handling remains. Shared accounting readiness semantics require separately approved Core change.
