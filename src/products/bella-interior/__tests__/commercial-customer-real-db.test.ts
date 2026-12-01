@@ -268,13 +268,6 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
 
     await assumeAdminRole();
     await db.query(
-      `UPDATE public.interior_boqs
-       SET total_internal_cost=500000, total_client_price=1000000,
-         total_gross_margin=500000, gross_margin_percent=50
-       WHERE tenant_id=$1::uuid AND id=$2::uuid`,
-      [tenantId, boqId],
-    );
-    await db.query(
       'DELETE FROM public.interior_design_assets WHERE tenant_id=$1::uuid AND revision_id=$2::uuid',
       [tenantId, designRevisionId],
     );
