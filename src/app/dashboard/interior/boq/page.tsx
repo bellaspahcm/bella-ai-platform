@@ -69,8 +69,6 @@ import type {
 import type { BOQStatus } from '@/products/bella-interior/domain/commercial-costing/types';
 import { supabase } from '@/lib/supabase-client';
 
-const BOQ_STORAGE_KEY = 'bella_interior_boq_data_v2';
-
 async function getAuthToken(): Promise<string | undefined> {
   const { data: authData } = await supabase.auth.getSession();
   let token = authData?.session?.access_token;
@@ -90,319 +88,16 @@ async function getAuthToken(): Promise<string | undefined> {
 
 // Baseline initial state for instant zero-flicker render
 const INITIAL_BOQ_OVERVIEW: BOQOverviewResponse = {
-  tenantId: 'tenant-bella-interior-default',
-  project: {
-    id: 'proj-villa-sunrise',
-    code: 'INT-2024-001',
-    name: 'Villa Sunrise Renovation',
-    breadcrumbLabel: 'Dự án > Villa Sunrise Renovation (INT-2024-001)',
-    clientName: 'SunCasa Group',
-    areaSquareMeters: 320,
-    areaFormatted: '320 m²',
-    location: 'Quận 7, TP.HCM',
-    status: 'in_progress',
-    statusLabel: 'Đang thực hiện',
-    statusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  },
+  tenantId: '',
+  project: { id: '', code: '', name: '', breadcrumbLabel: '', clientName: '', areaSquareMeters: 0, areaFormatted: '—', location: '—', status: 'unknown', statusLabel: 'Chưa tải dữ liệu', statusBadgeClass: 'bg-slate-50 text-slate-700 border-slate-200' },
   kpis: {
-    totalCogs: {
-      rawValue: 1_250_000_000,
-      formattedValue: '1,250,000,000 đ',
-      label: 'Tổng giá vốn nội bộ (COGS)',
-      tooltip: 'Bao gồm chi phí nguyên vật liệu, phụ kiện, nhân công sản xuất & hoàn thiện',
-      trendLabel: '▲ +2.5% so với dự toán',
-      trendClass: 'text-emerald-600 dark:text-emerald-400',
-      iconName: 'Layers',
-      iconBgClass: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400',
-    },
-    totalClientPrice: {
-      rawValue: 1_680_000_000,
-      formattedValue: '1,680,000,000 đ',
-      label: 'Tổng giá bán khách hàng',
-      tooltip: 'Tổng giá trị hợp đồng dự toán thương mại đề xuất với khách hàng',
-      trendLabel: '▲ +1.8% so với dự toán',
-      trendClass: 'text-emerald-600 dark:text-emerald-400',
-      iconName: 'Tag',
-      iconBgClass: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
-    },
-    grossProfit: {
-      rawValue: 430_000_000,
-      formattedValue: '430,000,000 đ',
-      label: 'Lợi nhuận gộp dự kiến',
-      tooltip: 'Lợi nhuận gộp = Tổng giá bán khách hàng - Tổng giá vốn nội bộ',
-      trendLabel: '▲ 25.6%',
-      trendClass: 'text-emerald-600 dark:text-emerald-400',
-      iconName: 'TrendingUp',
-      iconBgClass: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400',
-    },
-    grossMargin: {
-      rawPercentage: 25.6,
-      formattedPercentage: '25.6%',
-      label: 'Gross Margin',
-      sparklineTrend: [18, 20, 22, 21, 23, 24, 25.6],
-    },
+    totalCogs: { rawValue: 0, formattedValue: '—', label: 'Tổng giá vốn nội bộ (COGS)', tooltip: 'Chưa có dữ liệu BOQ', trendLabel: 'Chưa có dữ liệu', trendClass: 'text-slate-500', iconName: 'Layers', iconBgClass: 'bg-slate-50 text-slate-600' },
+    totalClientPrice: { rawValue: 0, formattedValue: '—', label: 'Tổng giá bán khách hàng', tooltip: 'Chưa có dữ liệu BOQ', trendLabel: 'Chưa có dữ liệu', trendClass: 'text-slate-500', iconName: 'Tag', iconBgClass: 'bg-slate-50 text-slate-600' },
+    grossProfit: { rawValue: 0, formattedValue: '—', label: 'Lợi nhuận gộp dự kiến', tooltip: 'Chưa có dữ liệu BOQ', trendLabel: 'Chưa có dữ liệu', trendClass: 'text-slate-500', iconName: 'TrendingUp', iconBgClass: 'bg-slate-50 text-slate-600' },
+    grossMargin: { rawPercentage: 0, formattedPercentage: '—', label: 'Gross Margin', sparklineTrend: [] },
   },
-  activeView: 'boq',
-  zoneGroups: [
-    {
-      zoneId: 'zone-living',
-      zoneName: 'Phòng khách',
-      subtotalCogs: 320_000_000,
-      subtotalCogsFormatted: '320,000,000',
-      subtotalPrice: 460_000_000,
-      subtotalPriceFormatted: '460,000,000',
-      subtotalProfit: 140_000_000,
-      subtotalProfitFormatted: '140,000,000',
-      subtotalMarginPercent: 30.4,
-      subtotalMarginPercentFormatted: '30.4%',
-      items: [
-        {
-          itemNumber: 1,
-          id: 'item-sofa',
-          itemName: 'Sofa cao cấp',
-          specifications: 'Da thật, 3 chỗ ngồi',
-          unit: 'Bộ',
-          quantity: 1.0,
-          quantityFormatted: '1.00',
-          internalUnitCost: 80_000_000,
-          internalUnitCostFormatted: '80,000,000',
-          internalTotalCost: 80_000_000,
-          internalTotalCostFormatted: '80,000,000',
-          clientUnitPrice: 110_000_000,
-          clientUnitPriceFormatted: '110,000,000',
-          clientTotalPrice: 110_000_000,
-          clientTotalPriceFormatted: '110,000,000',
-          grossMarginAmount: 30_000_000,
-          grossMarginFormatted: '30,000,000',
-          grossMarginPercent: 27.3,
-          grossMarginPercentFormatted: '27.3%',
-        },
-        {
-          itemNumber: 2,
-          id: 'item-table',
-          itemName: 'Bàn trà',
-          specifications: 'Gỗ óc chó, mặt đá',
-          unit: 'Cái',
-          quantity: 1.0,
-          quantityFormatted: '1.00',
-          internalUnitCost: 25_000_000,
-          internalUnitCostFormatted: '25,000,000',
-          internalTotalCost: 25_000_000,
-          internalTotalCostFormatted: '25,000,000',
-          clientUnitPrice: 35_000_000,
-          clientUnitPriceFormatted: '35,000,000',
-          clientTotalPrice: 35_000_000,
-          clientTotalPriceFormatted: '35,000,000',
-          grossMarginAmount: 10_000_000,
-          grossMarginFormatted: '10,000,000',
-          grossMarginPercent: 28.6,
-          grossMarginPercentFormatted: '28.6%',
-        },
-        {
-          itemNumber: 3,
-          id: 'item-tv-shelf',
-          itemName: 'Kệ tivi',
-          specifications: 'Gỗ MDF chống ẩm',
-          unit: 'Mét dài',
-          quantity: 3.0,
-          quantityFormatted: '3.00',
-          internalUnitCost: 15_000_000,
-          internalUnitCostFormatted: '15,000,000',
-          internalTotalCost: 45_000_000,
-          internalTotalCostFormatted: '45,000,000',
-          clientUnitPrice: 22_000_000,
-          clientUnitPriceFormatted: '22,000,000',
-          clientTotalPrice: 66_000_000,
-          clientTotalPriceFormatted: '66,000,000',
-          grossMarginAmount: 21_000_000,
-          grossMarginFormatted: '21,000,000',
-          grossMarginPercent: 31.8,
-          grossMarginPercentFormatted: '31.8%',
-        },
-      ],
-    },
-    {
-      zoneId: 'zone-bedroom',
-      zoneName: 'Phòng ngủ Master',
-      subtotalCogs: 280_000_000,
-      subtotalCogsFormatted: '280,000,000',
-      subtotalPrice: 390_000_000,
-      subtotalPriceFormatted: '390,000,000',
-      subtotalProfit: 110_000_000,
-      subtotalProfitFormatted: '110,000,000',
-      subtotalMarginPercent: 28.2,
-      subtotalMarginPercentFormatted: '28.2%',
-      items: [
-        {
-          itemNumber: 4,
-          id: 'item-bed',
-          itemName: 'Giường ngủ',
-          specifications: 'Gỗ tự nhiên, bọc nệm',
-          unit: 'Cái',
-          quantity: 1.0,
-          quantityFormatted: '1.00',
-          internalUnitCost: 90_000_000,
-          internalUnitCostFormatted: '90,000,000',
-          internalTotalCost: 90_000_000,
-          internalTotalCostFormatted: '90,000,000',
-          clientUnitPrice: 125_000_000,
-          clientUnitPriceFormatted: '125,000,000',
-          clientTotalPrice: 125_000_000,
-          clientTotalPriceFormatted: '125,000,000',
-          grossMarginAmount: 35_000_000,
-          grossMarginFormatted: '35,000,000',
-          grossMarginPercent: 28.0,
-          grossMarginPercentFormatted: '28.0%',
-        },
-        {
-          itemNumber: 5,
-          id: 'item-wardrobe',
-          itemName: 'Tủ quần áo',
-          specifications: 'Gỗ MDF lõi xanh',
-          unit: 'Mét dài',
-          quantity: 3.0,
-          quantityFormatted: '3.00',
-          internalUnitCost: 45_000_000,
-          internalUnitCostFormatted: '45,000,000',
-          internalTotalCost: 135_000_000,
-          internalTotalCostFormatted: '135,000,000',
-          clientUnitPrice: 58_000_000,
-          clientUnitPriceFormatted: '58,000,000',
-          clientTotalPrice: 174_000_000,
-          clientTotalPriceFormatted: '174,000,000',
-          grossMarginAmount: 39_000_000,
-          grossMarginFormatted: '39,000,000',
-          grossMarginPercent: 29.0,
-          grossMarginPercentFormatted: '29.0%',
-        },
-      ],
-    },
-    {
-      zoneId: 'zone-kitchen',
-      zoneName: 'Bếp + Ăn',
-      subtotalCogs: 650_000_000,
-      subtotalCogsFormatted: '650,000,000',
-      subtotalPrice: 830_000_000,
-      subtotalPriceFormatted: '830,000,000',
-      subtotalProfit: 180_000_000,
-      subtotalProfitFormatted: '180,000,000',
-      subtotalMarginPercent: 21.7,
-      subtotalMarginPercentFormatted: '21.7%',
-      items: [
-        {
-          itemNumber: 6,
-          id: 'item-kitchen-cabinet',
-          itemName: 'Tủ bếp trên',
-          specifications: 'Gỗ MDF, phủ Acrylic',
-          unit: 'Mét dài',
-          quantity: 4.0,
-          quantityFormatted: '4.00',
-          internalUnitCost: 50_000_000,
-          internalUnitCostFormatted: '50,000,000',
-          internalTotalCost: 200_000_000,
-          internalTotalCostFormatted: '200,000,000',
-          clientUnitPrice: 70_000_000,
-          clientUnitPriceFormatted: '70,000,000',
-          clientTotalPrice: 280_000_000,
-          clientTotalPriceFormatted: '280,000,000',
-          grossMarginAmount: 80_000_000,
-          grossMarginFormatted: '80,000,000',
-          grossMarginPercent: 28.6,
-          grossMarginPercentFormatted: '28.6%',
-        },
-        {
-          itemNumber: 7,
-          id: 'item-dining-table',
-          itemName: 'Bàn ăn',
-          specifications: 'Gỗ óc chó, 6 ghế',
-          unit: 'Bộ',
-          quantity: 1.0,
-          quantityFormatted: '1.00',
-          internalUnitCost: 120_000_000,
-          internalUnitCostFormatted: '120,000,000',
-          internalTotalCost: 120_000_000,
-          internalTotalCostFormatted: '120,000,000',
-          clientUnitPrice: 165_000_000,
-          clientUnitPriceFormatted: '165,000,000',
-          clientTotalPrice: 165_000_000,
-          clientTotalPriceFormatted: '165,000,000',
-          grossMarginAmount: 45_000_000,
-          grossMarginFormatted: '45,000,000',
-          grossMarginPercent: 27.3,
-          grossMarginPercentFormatted: '27.3%',
-        },
-      ],
-    },
-  ],
-  bomMaterials: [
-    {
-      id: 'bom-01',
-      category: 'wood',
-      categoryLabel: 'Gỗ & Ván Công Nghiệp',
-      materialCode: 'MFC-MS-440-EV',
-      materialName: 'Ván MDF chống ẩm phủ Melamine An Cường',
-      spec: 'Khổ 1220 x 2440 x 17 mm lõi xanh',
-      unit: 'Tấm',
-      requiredQuantity: 28,
-      wasteFactorPercent: 8,
-      totalAllocated: 30,
-      stockStatus: 'in_stock',
-      stockStatusLabel: 'Có sẵn trong kho',
-      stockStatusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      id: 'bom-02',
-      category: 'wood',
-      categoryLabel: 'Gỗ & Ván Công Nghiệp',
-      materialCode: 'PLY-VEN-WALNUT',
-      materialName: 'Plywood phủ Veneer Óc Chó Bắc Mỹ',
-      spec: 'Khổ 1220 x 2440 x 18 mm tuyển vân bông',
-      unit: 'Tấm',
-      requiredQuantity: 15,
-      wasteFactorPercent: 10,
-      totalAllocated: 17,
-      stockStatus: 'allocated',
-      stockStatusLabel: 'Đã giữ chỗ',
-      stockStatusBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
-    },
-    {
-      id: 'bom-03',
-      category: 'stone',
-      categoryLabel: 'Đá & Bề Mặt',
-      materialCode: 'VICO-BQ8628',
-      materialName: 'Đá Thạch Anh Nhân Tạo Vicostone Nero Marquina',
-      spec: 'Tấm Jumbo 3300 x 1650 x 20 mm vát mòi 45 độ',
-      unit: 'm²',
-      requiredQuantity: 12.5,
-      wasteFactorPercent: 12,
-      totalAllocated: 14.0,
-      stockStatus: 'in_stock',
-      stockStatusLabel: 'Có sẵn trong kho',
-      stockStatusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-    {
-      id: 'bom-04',
-      category: 'hardware',
-      categoryLabel: 'Phụ Kiện Cơ Khí',
-      materialCode: 'BLUM-71B3550',
-      materialName: 'Bản lề giảm chấn Blum Clip Top 110 BLUMOTION',
-      spec: 'Thép mạ niken, đóng êm tích hợp',
-      unit: 'Cặp',
-      requiredQuantity: 48,
-      wasteFactorPercent: 2,
-      totalAllocated: 50,
-      stockStatus: 'in_stock',
-      stockStatusLabel: 'Có sẵn trong kho',
-      stockStatusBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    },
-  ],
-  audit: {
-    versionLabel: 'R1.0 - Approved',
-    approvalDateFormatted: '06/11/2026',
-    approvedBy: 'Trần Thị Mai',
-  },
-  status: 'approved',
-  versionNumber: 1,
+  activeView: 'boq', zoneGroups: [], bomMaterials: [],
+  audit: { versionLabel: 'Chưa có revision', approvalDateFormatted: '—', approvedBy: '—' },
 };
 
 export interface InteriorProjectItem {
@@ -416,40 +111,6 @@ export interface InteriorProjectItem {
   estimated_budget?: number | string | null;
 }
 
-const INITIAL_PROJECT_OPTIONS: InteriorProjectItem[] = [
-  {
-    id: 'proj-villa-sunrise',
-    code: 'INT-2024-001',
-    name: 'Villa Sunrise Renovation',
-    customer_name: 'SunCasa Group',
-    status: 'in_progress',
-    site_address: 'Quận 7, TP.HCM',
-  },
-  {
-    id: 'proj-penthouse-riverpark',
-    code: 'INT-2024-002',
-    name: 'Penthouse Riverpark Premier',
-    customer_name: 'Trần Gia Hưng',
-    status: 'approved',
-    site_address: 'Quận 2, TP.HCM',
-  },
-  {
-    id: 'proj-shophouse-marina',
-    code: 'INT-2024-003',
-    name: 'Shophouse Marina Central',
-    customer_name: 'Boutique Coffee Co.',
-    status: 'in_progress',
-    site_address: 'Bình Thạnh, TP.HCM',
-  },
-  {
-    id: 'proj-ecogreen-duplex',
-    code: 'INT-2024-004',
-    name: 'EcoGreen Duplex Residence',
-    customer_name: 'Lê Hoài Nam',
-    status: 'design',
-    site_address: 'Quận 7, TP.HCM',
-  },
-];
 
 export default function InteriorBOQPage() {
   const [data, setData] = useState<BOQOverviewResponse>(INITIAL_BOQ_OVERVIEW);
@@ -458,8 +119,8 @@ export default function InteriorBOQPage() {
   const [selectedDrawerItem, setSelectedDrawerItem] = useState<BOQLineItem | null>(null);
 
   // Project selection & switcher dropdown state
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-villa-sunrise');
-  const [projectOptions, setProjectOptions] = useState<InteriorProjectItem[]>(INITIAL_PROJECT_OPTIONS);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [projectOptions, setProjectOptions] = useState<InteriorProjectItem[]>([]);
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const [projectSearchQuery, setProjectSearchQuery] = useState<string>('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -472,6 +133,9 @@ export default function InteriorBOQPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [boqLoadError, setBoqLoadError] = useState<string | null>(null);
+  const [isLoadingBoq, setIsLoadingBoq] = useState<boolean>(false);
+  const [boqRefreshKey, setBoqRefreshKey] = useState<number>(0);
 
   // Manual Workspace Modals &amp; Form State
   const [showAddItemModal, setShowAddItemModal] = useState<boolean>(false);
@@ -481,18 +145,20 @@ export default function InteriorBOQPage() {
 
   // Form Fields
   const [formZoneId, setFormZoneId] = useState<string>('');
+  const [formCategory, setFormCategory] = useState<string>('');
   const [formItemName, setFormItemName] = useState<string>('');
   const [formSpecs, setFormSpecs] = useState<string>('');
   const [formUnit, setFormUnit] = useState<string>('Bộ');
-  const [formQuantity, setFormQuantity] = useState<number>(1);
-  const [formInternalCost, setFormInternalCost] = useState<number>(10_000_000);
-  const [formClientPrice, setFormClientPrice] = useState<number>(15_000_000);
+  const [formQuantity, setFormQuantity] = useState<number>(0);
+  const [formInternalCost, setFormInternalCost] = useState<number>(0);
+  const [formClientPrice, setFormClientPrice] = useState<number>(0);
 
   // Zone State
   const [newZoneName, setNewZoneName] = useState<string>('');
 
-  const boqStatus = (data.status as BOQStatus) || 'approved';
-  const isEditable = boqStatus === 'draft';
+  const hasBoq = data.versionNumber !== undefined;
+  const boqStatus = data.status;
+  const isEditable = hasBoq && boqStatus === 'draft';
 
   const showNotification = (msg: string, type: 'success' | 'error' = 'success') => {
     setToastType(type);
@@ -517,13 +183,29 @@ export default function InteriorBOQPage() {
         const res = await fetch('/api/interior/projects', { cache: 'no-store' });
         if (res.ok) {
           const json = await res.json();
-          const items = Array.isArray(json.data?.projects) ? (json.data.projects as InteriorProjectItem[]) : [];
-          if (isMounted && items.length > 0) {
+          const rawItems = Array.isArray(json.data?.projects) ? json.data.projects as Record<string, unknown>[] : [];
+          const items: InteriorProjectItem[] = rawItems.flatMap((item) => {
+            if (typeof item.id !== 'string' || typeof item.name !== 'string' || typeof item.code !== 'string') return [];
+            return [{
+              id: item.id,
+              code: item.code,
+              name: item.name,
+              status: typeof item.status === 'string' ? item.status : undefined,
+              customer_name: typeof item.customerName === 'string' ? item.customerName : null,
+              site_address: typeof item.siteAddress === 'string' ? item.siteAddress : null,
+              estimated_budget: typeof item.estimatedBudget === 'number' || typeof item.estimatedBudget === 'string' ? item.estimatedBudget : null,
+            }];
+          });
+          if (isMounted) {
             setProjectOptions(items);
+            const params = new URLSearchParams(window.location.search);
+            const requested = params.get('projectId');
+            if (requested && items.some((item) => item.id === requested)) setSelectedProjectId(requested);
+            else if (items.length === 1) setSelectedProjectId(items[0].id);
           }
         }
       } catch {
-        // keep fallback
+        if (isMounted) setBoqLoadError('Không thể tải danh sách dự án.');
       }
     }
     loadProjects();
@@ -562,33 +244,15 @@ export default function InteriorBOQPage() {
   const currentProject = useMemo(() => {
     const found = projectOptions.find((p) => p.id === selectedProjectId);
     if (found) return found;
-    return {
-      id: data.project.id || 'proj-villa-sunrise',
-      code: data.project.code || 'INT-2024-001',
-      name: data.project.name || 'Villa Sunrise Renovation',
-      customer_name: data.project.clientName || 'SunCasa Group',
-      site_address: data.project.location || 'Quận 7, TP.HCM',
-    };
+    return { id: '', code: '', name: '', customer_name: null, site_address: null };
   }, [projectOptions, selectedProjectId, data.project]);
 
   const handleSelectProject = (projectId: string) => {
     setSelectedProjectId(projectId);
     setShowProjectDropdown(false);
     const proj = projectOptions.find((p) => p.id === projectId);
-    if (proj) {
-      setData((prev) => ({
-        ...prev,
-        project: {
-          ...prev.project,
-          id: proj.id,
-          code: proj.code,
-          name: proj.name,
-          clientName: proj.customer_name || proj.client_name || prev.project.clientName,
-          location: proj.site_address || prev.project.location,
-        },
-      }));
-      showNotification(`Đã chuyển sang dự án: ${proj.name} (${proj.code})`, 'success');
-    }
+    setData(INITIAL_BOQ_OVERVIEW);
+    if (proj) setData((prev) => ({ ...prev, project: { ...prev.project, id: proj.id, code: proj.code, name: proj.name, clientName: proj.customer_name || proj.client_name || 'Chưa có dữ liệu', location: proj.site_address || 'Chưa có dữ liệu' } }));
     const url = new URL(window.location.href);
     url.searchParams.set('projectId', projectId);
     window.history.pushState(null, '', url.toString());
@@ -606,6 +270,9 @@ export default function InteriorBOQPage() {
       const requestBody = {
         ...((payload && typeof payload === 'object') ? payload : {}),
         projectId: selectedProjectId,
+        boqId: data.boqId,
+        expectedUpdatedAt: data.updatedAt,
+        idempotencyKey: window.crypto.randomUUID(),
       };
 
       const res = await fetch('/api/interior/boq', {
@@ -615,23 +282,27 @@ export default function InteriorBOQPage() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || 'Thao tác không thành công');
+        const errorCode = typeof json.error === 'string' ? json.error : '';
+        const errorMessage = errorCode === 'BOQ_COMMERCIAL_FIELDS_ACCESS_REQUIRED'
+          ? 'Cần quyền đọc giá vốn và giá bán của dự án để sửa BOQ.'
+          : errorCode === 'BOQ_CONCURRENT_EDIT'
+            ? 'BOQ vừa được người khác cập nhật. Tải lại dữ liệu rồi áp dụng thay đổi của bạn.'
+          : errorCode === 'BOQ_PROJECT_ROOM_ZONE_REQUIRED'
+            ? 'Hạng mục phải gắn với khu vực đã khai báo trong hồ sơ dự án.'
+            : errorCode === 'PROJECT_ROOM_ZONE_WORKFLOW_REQUIRED'
+              ? 'Khu vực phải được quản lý trong hồ sơ phòng của dự án trước khi dùng trong BOQ.'
+              : errorCode === 'BOQ_APPROVAL_DENIED'
+                ? 'Không thể duyệt BOQ. Kiểm tra quyền duyệt, người lập và revision thiết kế đã duyệt.'
+                : errorCode === 'BOQ_PERSISTENCE_REJECTED'
+                  ? 'Cơ sở dữ liệu từ chối lưu BOQ. Không có xác nhận thay đổi.'
+                  : errorCode === 'BOQ_SAMPLE_RESET_DISABLED'
+                    ? 'Chức năng đặt lại dữ liệu mẫu đã bị tắt.'
+                    : errorCode || 'Thao tác không thành công';
+        throw new Error(errorMessage);
       }
 
-      const newOverview = json.data;
-      if (newOverview && typeof newOverview === 'object') {
-        const zoneGroups = newOverview.zoneGroups || newOverview.zones;
-        const normalized = {
-          ...newOverview,
-          zoneGroups: Array.isArray(zoneGroups) ? zoneGroups : [],
-        };
-        setData(normalized);
-        try {
-          localStorage.setItem(BOQ_STORAGE_KEY, JSON.stringify(normalized));
-        } catch {
-          // ignore quota error
-        }
-      }
+      // Re-read the authorized project RPC after commit; never treat request data as persisted state.
+      setBoqRefreshKey((value) => value + 1);
 
       if (successMsg) {
         showNotification(successMsg, 'success');
@@ -647,20 +318,21 @@ export default function InteriorBOQPage() {
   };
 
   const handleOpenAddItem = (zoneId?: string) => {
-    const targetZone = zoneId || data.zoneGroups[0]?.zoneId || '';
+    const targetZone = zoneId || '';
     setFormZoneId(targetZone);
+    setFormCategory('');
     setFormItemName('');
     setFormSpecs('');
     setFormUnit('Bộ');
-    setFormQuantity(1);
-    setFormInternalCost(10_000_000);
-    setFormClientPrice(15_000_000);
+    setFormQuantity(0);
+    setFormInternalCost(0);
+    setFormClientPrice(0);
     setShowAddItemModal(true);
   };
 
   const handleSaveAddItem = async () => {
-    if (!formItemName.trim()) {
-      showNotification('Vui lòng nhập tên cấu kiện', 'error');
+    if (!formItemName.trim() || !formCategory || formInternalCost <= 0 || formClientPrice <= 0 || formQuantity <= 0) {
+      showNotification('Nhập tên, nhóm cấu kiện, số lượng và đơn giá thực tế trước khi lưu.', 'error');
       return;
     }
     if (!formZoneId) {
@@ -673,7 +345,8 @@ export default function InteriorBOQPage() {
         item: {
           zoneId: formZoneId,
           itemName: formItemName.trim(),
-          specifications: formSpecs.trim() || 'Theo thiết kế 3D chi tiết',
+          specifications: formSpecs.trim(),
+          category: formCategory,
           unit: formUnit,
           quantity: Math.max(0.01, formQuantity),
           internalUnitCost: Math.max(0, formInternalCost),
@@ -809,97 +482,117 @@ export default function InteriorBOQPage() {
     );
   };
 
-  const handleResetBOQ = async () => {
-    if (!window.confirm('Khôi phục lại dữ liệu BOQ mẫu ban đầu?')) {
-      return;
-    }
-    try {
-      localStorage.removeItem(BOQ_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-    await executeBOQAction(
-      { action: 'reset' },
-      'Đã khôi phục dữ liệu mẫu ban đầu'
-    );
-  };
-
   useEffect(() => {
     let isMounted = true;
-
-    // 1. Restore from localStorage on mount so user immediately sees saved changes on refresh
-    try {
-      const cached =
-        localStorage.getItem(`${BOQ_STORAGE_KEY}_${selectedProjectId}`) ||
-        (selectedProjectId === 'proj-villa-sunrise' ? localStorage.getItem(BOQ_STORAGE_KEY) : null);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (parsed && typeof parsed === 'object') {
-          const zoneGroups = parsed.zoneGroups || parsed.zones;
-          if (Array.isArray(zoneGroups) && zoneGroups.length > 0) {
-            setData({
-              ...parsed,
-              zoneGroups,
-            });
-          }
-        }
-      }
-    } catch {
-      // ignore
+    if (!selectedProjectId) {
+      setData(INITIAL_BOQ_OVERVIEW);
+      setIsLoadingBoq(false);
+      return () => { isMounted = false; };
     }
 
-    // 2. Fetch server canonical state
+    const project = projectOptions.find((item) => item.id === selectedProjectId);
+    setIsLoadingBoq(true);
+    setBoqLoadError(null);
+    setData({ ...INITIAL_BOQ_OVERVIEW, project: { ...INITIAL_BOQ_OVERVIEW.project, id: selectedProjectId, code: project?.code || '', name: project?.name || '', clientName: project?.customer_name || project?.client_name || 'Chưa có dữ liệu', location: project?.site_address || 'Chưa có dữ liệu', status: project?.status || 'unknown', statusLabel: project?.status || 'Chưa có trạng thái' } });
+
     async function fetchBOQData() {
       try {
         const token = await getAuthToken();
         const headers: Record<string, string> = {};
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(`/api/interior/boq?projectId=${encodeURIComponent(selectedProjectId)}`, { headers, cache: 'no-store' });
+        const json = await res.json();
+        if (!res.ok || !json.success || !json.data || !Array.isArray(json.data.boqs)) {
+          throw new Error(typeof json.error === 'string' ? json.error : 'Không thể tải dự toán từ dữ liệu dự án.');
         }
-
-        const url = selectedProjectId
-          ? `/api/interior/boq?projectId=${encodeURIComponent(selectedProjectId)}`
-          : '/api/interior/boq';
-
-        const res = await fetch(url, { headers, cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          if (isMounted && json) {
-            const incoming = json.data?.overview || json.data?.boq || json.data || json;
-            if (incoming && typeof incoming === 'object') {
-              const zoneGroups = incoming.zoneGroups || incoming.zones;
-              if (Array.isArray(zoneGroups) && zoneGroups.length > 0) {
-                const normalized = {
-                  ...incoming,
-                  zoneGroups,
-                };
-                setData(normalized);
-                try {
-                  localStorage.setItem(`${BOQ_STORAGE_KEY}_${selectedProjectId}`, JSON.stringify(normalized));
-                } catch {
-                  // ignore
-                }
-              } else if (incoming.project) {
-                setData((prev) => ({
-                  ...prev,
-                  project: incoming.project,
-                  ...(incoming.kpis ? { kpis: incoming.kpis } : {}),
-                }));
-              }
-            }
-          }
+        if (!isMounted) return;
+        const raw = json.data.boqs[0] as Record<string, unknown> | undefined;
+        if (!raw) return;
+        const rawItems = Array.isArray(raw.items) ? raw.items as Record<string, unknown>[] : [];
+        const currency = (value: unknown) => typeof value === 'number' ? `${new Intl.NumberFormat('vi-VN').format(value)} đ` : 'Không có quyền truy cập';
+        const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : 0;
+        const grouped = new Map<string, Record<string, unknown>[]>();
+        for (const item of rawItems) {
+          const zoneId = typeof item.roomZoneId === 'string' ? item.roomZoneId : 'unassigned';
+          const list = grouped.get(zoneId) || [];
+          list.push(item);
+          grouped.set(zoneId, list);
         }
-      } catch {
-        // Retain initial / cached state
+        const zoneGroups: BOQZoneGroup[] = Array.from(grouped.entries()).map(([zoneId, items]) => {
+          const mappedItems: BOQLineItem[] = items.map((item, index) => {
+            const internalUnitCost = item.internalUnitCost;
+            const internalTotalCost = item.internalTotalCost;
+            const clientUnitPrice = item.clientUnitPrice;
+            const clientTotalPrice = item.clientTotalPrice;
+            const grossMarginAmount = item.grossMarginAmount;
+            const grossMarginPercent = item.grossMarginPercent;
+            const itemName = typeof item.itemName === 'string' ? item.itemName : 'Chưa đặt tên';
+            const specifications = typeof item.specifications === 'string' ? item.specifications : item.specifications ? JSON.stringify(item.specifications) : '';
+            const quantity = amount(item.quantity);
+            return {
+              id: typeof item.id === 'string' ? item.id : `${zoneId}-${index}`,
+              itemNumber: index + 1,
+              itemName,
+              specifications,
+              unit: typeof item.unit === 'string' ? item.unit : '',
+              quantity,
+              quantityFormatted: new Intl.NumberFormat('vi-VN').format(quantity),
+              internalUnitCost: amount(internalUnitCost), internalUnitCostFormatted: currency(internalUnitCost),
+              internalTotalCost: amount(internalTotalCost), internalTotalCostFormatted: currency(internalTotalCost),
+              clientUnitPrice: amount(clientUnitPrice), clientUnitPriceFormatted: currency(clientUnitPrice),
+              clientTotalPrice: amount(clientTotalPrice), clientTotalPriceFormatted: currency(clientTotalPrice),
+              grossMarginAmount: amount(grossMarginAmount), grossMarginFormatted: currency(grossMarginAmount),
+              grossMarginPercent: amount(grossMarginPercent), grossMarginPercentFormatted: typeof grossMarginPercent === 'number' ? `${grossMarginPercent.toFixed(1)}%` : 'Không có quyền truy cập',
+            };
+          });
+          const subtotalCogs = mappedItems.reduce((sum, item) => sum + item.internalTotalCost, 0);
+          const subtotalPrice = mappedItems.reduce((sum, item) => sum + item.clientTotalPrice, 0);
+          const subtotalProfit = mappedItems.reduce((sum, item) => sum + item.grossMarginAmount, 0);
+          const margin = subtotalPrice > 0 ? subtotalProfit / subtotalPrice * 100 : 0;
+          return {
+            zoneId,
+            zoneName: typeof items[0]?.roomZoneName === 'string' ? items[0].roomZoneName : 'Chưa gán khu vực',
+            subtotalCogs, subtotalCogsFormatted: currency(items.every((item) => typeof item.internalTotalCost === 'number') ? subtotalCogs : null),
+            subtotalPrice, subtotalPriceFormatted: currency(items.every((item) => typeof item.clientTotalPrice === 'number') ? subtotalPrice : null),
+            subtotalProfit, subtotalProfitFormatted: currency(items.every((item) => typeof item.grossMarginAmount === 'number') ? subtotalProfit : null),
+            subtotalMarginPercent: margin, subtotalMarginPercentFormatted: items.every((item) => typeof item.grossMarginPercent === 'number') ? `${margin.toFixed(1)}%` : 'Không có quyền truy cập',
+            items: mappedItems,
+          };
+        });
+        const normalizedStatus = raw.status === 'review' ? 'under_review' : raw.status;
+        const status = ['draft', 'under_review', 'approved', 'locked_for_contract'].includes(String(normalizedStatus)) ? normalizedStatus as BOQStatus : undefined;
+        const totalInternal = raw.totalInternalCost;
+        const totalClient = raw.totalClientPrice;
+        const totalProfit = raw.totalGrossMargin;
+        const grossMargin = typeof totalClient === 'number' && totalClient > 0 && typeof totalProfit === 'number' ? totalProfit / totalClient * 100 : null;
+        const version = typeof raw.versionNumber === 'number' ? raw.versionNumber : undefined;
+        setData({
+          tenantId: '',
+          project: { id: selectedProjectId, code: project?.code || '', name: project?.name || '', breadcrumbLabel: `${project?.name || ''} (${project?.code || ''})`, clientName: project?.customer_name || project?.client_name || 'Chưa có dữ liệu', areaSquareMeters: 0, areaFormatted: 'Chưa có dữ liệu', location: project?.site_address || 'Chưa có dữ liệu', status: project?.status || 'unknown', statusLabel: project?.status || 'Chưa có trạng thái', statusBadgeClass: 'bg-slate-50 text-slate-700 border-slate-200' },
+          kpis: {
+            totalCogs: { rawValue: amount(totalInternal), formattedValue: currency(totalInternal), label: 'Tổng giá vốn nội bộ (COGS)', tooltip: 'Tổng từ bản BOQ đang hiển thị', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'Layers', iconBgClass: 'bg-blue-50 text-blue-600' },
+            totalClientPrice: { rawValue: amount(totalClient), formattedValue: currency(totalClient), label: 'Tổng giá bán khách hàng', tooltip: 'Tổng từ bản BOQ đang hiển thị', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'Tag', iconBgClass: 'bg-emerald-50 text-emerald-600' },
+            grossProfit: { rawValue: amount(totalProfit), formattedValue: currency(totalProfit), label: 'Lợi nhuận gộp dự kiến', tooltip: 'Tổng từ bản BOQ đang hiển thị', trendLabel: 'Không có dữ liệu xu hướng', trendClass: 'text-slate-500', iconName: 'TrendingUp', iconBgClass: 'bg-emerald-50 text-emerald-600' },
+            grossMargin: { rawPercentage: grossMargin || 0, formattedPercentage: grossMargin === null ? 'Không có quyền truy cập' : `${grossMargin.toFixed(1)}%`, label: 'Biên lợi nhuận BOQ', sparklineTrend: [] },
+          },
+          activeView: 'boq', zoneGroups, bomMaterials: [],
+          boqId: typeof raw.id === 'string' ? raw.id : undefined,
+          updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+          audit: { versionLabel: version === undefined ? 'Chưa có revision' : `R${version}`, approvalDateFormatted: '—', approvedBy: '—' },
+          ...(status ? { status } : {}), ...(version === undefined ? {} : { versionNumber: version }),
+        });
+      } catch (error) {
+        if (isMounted) {
+          setBoqLoadError(error instanceof Error ? error.message : 'Không thể tải dữ liệu BOQ.');
+          setData(INITIAL_BOQ_OVERVIEW);
+        }
+      } finally {
+        if (isMounted) setIsLoadingBoq(false);
       }
     }
-
-    fetchBOQData();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedProjectId]);
+    void fetchBOQData();
+    return () => { isMounted = false; };
+  }, [selectedProjectId, projectOptions, boqRefreshKey]);
 
   const handleToggleCheck = (id: string) => {
     setSelectedItems((prev) => ({
@@ -959,10 +652,10 @@ export default function InteriorBOQPage() {
             >
               <Building className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="font-bold text-slate-900 dark:text-white truncate max-w-[200px] sm:max-w-[320px]">
-                {currentProject.name}
+                {currentProject.name || 'Chọn dự án'}
               </span>
               <span className="text-[11px] font-mono text-slate-400 font-normal">
-                ({currentProject.code})
+                ({currentProject.code || '—'})
               </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-transform duration-200 ${
@@ -1046,11 +739,13 @@ export default function InteriorBOQPage() {
           {/* Title &amp; Status Badges */}
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {data.project.name}
+              {data.project.name || 'Chưa chọn dự án'}
             </h1>
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                boqStatus === 'draft'
+                !hasBoq
+                  ? 'bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                  : boqStatus === 'draft'
                   ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700'
                   : boqStatus === 'under_review'
                   ? 'bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-700'
@@ -1061,7 +756,9 @@ export default function InteriorBOQPage() {
             >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  boqStatus === 'draft'
+                  !hasBoq
+                    ? 'bg-slate-400'
+                    : boqStatus === 'draft'
                     ? 'bg-amber-500'
                     : boqStatus === 'under_review'
                     ? 'bg-blue-500'
@@ -1071,7 +768,9 @@ export default function InteriorBOQPage() {
                 }`}
               />
               <span>
-                {boqStatus === 'draft'
+                {!hasBoq
+                  ? 'Chưa có dự toán BOQ'
+                  : boqStatus === 'draft'
                   ? 'Bản nháp (Draft)'
                   : boqStatus === 'under_review'
                   ? 'Đang duyệt (Under Review)'
@@ -1113,7 +812,9 @@ export default function InteriorBOQPage() {
             </div>
             <span className="text-slate-300 dark:text-slate-700">|</span>
             <div className="flex items-center gap-1 font-medium">
-              {isEditable ? (
+              {!hasBoq ? (
+                <span className="text-slate-500 font-semibold">Chưa có dữ liệu dự toán</span>
+              ) : isEditable ? (
                 <span className="text-amber-600 font-bold flex items-center gap-1">
                   <Unlock className="w-3 h-3" />
                   Chế độ: Đang soạn thảo
@@ -1131,7 +832,7 @@ export default function InteriorBOQPage() {
         {/* Action Buttons: Lifecycle &amp; Workspace Controls */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Draft Mode Actions */}
-          {boqStatus === 'draft' && (
+              {hasBoq && boqStatus === 'draft' && (
             <>
               <button
                 type="button"
@@ -1166,7 +867,7 @@ export default function InteriorBOQPage() {
           )}
 
           {/* Under Review Actions */}
-          {boqStatus === 'under_review' && (
+          {hasBoq && boqStatus === 'under_review' && (
             <>
               <button
                 type="button"
@@ -1191,7 +892,7 @@ export default function InteriorBOQPage() {
           )}
 
           {/* Approved &amp; Locked Actions */}
-          {(boqStatus === 'approved' || boqStatus === 'locked_for_contract') && (
+          {hasBoq && (boqStatus === 'approved' || boqStatus === 'locked_for_contract') && (
             <>
               <button
                 type="button"
@@ -1248,17 +949,6 @@ export default function InteriorBOQPage() {
             <span>Lập Báo giá</span>
             <ChevronDown className="w-3.5 h-3.5 ml-0.5 opacity-80" />
           </button>
-
-          {/* Reset button */}
-          <button
-            type="button"
-            onClick={handleResetBOQ}
-            disabled={isSubmitting}
-            className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shadow-2xs transition-all cursor-pointer"
-            title="Khôi phục dữ liệu mẫu ban đầu"
-          >
-            <RotateCcw className={`w-3.5 h-3.5 ${isSubmitting ? 'animate-spin' : ''}`} />
-          </button>
         </div>
       </div>
 
@@ -1307,6 +997,12 @@ export default function InteriorBOQPage() {
           Báo cáo
         </Link>
       </div>
+
+      {(boqLoadError || !selectedProjectId || isLoadingBoq || (hasBoq && !data.zoneGroups.length)) && (
+        <div className={`rounded-xl border p-4 text-sm ${boqLoadError ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-white text-slate-700'}`}>
+          {boqLoadError || (!selectedProjectId ? 'Chọn dự án để xem BOQ và BOM.' : isLoadingBoq ? 'Đang tải BOQ của dự án…' : 'Đã có phiên bản BOQ nhưng chưa có hạng mục được lưu.')}
+        </div>
+      )}
 
       {/* ─── 4 Financial KPI Cards ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1381,7 +1077,7 @@ export default function InteriorBOQPage() {
             {data.kpis.grossMargin.formattedPercentage}
           </div>
           {/* Smooth Rising Sparkline */}
-          <div className="mt-1 h-5 w-full">
+          {data.kpis.grossMargin.sparklineTrend.length > 1 && <div className="mt-1 h-5 w-full">
             <svg viewBox="0 0 100 20" className="w-full h-full" preserveAspectRatio="none">
               <path
                 d="M0 16 Q 25 14, 50 10 T 100 4"
@@ -1391,7 +1087,7 @@ export default function InteriorBOQPage() {
                 strokeLinecap="round"
               />
             </svg>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -1537,6 +1233,7 @@ export default function InteriorBOQPage() {
               </thead>
 
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 whitespace-nowrap">
+                {data.zoneGroups.length === 0 && <tr><td colSpan={12} className="py-10 text-center text-slate-500">{hasBoq ? 'Chưa có hạng mục BOQ.' : 'Dự án này chưa có bản BOQ.'}</td></tr>}
                 {data.zoneGroups.map((group) => (
                   <React.Fragment key={group.zoneId}>
                     {/* Zone Group Header Row with Subtotals */}
@@ -2067,6 +1764,7 @@ export default function InteriorBOQPage() {
                   onChange={(e) => setFormZoneId(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 >
+                  <option value="">Chọn khu vực trong dự án</option>
                   {data.zoneGroups.map((z) => (
                     <option key={z.zoneId} value={z.zoneId}>
                       {z.zoneName}
@@ -2087,6 +1785,26 @@ export default function InteriorBOQPage() {
                   placeholder="Ví dụ: Tủ giày cánh kính, Sofa băng, Kệ tivi..."
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Nhóm cấu kiện <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={formCategory}
+                  onChange={(e) => setFormCategory(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="">Chọn nhóm theo cấu kiện thực tế</option>
+                  <option value="cabinetry">Tủ, hệ tủ</option>
+                  <option value="loose_furniture">Nội thất rời</option>
+                  <option value="wall_paneling">Ốp tường</option>
+                  <option value="stone_work">Đá</option>
+                  <option value="metal_glass">Kim loại, kính</option>
+                  <option value="lighting_fitout">Chiếu sáng</option>
+                  <option value="curtain_soft">Rèm, nội thất mềm</option>
+                </select>
               </div>
 
               {/* Quy cách kỹ thuật */}
@@ -2130,7 +1848,7 @@ export default function InteriorBOQPage() {
                     type="number"
                     min="0.01"
                     step="0.5"
-                    value={formQuantity}
+                    value={formQuantity || ''}
                     onChange={(e) => setFormQuantity(parseFloat(e.target.value) || 0)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
@@ -2147,7 +1865,7 @@ export default function InteriorBOQPage() {
                     type="number"
                     min="0"
                     step="500000"
-                    value={formInternalCost}
+                    value={formInternalCost || ''}
                     onChange={(e) => setFormInternalCost(parseFloat(e.target.value) || 0)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
@@ -2160,7 +1878,7 @@ export default function InteriorBOQPage() {
                     type="number"
                     min="0"
                     step="500000"
-                    value={formClientPrice}
+                    value={formClientPrice || ''}
                     onChange={(e) => setFormClientPrice(parseFloat(e.target.value) || 0)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
@@ -2169,7 +1887,10 @@ export default function InteriorBOQPage() {
 
               {/* Live Financial Calculation Preview */}
               {(() => {
-                const cogs = Math.max(0, formQuantity * formInternalCost);
+                if (!(formQuantity > 0 && formInternalCost > 0 && formClientPrice > 0)) {
+                  return <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2 text-[11px] text-slate-500">Nhập số lượng và đơn giá thực tế để xem thành tiền.</div>;
+                }
+                const cogs = formQuantity * formInternalCost;
                 const price = Math.max(0, formQuantity * formClientPrice);
                 const profit = price - cogs;
                 const margin = price > 0 ? (profit / price) * 100 : 0;
@@ -2298,7 +2019,7 @@ export default function InteriorBOQPage() {
                     type="number"
                     min="0.01"
                     step="0.5"
-                    value={formQuantity}
+                    value={formQuantity || ''}
                     onChange={(e) => setFormQuantity(parseFloat(e.target.value) || 0)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
@@ -2315,7 +2036,7 @@ export default function InteriorBOQPage() {
                     type="number"
                     min="0"
                     step="500000"
-                    value={formInternalCost}
+                    value={formInternalCost || ''}
                     onChange={(e) => setFormInternalCost(parseFloat(e.target.value) || 0)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
@@ -2328,7 +2049,7 @@ export default function InteriorBOQPage() {
                     type="number"
                     min="0"
                     step="500000"
-                    value={formClientPrice}
+                    value={formClientPrice || ''}
                     onChange={(e) => setFormClientPrice(parseFloat(e.target.value) || 0)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
@@ -2337,7 +2058,10 @@ export default function InteriorBOQPage() {
 
               {/* Live Financial Calculation Preview */}
               {(() => {
-                const cogs = Math.max(0, formQuantity * formInternalCost);
+                if (!(formQuantity > 0 && formInternalCost > 0 && formClientPrice > 0)) {
+                  return <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 px-3 py-2 text-[11px] text-slate-500">Nhập số lượng và đơn giá thực tế để xem thành tiền.</div>;
+                }
+                const cogs = formQuantity * formInternalCost;
                 const price = Math.max(0, formQuantity * formClientPrice);
                 const profit = price - cogs;
                 const margin = price > 0 ? (profit / price) * 100 : 0;

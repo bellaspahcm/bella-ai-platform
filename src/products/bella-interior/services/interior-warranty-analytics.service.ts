@@ -51,11 +51,17 @@ function formatDateVn(isoDate: string): string {
 type DbCertRow = {
   id?: unknown;
   certificate_number?: unknown;
+  certificateNumber?: unknown;
   customer_name?: unknown;
+  customerName?: unknown;
   effective_date?: unknown;
+  effectiveDate?: unknown;
   expiration_date?: unknown;
+  expirationDate?: unknown;
   terms_summary?: unknown;
+  termsSummary?: unknown;
   project_id?: unknown;
+  projectId?: unknown;
 };
 
 type DbTicketRow = {
@@ -98,25 +104,27 @@ export class InteriorWarrantyAnalyticsService {
     const rawTickets: DbTicketRow[] = Array.isArray(ticketRpc.data) ? (ticketRpc.data as DbTicketRow[]) : [];
 
     // ── 2. Map certificates to domain rows ───────────────────────────────
-    const certificates: WarrantyCertificateRow[] = rawCerts
-      .filter((c) => typeof c.certificate_number === 'string' && typeof c.effective_date === 'string' && typeof c.expiration_date === 'string')
-      .map((c, i) => {
-        const expiry = String(c.expiration_date);
+    const certificates: WarrantyCertificateRow[] = rawCerts.flatMap((c, i) => {
+        const certificateNumber = typeof c.certificate_number === 'string' ? c.certificate_number : c.certificateNumber;
+        const effectiveDate = typeof c.effective_date === 'string' ? c.effective_date : c.effectiveDate;
+        const expirationDate = typeof c.expiration_date === 'string' ? c.expiration_date : c.expirationDate;
+        if (typeof certificateNumber !== 'string' || typeof effectiveDate !== 'string' || typeof expirationDate !== 'string') return [];
+        const expiry = expirationDate;
         const s = computeCertStatus(expiry);
-        return {
+        return [{
           index: i + 1,
-          certificateNo: String(c.certificate_number),
-          project: typeof c.project_id === 'string' ? c.project_id : '—',
-          client: typeof c.customer_name === 'string' ? c.customer_name : '—',
-          handoverDate: formatDateVn(String(c.effective_date)),
-          warrantyStartDate: formatDateVn(String(c.effective_date)),
+          certificateNo: certificateNumber,
+          project: typeof c.project_id === 'string' ? c.project_id : typeof c.projectId === 'string' ? c.projectId : '—',
+          client: typeof c.customer_name === 'string' ? c.customer_name : typeof c.customerName === 'string' ? c.customerName : '—',
+          handoverDate: formatDateVn(effectiveDate),
+          warrantyStartDate: formatDateVn(effectiveDate),
           warrantyExpires: formatDateVn(expiry),
-          coverage: typeof c.terms_summary === 'string' ? c.terms_summary : 'Nội thất tổng thể',
+          coverage: typeof c.terms_summary === 'string' ? c.terms_summary : typeof c.termsSummary === 'string' ? c.termsSummary : 'Chưa có nội dung bảo hành',
           status: s,
           statusLabel: statusLabel(s),
           statusBadgeClass: statusBadgeClass(s),
           statusDotClass: statusDotClass(s),
-        };
+        }];
       });
 
     // ── 3. KPI computation from real data ────────────────────────────────

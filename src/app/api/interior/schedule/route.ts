@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
-import { interiorRbacRpcClient, isInteriorRbacRecord } from '@/products/bella-interior/lib/rbac-api';
+import { interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
 
 import type {
   ScheduleOverviewResponse,
@@ -109,292 +109,84 @@ interface UserRoleInfo {
 function buildProjectProgress(
   projects: ProjectRow[],
   rows: ScheduleEventRow[] = [],
-  _weekStart: Date = new Date(),
+  weekStart: Date = new Date(),
 ): ProjectScheduleProgressItem[] {
-  // Combine projects from DB and any project names appearing in scheduled events
-  const projectList: ProjectRow[] = [...(projects || [])];
-
-  // Distinct scheduled project names in the active week
-  const scheduledProjectNames = Array.from(
-    new Set(rows.map((r) => r.project_name?.trim()).filter((n): n is string => Boolean(n))),
-  );
-
-  scheduledProjectNames.forEach((name) => {
-    const existing = projectList.find(
-      (p) =>
-        p.name.toLowerCase() === name.toLowerCase() ||
-        p.name.toLowerCase().includes(name.toLowerCase()) ||
-        name.toLowerCase().includes(p.name.toLowerCase()),
-    );
-    if (!existing) {
-      projectList.unshift({
-        id: `sched-prj-${name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}`,
-        name,
-        code: `PRJ-${name.substring(0, 3).toUpperCase()}-2026`,
-        status: 'in_progress',
-        lead_architect_name: rows.find((r) => r.project_name === name)?.assignee_name || 'KTS. Trưởng',
-      });
-    }
-  });
-
-  // Sort so that projects with active tasks this week come first
-  projectList.sort((a, b) => {
-    const hasA = scheduledProjectNames.some(
-      (n) => a.name.toLowerCase().includes(n.toLowerCase()) || n.toLowerCase().includes(a.name.toLowerCase()),
-    );
-    const hasB = scheduledProjectNames.some(
-      (n) => b.name.toLowerCase().includes(n.toLowerCase()) || n.toLowerCase().includes(b.name.toLowerCase()),
-    );
-    if (hasA && !hasB) return -1;
-    if (!hasA && hasB) return 1;
-    return 0;
-  });
-
-  if (projectList.length === 0) {
-    return [
-      {
-        id: 'fallback-prj-1',
-        projectName: 'Penthouse Thảo Điền Pearl',
-        projectCode: 'PRJ-OPVAL-3571',
-        projectThumbnail: '',
-        progressPercent: 65,
-        statusLabel: 'Đang triển khai',
-        statusBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
-        progressBarClass: 'bg-blue-600',
-        startDate: '01/10/2026',
-        targetEndDate: '31/12/2026',
-        leadArchitect: 'KTS. Nguyễn Kiến Trúc',
-        currentStage: 'Sản xuất nội thất xưởng',
-        stages: [
-          { stageKey: 'design', stageLabel: '1. Khảo sát & Bản vẽ 3D', startDate: 'Tuần 1 - 3', endDate: 'Đã hoàn tất', progressPercent: 100, status: 'completed', colorClass: 'bg-blue-500' },
-          { stageKey: 'workshop', stageLabel: '2. Sản xuất gia công mộc', startDate: 'Tuần 4 - 7', endDate: 'Đang gia công', progressPercent: 75, status: 'in_progress', colorClass: 'bg-purple-500' },
-          { stageKey: 'site', stageLabel: '3. Lắp đặt hoàn thiện hiện trường', startDate: 'Tuần 8 - 10', endDate: 'Chuẩn bị mặt bằng', progressPercent: 10, status: 'pending', colorClass: 'bg-sky-500' },
-          { stageKey: 'handover', stageLabel: '4. Nghiệm thu & Bàn giao', startDate: 'Tuần 11 - 12', endDate: 'Dự kiến 31/12', progressPercent: 0, status: 'pending', colorClass: 'bg-teal-500' },
-        ],
-      },
-    ];
-  }
-
-  return projectList.map((p) => {
-    let progressPercent = 50;
-    let statusLabel = 'Đang triển khai';
-    let statusBadgeClass = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300';
-    let progressBarClass = 'bg-blue-600';
-    let currentStage = 'Thiết kế kỹ thuật';
-
-    let s1Progress = 100;
-    let s2Progress = 0;
-    let s3Progress = 0;
-    let s4Progress = 0;
-
-    switch (p.status) {
-      case 'lead':
-      case 'survey':
-        progressPercent = 25;
-        statusLabel = 'Khảo sát hiện trạng';
-        statusBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300';
-        progressBarClass = 'bg-amber-500';
-        currentStage = 'Khảo sát hiện trạng';
-        s1Progress = 50;
-        break;
-      case 'quotation':
-      case 'negotiating':
-        progressPercent = 40;
-        statusLabel = 'Báo giá & Dự toán BOQ';
-        statusBadgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300';
-        progressBarClass = 'bg-indigo-500';
-        currentStage = 'Duyệt phương án & BOQ';
-        s1Progress = 85;
-        break;
-      case 'in_progress':
-      case 'active':
-        progressPercent = 60;
-        statusLabel = 'Đang triển khai';
-        statusBadgeClass = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300';
-        progressBarClass = 'bg-blue-600';
-        currentStage = 'Sản xuất & Thi công';
-        s1Progress = 100;
-        s2Progress = 70;
-        s3Progress = 20;
-        break;
-      case 'production':
-        progressPercent = 65;
-        statusLabel = 'Đang gia công xưởng';
-        statusBadgeClass = 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300';
-        progressBarClass = 'bg-purple-600';
-        currentStage = 'Gia công sản xuất xưởng';
-        s1Progress = 100;
-        s2Progress = 80;
-        break;
-      case 'installation':
-        progressPercent = 85;
-        statusLabel = 'Đang lắp đặt công trình';
-        statusBadgeClass = 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300';
-        progressBarClass = 'bg-sky-600';
-        currentStage = 'Lắp đặt hiện trường';
-        s1Progress = 100;
-        s2Progress = 100;
-        s3Progress = 75;
-        break;
-      case 'handover':
-        progressPercent = 95;
-        statusLabel = 'Chờ nghiệm thu & bàn giao';
-        statusBadgeClass = 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300';
-        progressBarClass = 'bg-teal-600';
-        currentStage = 'Nghiệm thu & Bàn giao';
-        s1Progress = 100;
-        s2Progress = 100;
-        s3Progress = 100;
-        s4Progress = 80;
-        break;
-      case 'completed':
-      case 'warranty':
-        progressPercent = 100;
-        statusLabel = 'Hoàn thành / Bảo hành';
-        statusBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300';
-        progressBarClass = 'bg-emerald-600';
-        currentStage = 'Bảo hành & Hỗ trợ kỹ thuật';
-        s1Progress = 100;
-        s2Progress = 100;
-        s3Progress = 100;
-        s4Progress = 100;
-        break;
-      case 'cancelled':
-        progressPercent = 0;
-        statusLabel = 'Tạm dừng / Đã hủy';
-        statusBadgeClass = 'bg-slate-100 text-slate-500 border-slate-300 dark:bg-slate-800 dark:text-slate-400';
-        progressBarClass = 'bg-slate-400';
-        currentStage = 'Đã hủy';
-        s1Progress = 0;
-        break;
-    }
-
-    const stages: TimelineStageItem[] = [
-      {
-        stageKey: 'design',
-        stageLabel: '1. Thiết kế 3D & Kỹ thuật',
-        startDate: 'Giai đoạn 1',
-        endDate: s1Progress === 100 ? 'Đã duyệt hồ sơ' : 'Đang triển khai',
-        progressPercent: s1Progress,
-        status: s1Progress === 100 ? 'completed' : s1Progress > 0 ? 'in_progress' : 'pending',
-        colorClass: 'bg-blue-500',
-      },
-      {
-        stageKey: 'workshop',
-        stageLabel: '2. Sản xuất gia công xưởng',
-        startDate: 'Giai đoạn 2',
-        endDate: s2Progress === 100 ? 'Xuất xưởng xong' : s2Progress > 0 ? 'Đang gia công' : 'Chờ vật tư',
-        progressPercent: s2Progress,
-        status: s2Progress === 100 ? 'completed' : s2Progress > 0 ? 'in_progress' : 'pending',
-        colorClass: 'bg-purple-500',
-      },
-      {
-        stageKey: 'site',
-        stageLabel: '3. Lắp đặt hoàn thiện hiện trường',
-        startDate: 'Giai đoạn 3',
-        endDate: s3Progress === 100 ? 'Hoàn thiện hiện trường' : s3Progress > 0 ? 'Đang lắp đặt' : 'Chờ mặt bằng',
-        progressPercent: s3Progress,
-        status: s3Progress === 100 ? 'completed' : s3Progress > 0 ? 'in_progress' : 'pending',
-        colorClass: 'bg-sky-500',
-      },
-      {
-        stageKey: 'handover',
-        stageLabel: '4. Nghiệm thu & Bàn giao',
-        startDate: 'Giai đoạn 4',
-        endDate: p.target_completion_date ? p.target_completion_date.split('-').reverse().slice(0, 2).join('/') : 'Bàn giao chìa khóa',
-        progressPercent: s4Progress,
-        status: s4Progress === 100 ? 'completed' : s4Progress > 0 ? 'in_progress' : 'pending',
-        colorClass: 'bg-teal-500',
-      },
-    ];
-
+  const stageConfig: Array<{ key: ScheduleTaskCategory; label: string; color: string }> = [
+    { key: 'design', label: 'Thiết kế', color: 'bg-blue-500' },
+    { key: 'workshop', label: 'Sản xuất', color: 'bg-purple-500' },
+    { key: 'site', label: 'Lắp đặt', color: 'bg-sky-500' },
+    { key: 'handover', label: 'Nghiệm thu', color: 'bg-teal-500' },
+  ];
+  const days = buildWeekDays(weekStart);
+  return projects.map((project) => {
+    const projectRows = rows.filter((row) => row.project_id === project.id);
+    const completedCount = projectRows.filter((row) => row.status === 'completed').length;
+    const progressPercent = projectRows.length > 0 ? Math.round((completedCount / projectRows.length) * 100) : null;
+    const stages: TimelineStageItem[] = stageConfig.map((stage) => {
+      const stageRows = projectRows.filter((row) => row.category === stage.key);
+      const stageCompleted = stageRows.filter((row) => row.status === 'completed').length;
+      const stageProgress = stageRows.length > 0 ? Math.round((stageCompleted / stageRows.length) * 100) : null;
+      const scheduledDays = stageRows.map((row) => days[row.day_index]?.dateFormatted).filter((day): day is string => Boolean(day)).sort();
+      const status: TimelineStageItem['status'] = stageRows.length === 0
+        ? 'pending'
+        : stageCompleted === stageRows.length
+          ? 'completed'
+          : stageRows.some((row) => row.status === 'in_progress') ? 'in_progress' : 'pending';
+      return {
+        stageKey: stage.key as TimelineStageItem['stageKey'],
+        stageLabel: stage.label,
+        startDate: scheduledDays[0] || 'Chưa xếp lịch',
+        endDate: scheduledDays[scheduledDays.length - 1] || 'Chưa xếp lịch',
+        progressPercent: stageProgress,
+        status,
+        colorClass: stage.color,
+      };
+    });
+    const currentStage = stages.find((stage) => stage.status !== 'completed' && projectRows.some((row) => row.category === stage.stageKey))?.stageLabel;
+    const allComplete = projectRows.length > 0 && completedCount === projectRows.length;
     return {
-      id: p.id,
-      projectName: p.name,
-      projectCode: p.code,
+      id: project.id,
+      projectName: project.name,
+      projectCode: project.code,
       projectThumbnail: '',
       progressPercent,
-      statusLabel,
-      statusBadgeClass,
-      progressBarClass,
-      startDate: '01/10/2026',
-      targetEndDate: p.target_completion_date || '31/12/2026',
-      leadArchitect: p.lead_architect_name || 'KTS. Nguyễn Kiến Trúc',
-      currentStage,
+      statusLabel: projectRows.length === 0 ? 'Chưa có công việc trong lịch tuần' : `${completedCount}/${projectRows.length} công việc tuần hoàn tất`,
+      statusBadgeClass: allComplete
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
+        : projectRows.length > 0
+          ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300'
+          : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300',
+      progressBarClass: allComplete ? 'bg-emerald-500' : 'bg-blue-500',
+      targetEndDate: project.target_completion_date ?? undefined,
+      leadArchitect: project.lead_architect_name ?? undefined,
+      currentStage: currentStage || (projectRows.length > 0 ? 'Lịch công việc tuần' : 'Chưa có dữ liệu'),
       stages,
     };
   });
 }
-
 // ── Build Staff Resources with Dynamic Workload Calculation ────────────────
-function buildStaffResources(
-  events: ScheduleEventRow[],
-  userRoles: UserRoleInfo[],
-): ResourceStaffItem[] {
-  const staffMap = new Map<string, { role: string; isRealUser: boolean; email?: string }>();
-
-  // Registered system users from tenant_roles
-  userRoles.forEach((ur) => {
-    const name = ur.full_name || (ur.email ? ur.email.split('@')[0] : 'Nhân sự');
-    staffMap.set(name, {
-      role: ur.display_name || ur.role_key || 'Thành viên',
+function buildStaffResources(events: ScheduleEventRow[], userRoles: UserRoleInfo[]): ResourceStaffItem[] {
+  return userRoles.map((user) => {
+    const assignedTasks = events.filter((event) => event.assignee_user_id === user.user_id);
+    return {
+      id: user.user_id,
+      userId: user.user_id,
+      name: user.full_name || user.email || 'Người dùng Interior',
+      roleLabel: user.display_name || user.role_key || 'Thành viên',
+      taskCount: assignedTasks.length,
+      loadPercent: null,
+      isOverloaded: false,
+      statusLabel: assignedTasks.length > 0 ? 'Chưa có định mức tải' : 'Chưa được phân công việc trong tuần',
       isRealUser: true,
-      email: ur.email,
-    });
+      email: user.email,
+    };
   });
-
-  // Standard engineering & site squads
-  const defaultStaffList: Array<[string, string, boolean]> = [
-    ['KTS. Hoàng Long', 'Kiến trúc sư trưởng (Thiết kế)', true],
-    ['KTS. Lê Hoàng', 'KTS Bản vẽ kỹ thuật & Triển khai', true],
-    ['PM. Mai', 'Quản lý dự án (Project Manager)', true],
-    ['QĐ. Tuấn', 'Quản đốc sản xuất đồ gỗ xưởng', false],
-    ['PM. Hùng', 'Giám sát kỹ thuật & Nghiệm thu', true],
-    ['Đội 1', 'Đội thi công & Lắp đặt công trình', false],
-    ['Đội 2', 'Đội hoàn thiện sơn bả & thạch cao', false],
-    ['Đội 3', 'Đội điện nước MEP & phụ kiện', false],
-  ];
-
-  defaultStaffList.forEach(([name, role, isReal]) => {
-    if (!staffMap.has(name)) {
-      staffMap.set(name, { role, isRealUser: isReal });
-    }
-  });
-
-  const result: ResourceStaffItem[] = [];
-  let idx = 0;
-  staffMap.forEach((info, staffName) => {
-    // Count active tasks for this staff in this week
-    const assignedTasks = events.filter((e) =>
-      e.assignee_name && (e.assignee_name.includes(staffName) || staffName.includes(e.assignee_name))
-    );
-    const taskCount = assignedTasks.length;
-
-    // Load percent calculation based on real weekly task capacity (4 tasks = 100% capacity)
-    const loadPercent = taskCount > 0 ? Math.min(100, taskCount * 25) : 0;
-    const isOverloaded = loadPercent >= 90;
-    const statusLabel = taskCount === 0 ? 'Sẵn sàng' : isOverloaded ? 'Quá tải' : 'Bình thường';
-
-    result.push({
-      id: `staff-${idx + 1}`,
-      name: staffName,
-      roleLabel: info.role,
-      taskCount,
-      loadPercent,
-      isOverloaded,
-      statusLabel,
-      isRealUser: info.isRealUser,
-      email: info.email,
-    });
-    idx++;
-  });
-
-  return result;
 }
-
 // ── Row type from DB ──────────────────────────────────────────────────────
 interface ScheduleEventRow {
   id: string;
+  project_id: string | null;
+  assignee_user_id: string | null;
   project_name: string;
   title: string;
   category: string;
@@ -583,14 +375,11 @@ function buildOverview(
   const projectProgress = buildProjectProgress(projectRows, rows, weekStart);
   const staffResources = buildStaffResources(rows, userRoleRows);
 
-  const overloadedStaffCount = staffResources.filter((s) => s.isOverloaded).length;
+  const overloadedStaffCount = null;
   const workingStaffCount = staffResources.filter((s) => s.taskCount > 0 && !s.isOverloaded).length;
-  const availableStaffCount = staffResources.filter((s) => s.taskCount === 0).length;
+  const availableStaffCount = null;
   const unassignedTasksCount = rows.filter((r) => !r.assignee_name || r.assignee_name.trim() === '').length;
-  const totalStaff = staffResources.length;
-  const readinessPercentage = totalStaff > 0
-    ? Math.round(((totalStaff - overloadedStaffCount) / totalStaff) * 100)
-    : 100;
+  const readinessPercentage = null;
 
   // Build actionable suggestions based on real operational events
   const actions: ScheduleActionItem[] = [];
@@ -654,7 +443,7 @@ function buildOverview(
   if (actions.length === 0) {
     actions.push({
       id: 'act-all-good',
-      text: 'Tất cả công việc tuần này đang tiến hành đúng tiến độ',
+      text: totalTasks === 0 ? 'Chưa có công việc nào được xếp lịch trong tuần này' : 'Không có công việc cần chú ý theo trạng thái hiện tại',
       actionLabel: 'Xem lịch tuần',
       actionType: 'switch_tab',
       targetId: 'week',
@@ -670,25 +459,25 @@ function buildOverview(
       totalTasks: {
         value: totalTasks,
         label: 'Tổng công việc',
-        trend: '↑ 0%',
+        trend: 'Chưa có kỳ so sánh',
         isPositiveTrend: true,
       },
       completedTasks: {
         value: completedTasks,
         label: 'Đã hoàn thành',
-        trend: '↑ 0%',
+        trend: 'Chưa có kỳ so sánh',
         isPositiveTrend: true,
       },
       inProgressTasks: {
         value: inProgressTasks,
         label: 'Đang thực hiện',
-        trend: '→ 0%',
+        trend: 'Chưa có kỳ so sánh',
         isPositiveTrend: true,
       },
       overdueTasks: {
         value: overdueTasks,
         label: 'Quá hạn',
-        trend: overdueTasks > 0 ? '↑' : '→ 0%',
+        trend: overdueTasks > 0 ? 'Cần xử lý' : 'Chưa có kỳ so sánh',
         isPositiveTrend: overdueTasks === 0,
       },
     },
@@ -698,7 +487,7 @@ function buildOverview(
     attentionAlerts,
     resourceCapacity: {
       readinessPercentage,
-      readinessLabel: 'Sẵn sàng làm việc',
+      readinessLabel: 'Chưa cấu hình định mức tải',
       workingCount: workingStaffCount,
       availableCount: availableStaffCount,
       overloadedCount: overloadedStaffCount,
@@ -761,7 +550,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { data, error } = await db
       .from('interior_scheduled_events')
-      .select('id, project_name, title, category, status, assignee_name, day_index, time_slot_id, priority, scheduled_week_start, notes, created_at, created_by_name, started_at, started_by_name, completed_at, completed_by_name, status_history')
+      .select('id, project_id, project_name, assignee_user_id, title, category, status, assignee_name, day_index, time_slot_id, priority, scheduled_week_start, notes, created_at, created_by_name, started_at, started_by_name, completed_at, completed_by_name, status_history')
       .eq('tenant_id', ctx.tenantId)
       .neq('status', 'cancelled')
       .gte('scheduled_week_start', weekStartStr)
@@ -777,7 +566,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const [{ data: projectData }, { data: userRoleData }] = await Promise.all([
+    const [{ data: projectData }, { data: userData, error: userError }] = await Promise.all([
       db
         .from('interior_projects')
         .select('id, code, name, status, target_completion_date, lead_architect_name')
@@ -785,15 +574,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         .neq('status', 'cancelled')
         .order('created_at', { ascending: false })
         .limit(8),
-      db
-        .from('interior_user_roles')
-        .select('user_id, role_key, status')
-        .eq('tenant_id', ctx.tenantId)
-        .eq('status', 'ACTIVE'),
+      interiorRbacRpcClient(db).rpc('interior_list_users'),
     ]);
 
     const projectRows: ProjectRow[] = (projectData ?? []) as ProjectRow[];
-    const userRoleRows: UserRoleInfo[] = (userRoleData ?? []) as UserRoleInfo[];
+    const userRoleRows: UserRoleInfo[] = !userError && Array.isArray(userData)
+      ? userData.flatMap((value): UserRoleInfo[] => {
+        if (!isInteriorRbacRecord(value) || typeof value.user_id !== 'string') return [];
+        const roles = Array.isArray(value.roles) ? value.roles : [];
+        const firstRole = roles.find(isInteriorRbacRecord);
+        return [{
+          user_id: value.user_id,
+          full_name: typeof value.full_name === 'string' ? value.full_name : undefined,
+          email: typeof value.email === 'string' ? value.email : undefined,
+          role_key: firstRole && typeof firstRole.role_key === 'string' ? firstRole.role_key : 'Thành viên',
+        }];
+      })
+      : [];
     const rows: ScheduleEventRow[] = (data ?? []) as ScheduleEventRow[];
     const overview = buildOverview(rows, ctx.tenantId, weekStart, projectRows, userRoleRows);
 
@@ -834,7 +631,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const payload = body as {
     title: string;
+    projectId?: string;
     projectName?: string;
+    assigneeUserId?: string;
     assignee?: string;
     category?: string;
     dayIndex?: number;
@@ -843,6 +642,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     notes?: string;
     weekOffset?: number;
   };
+
+  if (!validInteriorUuid(payload.projectId)) {
+    return NextResponse.json({ success: false, error: 'PROJECT_REQUIRED' }, { status: 400 });
+  }
 
   const weekOffset = typeof payload.weekOffset === 'number' ? payload.weekOffset : 0;
   const weekStart = getWeekStart(weekOffset);
@@ -857,6 +660,46 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     : 0;
 
   try {
+    const { data: project, error: projectError } = await db
+      .from('interior_projects')
+      .select('id, name')
+      .eq('tenant_id', ctx.tenantId)
+      .eq('id', payload.projectId)
+      .neq('status', 'cancelled')
+      .maybeSingle();
+    if (projectError || !project) {
+      return NextResponse.json({ success: false, error: 'PROJECT_NOT_FOUND' }, { status: 404 });
+    }
+
+    if (payload.assigneeUserId && !validInteriorUuid(payload.assigneeUserId)) {
+      return NextResponse.json({ success: false, error: 'INVALID_ASSIGNEE' }, { status: 400 });
+    }
+
+    let canonicalAssigneeName = '';
+    if (payload.assigneeUserId) {
+      const { data: users, error: usersError } = await interiorRbacRpcClient(db).rpc('interior_list_users');
+      if (usersError || !Array.isArray(users)) {
+        return NextResponse.json({ success: false, error: 'ASSIGNEE_DIRECTORY_UNAVAILABLE' }, { status: 503 });
+      }
+      const assignee = users.find((value): value is Record<string, unknown> =>
+        isInteriorRbacRecord(value) && value.user_id === payload.assigneeUserId && value.status === 'active',
+      );
+      if (!assignee) {
+        return NextResponse.json({ success: false, error: 'ASSIGNEE_NOT_AUTHORIZED' }, { status: 403 });
+      }
+      const assignedProjectIds = Array.isArray(assignee.project_ids) ? assignee.project_ids : [];
+      const tenantScopedRole = Array.isArray(assignee.roles) && assignee.roles.some((role) =>
+        isInteriorRbacRecord(role) && role.status === 'ACTIVE' && String(role.scope_type).toLowerCase() === 'tenant',
+      );
+      if (!assignedProjectIds.includes(project.id) && !tenantScopedRole) {
+        return NextResponse.json({ success: false, error: 'ASSIGNEE_NOT_AUTHORIZED_FOR_PROJECT' }, { status: 403 });
+      }
+      canonicalAssigneeName = typeof assignee.full_name === 'string' ? assignee.full_name : '';
+      if (!canonicalAssigneeName.trim()) {
+        return NextResponse.json({ success: false, error: 'ASSIGNEE_PROFILE_INCOMPLETE' }, { status: 422 });
+      }
+    }
+
     const now = new Date().toISOString();
     const actorName = ctx.actor.full_name || ctx.actor.email || 'Quản lý dự án';
     const initialHistory: TaskStatusHistoryEntry[] = [
@@ -875,11 +718,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       .from('interior_scheduled_events')
       .insert({
         tenant_id: ctx.tenantId,
-        project_name: payload.projectName ?? '',
+        project_id: project.id,
+        project_name: project.name,
         title: payload.title.trim(),
         category,
         status: 'pending',
-        assignee_name: payload.assignee ?? '',
+        assignee_name: canonicalAssigneeName || '',
+        assignee_user_id: payload.assigneeUserId ?? null,
         day_index: dayIndex,
         time_slot_id: timeSlotId,
         priority: payload.priority === 'urgent' ? 'urgent' : 'normal',
@@ -902,7 +747,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const [{ data: rows }, { data: projectData }, { data: userRoleData }] = await Promise.all([
       db
         .from('interior_scheduled_events')
-        .select('id, project_name, title, category, status, assignee_name, day_index, time_slot_id, priority, scheduled_week_start, notes, created_at, created_by_name, started_at, started_by_name, completed_at, completed_by_name, status_history')
+      .select('id, project_id, project_name, assignee_user_id, title, category, status, assignee_name, day_index, time_slot_id, priority, scheduled_week_start, notes, created_at, created_by_name, started_at, started_by_name, completed_at, completed_by_name, status_history')
         .eq('tenant_id', ctx.tenantId)
         .neq('status', 'cancelled')
         .eq('scheduled_week_start', weekStartStr)
@@ -1121,7 +966,7 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     // Verify ownership
     const { data: existing } = await db
       .from('interior_scheduled_events')
-      .select('id, scheduled_week_start, tenant_id')
+      .select('id, project_id, scheduled_week_start, tenant_id')
       .eq('id', taskId)
       .eq('tenant_id', ctx.tenantId)
       .single();
@@ -1149,7 +994,7 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     const [{ data: rows }, { data: projectData }, { data: userRoleData }] = await Promise.all([
       db
         .from('interior_scheduled_events')
-        .select('id, project_name, title, category, status, assignee_name, day_index, time_slot_id, priority, scheduled_week_start, notes, created_at, created_by_name, started_at, started_by_name, completed_at, completed_by_name, status_history')
+        .select('id, project_id, project_name, assignee_user_id, title, category, status, assignee_name, day_index, time_slot_id, priority, scheduled_week_start, notes, created_at, created_by_name, started_at, started_by_name, completed_at, completed_by_name, status_history')
         .eq('tenant_id', ctx.tenantId)
         .neq('status', 'cancelled')
         .eq('scheduled_week_start', weekStartStr)

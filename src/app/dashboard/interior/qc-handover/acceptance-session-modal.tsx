@@ -142,6 +142,7 @@ export default function AcceptanceSessionModal({
   const [approvalNotes, setApprovalNotes] = useState('Duyệt bàn giao có điều kiện. Tồn đọng xử lý đúng hạn.');
   const [rejectionReason, setRejectionReason] = useState('');
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
+  const [isCreatingCampaign, setIsCreatingCampaign] = useState(false);
 
   // ─── Fetch Campaigns & Sessions ─────────────────────────────────────────────
 
@@ -158,25 +159,6 @@ export default function AcceptanceSessionModal({
         }
       }
 
-      // If no campaign exists, automatically create default campaign for project
-      if (camps.length === 0) {
-        const createCampRes = await fetch('/api/interior/delivery/acceptance/campaigns', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            projectId,
-            campaignCode: `CP-${Date.now().toString().slice(-4)}`,
-            campaignName: `Chiến dịch nghiệm thu & bàn giao ${projectName}`,
-            description: 'Đặc tả nghiệm thu hiện trường và bàn giao chất lượng v2.0',
-          }),
-        });
-        if (createCampRes.ok) {
-          const campJson = await createCampRes.json();
-          if (campJson.success && campJson.data) {
-            camps = [campJson.data];
-          }
-        }
-      }
       setCampaigns(camps);
 
       // 2. Fetch sessions
@@ -232,6 +214,34 @@ export default function AcceptanceSessionModal({
   }, [selectedSessionId, loadSessionDetails]);
 
   // ─── Actions ────────────────────────────────────────────────────────────────
+
+  const handleCreateCampaign = async () => {
+    setIsCreatingCampaign(true);
+    try {
+      const campaignCode = `AC-${projectId.slice(0, 8).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+      const res = await fetch('/api/interior/delivery/acceptance/campaigns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId,
+          campaignCode,
+          campaignName: `Chiến dịch nghiệm thu & bàn giao ${projectName}`,
+          description: null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.data?.id) {
+        setFeedback({ type: 'error', message: json.error || 'Tạo chiến dịch nghiệm thu thất bại.' });
+        return;
+      }
+      setFeedback({ type: 'success', message: `Đã tạo chiến dịch ${campaignCode}.` });
+      await loadData();
+    } catch {
+      setFeedback({ type: 'error', message: 'Lỗi kết nối khi tạo chiến dịch nghiệm thu.' });
+    } finally {
+      setIsCreatingCampaign(false);
+    }
+  };
 
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -595,6 +605,20 @@ export default function AcceptanceSessionModal({
               {/* TAB 2: CREATE NEW SESSION */}
               {activeTab === 'new_session' && (
                 <form onSubmit={handleCreateSession} className="max-w-xl mx-auto space-y-3.5">
+                  {campaigns.length === 0 && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                      <p className="font-semibold">Dự án chưa có chiến dịch nghiệm thu.</p>
+                      <p className="mt-1">Tạo chiến dịch trước khi lập đợt nghiệm thu. Hệ thống không tự tạo dữ liệu khi mở màn hình.</p>
+                      <button
+                        type="button"
+                        onClick={() => void handleCreateCampaign()}
+                        disabled={isCreatingCampaign}
+                        className="mt-3 rounded-lg bg-amber-700 px-3 py-2 font-semibold text-white disabled:opacity-50"
+                      >
+                        {isCreatingCampaign ? 'Đang tạo…' : 'Tạo chiến dịch nghiệm thu'}
+                      </button>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-slate-700 font-semibold mb-1">Mã đợt nghiệm thu</label>
@@ -676,7 +700,8 @@ export default function AcceptanceSessionModal({
                     </button>
                     <button
                       type="submit"
-                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs"
+                      disabled={campaigns.length === 0}
+                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs disabled:opacity-50"
                     >
                       Tạo Đợt Nghiệm Thu
                     </button>

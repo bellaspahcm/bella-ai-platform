@@ -274,9 +274,16 @@ export default function InteriorInstallationPage() {
 
           setProjects(mapped);
           if (mapped.length > 0) {
-            // Prefer INT-2024-004 (Aqua Bay) which contains real site diaries and installation rooms
-            const aquaBay = mapped.find((p) => p.code === 'INT-2024-004' || p.id === 'd450fc00-a593-484f-a8ad-ff8aebf756df');
-            setSelectedProjectId((prev) => (prev ? prev : (aquaBay ? aquaBay.id : mapped[0].id)));
+            const requestedId = new URLSearchParams(window.location.search).get('projectId');
+            if (requestedId && !mapped.some((project) => project.id === requestedId)) {
+              setSelectedProjectId('');
+              setFeedback({ type: 'error', message: 'Dự án được chuyển vào trang này không còn trong phạm vi truy cập. Hãy chọn lại dự án.' });
+              return;
+            }
+            const routeProjectId = requestedId || (mapped.length === 1 ? mapped[0].id : '');
+            setSelectedProjectId((prev) => prev && mapped.some((project) => project.id === prev)
+              ? prev
+              : routeProjectId);
           }
         }
       }
@@ -570,7 +577,7 @@ export default function InteriorInstallationPage() {
             <IconArrowRight className="w-3.5 h-3.5" />
           </Link>
           <Link
-            href="/dashboard/interior/qc-handover"
+            href={selectedProjectId ? `/dashboard/interior/qc-handover?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/qc-handover'}
             className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#10b981] hover:bg-[#059669] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
           >
             Nghiệm Thu QC &amp; Punch List

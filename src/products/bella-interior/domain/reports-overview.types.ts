@@ -99,7 +99,7 @@ export interface LifecycleStep {
   stepNumber: number;
   title: string;
   iconName: string;
-  status: 'completed' | 'active' | 'upcoming';
+  status: 'completed' | 'active' | 'upcoming' | 'unverified';
   statusClass: string;
   iconClass: string;
 }

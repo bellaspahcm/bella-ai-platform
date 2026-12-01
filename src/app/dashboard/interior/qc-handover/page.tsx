@@ -20,7 +20,7 @@
  * - Zero `any` types
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import type {
   QCHandoverOverviewResponse,
@@ -186,6 +186,8 @@ export default function InteriorQCHandoverPage() {
   // Real Punch List State
   const [punchList, setPunchList] = useState<PunchListItem[]>([]);
   const [punchLoading, setPunchLoading] = useState(false);
+  const punchRequest = useRef(0);
+  const [punchProjectId, setPunchProjectId] = useState('');
 
   // Modals
   const [showNewPunchModal, setShowNewPunchModal] = useState<boolean>(false);
@@ -228,8 +230,16 @@ export default function InteriorQCHandoverPage() {
 
           setProjects(mapped);
           if (mapped.length > 0) {
-            const aquaBay = mapped.find((p) => p.code === 'INT-2024-004' || p.id === 'd450fc00-a593-484f-a8ad-ff8aebf756df');
-            setSelectedProjectId((prev) => (prev ? prev : (aquaBay ? aquaBay.id : mapped[0].id)));
+            const requestedId = new URLSearchParams(window.location.search).get('projectId');
+            if (requestedId && !mapped.some((project) => project.id === requestedId)) {
+              setSelectedProjectId('');
+              setFeedback({ type: 'error', message: 'Dự án được chuyển vào trang này không còn trong phạm vi truy cập. Hãy chọn lại dự án.' });
+              return;
+            }
+            const routeProjectId = requestedId || (mapped.length === 1 ? mapped[0].id : '');
+            setSelectedProjectId((prev) => prev && mapped.some((project) => project.id === prev)
+              ? prev
+              : routeProjectId);
           }
         }
       }
@@ -261,21 +271,26 @@ export default function InteriorQCHandoverPage() {
   // ─── 3. Fetch Real Punch List Items from Database ───────────────────────────
   const fetchPunchList = useCallback(async (projectId: string) => {
     if (!projectId) return;
+    const requestId = ++punchRequest.current;
+    setPunchProjectId('');
+    setPunchList([]);
     setPunchLoading(true);
     try {
       const res = await fetch(`/api/interior/delivery/punch-list?projectId=${encodeURIComponent(projectId)}`, {
         cache: 'no-store',
       });
       const json = (await res.json()) as { success?: boolean; data?: PunchListItem[] };
+      if (requestId !== punchRequest.current) return;
       if (res.ok && json.success && Array.isArray(json.data)) {
         setPunchList(json.data);
+        setPunchProjectId(projectId);
       } else {
         setPunchList([]);
       }
     } catch {
-      setPunchList([]);
+      if (requestId === punchRequest.current) setPunchList([]);
     } finally {
-      setPunchLoading(false);
+      if (requestId === punchRequest.current) setPunchLoading(false);
     }
   }, []);
 
@@ -391,6 +406,10 @@ export default function InteriorQCHandoverPage() {
   // ─── Handover Acceptance & Customer Signoff Flow ────────────────────────────
   const handleInitiateHandover = async () => {
     if (!selectedProjectId) return;
+    if (isHandoverBlocked) {
+      setFeedback({ type: 'error', message: 'Chưa có đủ bằng chứng QC đã lưu cho dự án này. Hãy hoàn tất và ghi nhận kiểm tra trước khi lập yêu cầu bàn giao.' });
+      return;
+    }
     setHandoverRequesting(true);
     setHandoverData(null);
     setHandoverCompleted(false);
@@ -487,7 +506,8 @@ export default function InteriorQCHandoverPage() {
   const unverifiedCriticalMajor = punchList.filter(
     (i) => (i.severity === 'critical' || i.severity === 'major') && i.status !== 'verified',
   );
-  const isHandoverBlocked = unverifiedCriticalMajor.length > 0;
+  const hasQcEvidence = hasLoaded && !punchLoading && punchProjectId === selectedProjectId && punchList.length > 0;
+  const isHandoverBlocked = !hasQcEvidence || unverifiedCriticalMajor.length > 0;
 
   const filteredPunchItems = punchList.filter(
     (item) => activeTab === 'all' || item.status === activeTab,
@@ -619,7 +639,7 @@ export default function InteriorQCHandoverPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm md:text-base font-bold text-slate-900">
-                  {isHandoverBlocked ? 'Cổng Kiểm Soát Bàn Giao (Handover Gate)' : 'Sẵn Sàng Bàn Giao (Ready for Handover)'}
+                  {isHandoverBlocked ? 'Cổng Kiểm Soát Bàn Giao (Handover Gate)' : 'Điều kiện QC bàn giao'}
                 </h2>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
@@ -628,7 +648,7 @@ export default function InteriorQCHandoverPage() {
                       : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   }`}
                 >
-                  {isHandoverBlocked ? 'CHẶN BÀN GIAO' : 'ĐỦ ĐIỀU KIỆN'}
+                  {isHandoverBlocked ? 'CHẶN BÀN GIAO' : 'ĐẠT ĐIỀU KIỆN QC'}
                 </span>
               </div>
             </div>
@@ -637,11 +657,13 @@ export default function InteriorQCHandoverPage() {
           <p className="text-xs text-slate-600 leading-relaxed font-medium">
             {isHandoverBlocked ? (
               <span>
-                Chính sách nghiệm thu yêu cầu 100% khiếm khuyết Critical và Major phải được xử lý và kiểm định (Verified) trước khi trình ký biên bản bàn giao. Hiện tại còn <strong className="text-rose-600 font-bold">{unverifiedCriticalMajor.length} khiếm khuyết</strong> chưa được nghiệm thu xác thực.
+                {!hasQcEvidence
+                  ? 'Chưa có bằng chứng QC đã lưu cho dự án này; hệ thống chưa thể xác nhận đủ điều kiện bàn giao.'
+                  : <>Chính sách nghiệm thu yêu cầu 100% khiếm khuyết Critical và Major phải được xử lý và kiểm định (Verified) trước khi trình ký biên bản bàn giao. Hiện tại còn <strong className="text-rose-600 font-bold">{unverifiedCriticalMajor.length} khiếm khuyết</strong> chưa được nghiệm thu xác thực.</>}
               </span>
             ) : (
               <span>
-                Toàn bộ khiếm khuyết chất lượng đã được xác thực hoàn tất (100% Verified). Công trình đủ điều kiện pháp lý và kỹ thuật để trình đại diện khách hàng ký nhận biên bản bàn giao.
+                Không còn lỗi Critical/Major chưa được QC xác thực. Hợp đồng và các điều kiện còn lại vẫn được kiểm tra khi lập hồ sơ bàn giao.
               </span>
             )}
           </p>

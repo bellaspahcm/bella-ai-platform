@@ -329,10 +329,11 @@ export class InteriorQCHandoverAnalyticsService {
     try {
       const client = supabaseClient as unknown as InteriorQueryClient;
       // 1. Fetch available projects
-      const { data: rawProjects } = await client
+      const { data: rawProjects, error: projectsError } = await client
         .from<RawInteriorProject>('interior_projects')
         .select('id, code, name, customer_name, site_address, target_completion_date, status')
         .order('created_at', { ascending: false });
+      if (projectsError) throw new Error('QC_PROJECT_LOOKUP_FAILED');
 
       const projects = Array.isArray(rawProjects) ? rawProjects : [];
       const availableProjects = projects.map((p) => ({
@@ -342,8 +343,9 @@ export class InteriorQCHandoverAnalyticsService {
       }));
 
       const activeProject = projectId
-        ? projects.find((p) => p.id === projectId || p.code === projectId) || projects[0]
-        : projects[0];
+        ? projects.find((p) => p.id === projectId || p.code === projectId)
+        : projects.length === 1 ? projects[0] : undefined;
+      if (projectId && !activeProject) throw new Error('QC_PROJECT_NOT_FOUND');
 
       // 2. Fetch punch list items
       let query = client
@@ -370,7 +372,8 @@ export class InteriorQCHandoverAnalyticsService {
         query = query.eq('project_id', activeProject.id);
       }
 
-      const { data: rawPunchList } = await query;
+      const { data: rawPunchList, error: punchListError } = await query;
+      if (punchListError) throw new Error('QC_PUNCH_LIST_LOOKUP_FAILED');
       const items = Array.isArray(rawPunchList) ? rawPunchList : [];
 
       // 3. Map punch list rows (when 0 defects exist, return genuine empty state)
@@ -437,15 +440,15 @@ export class InteriorQCHandoverAnalyticsService {
           id: it.id,
           index: idx + 1,
           code: `PL-${it.id.slice(0, 6).toUpperCase()}`,
-          zoneArea: it.room_zone_name || 'Phòng khách & Bếp',
+          zoneArea: it.room_zone_name || 'Chưa có khu vực',
           categoryName: catName,
-          description: it.description || it.item_name || 'Chỉnh sửa lỗi chi tiết',
+          description: it.description || it.item_name || 'Chưa có mô tả',
           severity,
           severityLabel: sevLabel,
           severityBadgeClass: sevClass,
-          assigneeName: it.assigned_fixer || 'Kỹ thuật viên xưởng',
-          assigneeTeam: '(Đội hoàn thiện hiện trường)',
-          assigneeAvatarUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/handover/qc-inspector-avatar.jpg',
+          assigneeName: it.assigned_fixer || 'Chưa phân công',
+          assigneeTeam: 'Chưa xác định đội phụ trách',
+          assigneeAvatarUrl: '',
           deadlineDate: it.deadline || '',
           deadlineFormatted,
           isOverdue,
@@ -469,49 +472,49 @@ export class InteriorQCHandoverAnalyticsService {
           rawValue: totalCount,
           formattedValue: totalCount.toString(),
           label: 'Tổng Punch List',
-          subLabel: '↑ Hoạt động',
-          subLabelClass: 'text-emerald-600 font-medium',
+          subLabel: 'Chưa có kỳ so sánh',
+          subLabelClass: 'text-slate-500 font-medium',
           iconName: 'clipboard-check',
           iconClass: 'text-emerald-600',
           iconBgClass: 'bg-emerald-50',
           cardBgClass: 'bg-white',
-          sparklineSvgPath: 'M 0,22 Q 25,6 50,16 T 100,6',
+          sparklineSvgPath: '',
         },
         pendingPunchList: {
           rawValue: pendingCount,
           formattedValue: pendingCount.toString(),
           label: 'Chưa xử lý',
-          subLabel: totalCount > 0 ? `${((pendingCount / totalCount) * 100).toFixed(1)}%` : '0%',
+          subLabel: totalCount > 0 ? `${((pendingCount / totalCount) * 100).toFixed(1)}%` : 'Chưa có dữ liệu',
           subLabelClass: 'text-amber-500 font-semibold',
           iconName: 'alert-circle',
           iconClass: 'text-amber-500',
           iconBgClass: 'bg-amber-50',
           cardBgClass: 'bg-white',
-          sparklineSvgPath: 'M 0,16 Q 30,6 60,24 T 100,10',
+          sparklineSvgPath: '',
         },
         verifiedPunchList: {
           rawValue: verifiedCount,
           formattedValue: verifiedCount.toString(),
           label: 'Đã xác thực',
-          subLabel: totalCount > 0 ? `${((verifiedCount / totalCount) * 100).toFixed(1)}%` : '0%',
+          subLabel: totalCount > 0 ? `${((verifiedCount / totalCount) * 100).toFixed(1)}%` : 'Chưa có dữ liệu',
           subLabelClass: 'text-emerald-600 font-semibold',
           iconName: 'check-circle-2',
           iconClass: 'text-emerald-600',
           iconBgClass: 'bg-emerald-50',
           cardBgClass: 'bg-white',
-          sparklineSvgPath: 'M 0,24 Q 25,18 50,8 T 100,4',
+          sparklineSvgPath: '',
         },
         overduePunchList: {
           rawValue: overdueCount,
           formattedValue: overdueCount.toString(),
           label: 'Quá hạn xử lý',
-          subLabel: overdueCount > 0 ? 'Cần can thiệp' : 'Đúng hạn',
+          subLabel: totalCount === 0 ? 'Chưa có dữ liệu' : overdueCount > 0 ? 'Cần can thiệp' : 'Không có mục quá hạn',
           subLabelClass: overdueCount > 0 ? 'text-red-500 font-semibold' : 'text-emerald-600 font-medium',
           iconName: 'clock',
           iconClass: overdueCount > 0 ? 'text-red-500' : 'text-emerald-600',
           iconBgClass: overdueCount > 0 ? 'bg-red-50' : 'bg-emerald-50',
           cardBgClass: 'bg-white',
-          sparklineSvgPath: 'M 0,20 Q 35,4 70,22 T 100,14',
+          sparklineSvgPath: '',
         },
       };
 
@@ -527,7 +530,7 @@ export class InteriorQCHandoverAnalyticsService {
       // 6. Handover Gate
       const criticalTotal = rows.filter((r) => r.severity === 'critical').length;
       const criticalVerified = rows.filter((r) => r.severity === 'critical' && r.status === 'verified').length;
-      const isEligible = (criticalTotal === 0 || criticalVerified === criticalTotal) && pendingCount === 0;
+      const isEligible = Boolean(activeProject) && totalCount > 0 && (criticalTotal === 0 || criticalVerified === criticalTotal) && pendingCount === 0;
 
       const handoverGate: HandoverGateDossier = {
         status: isEligible ? 'READY FOR HANDOVER' : (criticalTotal > criticalVerified ? 'CRITICAL_PENDING' : 'INSPECTION_REQUIRED'),
@@ -536,7 +539,11 @@ export class InteriorQCHandoverAnalyticsService {
         title: 'Cổng Kiểm Định Nghiệm Thu (Handover Gate)',
         description: isEligible
           ? 'Tất cả hạng mục Critical đã đạt Verified. Đủ điều kiện ký biên bản bàn giao và kích hoạt bảo hành!'
-          : `Còn ${pendingCount} hạng mục tồn đọng cần khắc phục trước khi kích hoạt bàn giao chính thức.`,
+          : !activeProject
+            ? 'Chọn đúng dự án để đánh giá điều kiện bàn giao.'
+            : totalCount === 0
+              ? 'Chưa có bằng chứng kiểm tra QC được lưu cho dự án này.'
+              : `Còn ${pendingCount} hạng mục tồn đọng cần khắc phục trước khi kích hoạt bàn giao chính thức.`,
         criticalVerifiedCount: criticalVerified,
         totalCriticalCount: criticalTotal,
         isEligibleForHandover: isEligible,
@@ -545,18 +552,18 @@ export class InteriorQCHandoverAnalyticsService {
       };
 
       // 7. Project Header & Info
-      const projName = activeProject ? activeProject.name : 'The Horizon Residence';
-      const projCode = (activeProject && (activeProject.code || activeProject.id.slice(0, 8))) || 'INT-2024-001';
-      const projLoc = (activeProject && activeProject.site_address) ? activeProject.site_address : 'Quận 7, TP. Hồ Chí Minh';
+      const projName = activeProject ? activeProject.name : 'Chưa chọn dự án';
+      const projCode = activeProject ? activeProject.code || activeProject.id.slice(0, 8) : '';
+      const projLoc = activeProject?.site_address || 'Chưa có dữ liệu địa điểm';
 
       return {
         projectHeader: {
-          id: activeProject ? activeProject.id : 'NT-2024-001',
+          id: activeProject?.id || '',
           code: projCode,
           name: projName,
           selectorLabel: projName,
           location: projLoc,
-          plannedHandoverDate: (activeProject && activeProject.target_completion_date) ? activeProject.target_completion_date : '15/10/2026',
+          plannedHandoverDate: activeProject?.target_completion_date || 'Chưa có dữ liệu',
           status: isEligible ? 'ready_for_handover' : 'in_progress',
           statusLabel: isEligible ? 'Sẵn sàng bàn giao' : 'Đang nghiệm thu',
           notificationsCount: overdueCount,
@@ -587,13 +594,13 @@ export class InteriorQCHandoverAnalyticsService {
           title: 'Thông tin dự án',
           projectName: projName,
           location: projLoc,
-          scheduledDateFormatted: `Ngày nghiệm thu: ${(activeProject && activeProject.target_completion_date) ? activeProject.target_completion_date : '15/10/2026'}`,
+          scheduledDateFormatted: activeProject?.target_completion_date ? `Ngày nghiệm thu: ${activeProject.target_completion_date}` : 'Chưa có dữ liệu ngày nghiệm thu',
         },
         qualityRoadmap: this.getQualityRoadmap(),
         commitmentBanner: this.getCommitmentBanner(),
       };
-    } catch {
-      return this.getMockQCHandoverOverview();
+    } catch (error) {
+      throw error instanceof Error ? error : new Error('INTERIOR_QC_HANDOVER_SOURCE_UNAVAILABLE');
     }
   }
 

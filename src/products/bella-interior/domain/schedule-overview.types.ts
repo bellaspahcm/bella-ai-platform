@@ -84,11 +84,11 @@ export interface ScheduleAttentionAlert {
 }
 
 export interface ResourceCapacitySummary {
-  readonly readinessPercentage: number;
+  readonly readinessPercentage: number | null;
   readonly readinessLabel: string;
   readonly workingCount: number;
-  readonly availableCount: number;
-  readonly overloadedCount: number;
+  readonly availableCount: number | null;
+  readonly overloadedCount: number | null;
   readonly unassignedCount: number;
 }
 
@@ -111,7 +111,7 @@ export interface TimelineStageItem {
   readonly stageLabel: string;
   readonly startDate: string;
   readonly endDate: string;
-  readonly progressPercent: number;
+  readonly progressPercent: number | null;
   readonly status: 'pending' | 'in_progress' | 'completed';
   readonly colorClass: string;
 }
@@ -121,7 +121,7 @@ export interface ProjectScheduleProgressItem {
   readonly projectName: string;
   readonly projectCode?: string;
   readonly projectThumbnail: string;
-  readonly progressPercent: number;
+  readonly progressPercent: number | null;
   readonly statusLabel: string;
   readonly statusBadgeClass: string;
   readonly progressBarClass: string;
@@ -134,10 +134,11 @@ export interface ProjectScheduleProgressItem {
 
 export interface ResourceStaffItem {
   readonly id: string;
+  readonly userId?: string;
   readonly name: string;
   readonly roleLabel: string;
   readonly taskCount: number;
-  readonly loadPercent: number;
+  readonly loadPercent: number | null;
   readonly isOverloaded: boolean;
   readonly statusLabel: string;
   readonly isRealUser: boolean;

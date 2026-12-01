@@ -251,6 +251,16 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   if (pathname === '/api/interior/boq') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.boqRead;
     if (method === 'POST') {
+      if (body?.action === 'update_status') {
+        const transition = nestedRecord(body, 'transition');
+        if (transition?.targetStatus === 'approved') return INTERIOR_PERMISSIONS.boqApprove;
+        if (transition?.targetStatus === 'locked_for_contract') return INTERIOR_PERMISSIONS.contractCreate;
+        return INTERIOR_PERMISSIONS.boqUpdate;
+      }
+      if (body?.action === 'create_revision') return INTERIOR_PERMISSIONS.boqCreate;
+      if (['add_item', 'update_item', 'delete_item', 'duplicate_item', 'add_zone', 'delete_zone'].includes(String(body?.action))) {
+        return INTERIOR_PERMISSIONS.boqUpdate;
+      }
       const header = nestedRecord(body, 'boq_header') ?? nestedRecord(body, 'header');
       const id = header?.id ?? body?.boq_id ?? body?.id;
       return typeof id === 'string' && id.length > 0
@@ -594,6 +604,10 @@ export async function resolveInteriorContext(
       normalizedPathname === '/api/interior/delivery/site-diary/upload'
       || normalizedPathname === '/api/interior/upload/site-photo'
     ) && request.method.toUpperCase() === 'POST';
+    const isBoqLockAction = new URL(request.url).pathname.replace(/\/+$/, '') === '/api/interior/boq'
+      && request.method.toUpperCase() === 'POST'
+      && scope.body?.action === 'update_status'
+      && nestedRecord(scope.body, 'transition')?.targetStatus === 'locked_for_contract';
 
     const authorizeAnyPermission = async (permissionIds: readonly string[], reasonLabel: string) => {
       const decisions = await Promise.all(
@@ -633,6 +647,11 @@ export async function resolveInteriorContext(
               ],
               'SITE_PHOTO_UPLOAD',
             )
+          : isBoqLockAction
+            ? await authorizeAnyPermission(
+                [INTERIOR_PERMISSIONS.contractCreate, INTERIOR_PERMISSIONS.contractUpdate],
+                'BOQ_CONTRACT_LOCK',
+              )
           : await authorization_helper.authorize({
               permissionId,
               tenantId,

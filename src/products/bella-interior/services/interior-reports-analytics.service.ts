@@ -430,13 +430,17 @@ export class InteriorReportsAnalyticsService {
   ): Promise<ReportsOverviewResponse> {
     const client = supabaseClient as unknown as InteriorQueryClient;
     const [projRes, contractRes, milestoneRes, boqRes, qcRes, warrantyRes] = await Promise.all([
-      client.from<RawInteriorProject & { estimated_budget?: string | number; status?: string }>('interior_projects').select('id, code, name, estimated_budget, status').order('created_at', { ascending: false }),
-      client.from<{ id: string; project_id: string; baseline_contract_value: string | number; current_contract_value: string | number; status: string }>('interior_contracts').select('id, project_id, baseline_contract_value, current_contract_value, status'),
-      client.from<{ id: string; contract_id: string; amount: string | number; collected_amount?: string | number; status: string }>('interior_payment_milestones').select('id, contract_id, amount, collected_amount, status'),
-      client.from<{ project_id: string; total_internal_cost: string | number; status: string }>('interior_boqs').select('project_id, total_internal_cost, status'),
-      client.from<{ id: string; project_id: string; severity: string; status: string }>('interior_qc_punch_list_items').select('id, project_id, severity, status'),
-      client.from<{ id: string; project_id: string; expires_at?: string | null; status: string }>('interior_warranty_certificates').select('id, project_id, expires_at, status'),
+      client.from<RawInteriorProject & { estimated_budget?: string | number; status?: string }>('interior_projects').select('id, code, name, estimated_budget, status').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+      client.from<{ id: string; project_id: string; baseline_contract_value: string | number; current_contract_value: string | number; status: string }>('interior_contracts').select('id, project_id, baseline_contract_value, current_contract_value, status').eq('tenant_id', tenantId),
+      client.from<{ id: string; contract_id: string; amount: string | number; collected_amount?: string | number; status: string }>('interior_payment_milestones').select('id, contract_id, amount, collected_amount, status').eq('tenant_id', tenantId),
+      client.from<{ project_id: string; total_internal_cost: string | number; status: string }>('interior_boqs').select('project_id, total_internal_cost, status').eq('tenant_id', tenantId),
+      client.from<{ id: string; project_id: string; severity: string; status: string }>('interior_qc_punch_list_items').select('id, project_id, severity, status').eq('tenant_id', tenantId),
+      client.from<{ id: string; project_id: string; expires_at?: string | null; status: string }>('interior_warranty_certificates').select('id, project_id, expires_at, status').eq('tenant_id', tenantId),
     ]);
+
+    if ([projRes, contractRes, milestoneRes, boqRes, qcRes, warrantyRes].some((result) => result.error)) {
+      throw new Error('INTERIOR_REPORTS_SOURCE_UNAVAILABLE');
+    }
 
     const projects = Array.isArray(projRes.data) ? projRes.data : [];
     const contracts = Array.isArray(contractRes.data) ? contractRes.data : [];
@@ -451,22 +455,24 @@ export class InteriorReportsAnalyticsService {
       name: p.name,
     }));
 
-    const currentProject = (projectId ? availableProjects.find((p) => p.id === projectId) : undefined)
-      || availableProjects[0]
-      || { id: tenantId, code: 'INTERIOR', name: 'Danh mục dự án Bella Interior' };
+    const currentProject = projectId
+      ? availableProjects.find((project) => project.id === projectId)
+      : availableProjects[0];
+    if (!currentProject) {
+      throw new Error(projectId ? 'INTERIOR_REPORTS_PROJECT_UNAVAILABLE' : 'INTERIOR_REPORTS_NO_PROJECTS');
+    }
 
     const scopedProjects = projectId ? projects.filter((p) => p.id === projectId) : projects;
 
     let totalContractValue = 0;
     let totalCogs = 0;
-    let onTimeProjects = 0;
 
     const projectPerformance: ProjectPerformanceRow[] = scopedProjects.map((p) => {
       const pContracts = contracts.filter((c) => c.project_id === p.id);
       const contractVal = pContracts.reduce(
         (sum, c) => sum + (Number(c.current_contract_value) || Number(c.baseline_contract_value) || 0),
         0,
-      ) || (Number(p.estimated_budget) || 0);
+      );
 
       const contractIds = new Set(pContracts.map((c) => c.id));
       const collectedVal = milestones
@@ -474,45 +480,43 @@ export class InteriorReportsAnalyticsService {
         .reduce((sum, m) => sum + (Number(m.collected_amount) || Number(m.amount) || 0), 0);
 
       const pBoqs = boqs.filter((b) => b.project_id === p.id);
-      const preferredBoq = pBoqs.find((b) => b.status === 'locked_for_contract' || b.status === 'approved') || pBoqs[0];
-      const cogsVal = preferredBoq ? (Number(preferredBoq.total_internal_cost) || 0) : 0;
+      const preferredBoq = pBoqs.find((b) => b.status === 'locked_for_contract' || b.status === 'approved');
+      const cogsVal = preferredBoq ? Number(preferredBoq.total_internal_cost) : null;
 
-      const grossMarginPct = contractVal > 0 && cogsVal > 0
+      const grossMarginPct = contractVal > 0 && cogsVal !== null && cogsVal > 0
         ? Math.round(((contractVal - cogsVal) / contractVal) * 1000) / 10
-        : 0;
+        : null;
 
       totalContractValue += contractVal;
-      totalCogs += cogsVal;
+      if (cogsVal !== null) totalCogs += cogsVal;
       const isDelayed = p.status === 'delayed';
-      if (!isDelayed) onTimeProjects += 1;
-
-      const matCost = Math.round(cogsVal * 0.6);
-      const labCost = Math.max(0, cogsVal - matCost);
 
       return {
         id: p.code || p.id.slice(0, 8),
         name: p.name,
         thumbnailUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
-        contractValueFormatted: this.formatVndCompact(contractVal),
-        materialCostFormatted: this.formatVndCompact(matCost),
-        laborCostFormatted: this.formatVndCompact(labCost),
+        contractValueFormatted: contractVal > 0 ? this.formatVndCompact(contractVal) : 'Chưa có dữ liệu hợp đồng',
+        materialCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
+        laborCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
         collectedFormatted: this.formatVndCompact(collectedVal),
-        grossMarginFormatted: `${grossMarginPct}%`,
-        status: isDelayed ? 'delayed' : 'on_schedule',
-        statusLabel: isDelayed ? 'Chậm tiến độ' : 'Đúng tiến độ',
-        statusBadgeClass: isDelayed
-          ? 'bg-amber-50 text-amber-700 border border-amber-200'
-          : 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-        statusDotClass: isDelayed ? 'bg-amber-500' : 'bg-emerald-500',
+        grossMarginFormatted: grossMarginPct === null ? 'Chưa có BOQ đã duyệt' : `${grossMarginPct}%`,
+        status: isDelayed ? 'delayed' : 'warning',
+        statusLabel: isDelayed ? 'Chậm tiến độ' : 'Chưa đủ dữ liệu tiến độ',
+        statusBadgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
+        statusDotClass: 'bg-amber-500',
       };
     });
 
-    const avgMargin = totalContractValue > 0 && totalCogs > 0
+    const avgMargin = totalContractValue > 0 && totalCogs > 0 && scopedProjects.every((project) =>
+      boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
+    )
       ? Math.round(((totalContractValue - totalCogs) / totalContractValue) * 1000) / 10
-      : 0;
-    const onTimeRate = scopedProjects.length > 0
-      ? Math.round((onTimeProjects / scopedProjects.length) * 1000) / 10
-      : 100;
+      : null;
+    const onTimeRate = 0;
+    const hasQcEvidence = qcItems.some((q) => !projectId || q.project_id === projectId);
+    const hasCogsEvidence = scopedProjects.length > 0 && scopedProjects.every((project) =>
+      boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
+    );
     const criticalOpenQc = qcItems.filter(
       (q) => (!projectId || q.project_id === projectId) && q.severity === 'critical' && q.status !== 'verified',
     ).length;
@@ -548,12 +552,19 @@ export class InteriorReportsAnalyticsService {
         iconBgClass: 'bg-red-100',
       });
     }
+    if (!hasQcEvidence) {
+      managementAlerts.push({
+        id: 'ALERT-QC-UNVERIFIED',
+        level: 'info',
+        message: 'Chưa có bản ghi Punch List trong phạm vi này; chưa thể kết luận tình trạng QC hoặc số lỗi bằng 0.',
+        badgeLabel: 'Chưa xác minh',
+        badgeClass: 'bg-slate-50 text-slate-600 border border-slate-200',
+        iconName: 'info',
+        iconClass: 'text-slate-500',
+        iconBgClass: 'bg-slate-100',
+      });
+    }
 
-    const totalCostBillion = totalCogs / 1_000_000_000;
-    const matShare = totalCogs > 0 ? 55 : 0;
-    const labShare = totalCogs > 0 ? 30 : 0;
-    const otherShare = totalCogs > 0 ? 15 : 0;
-    const circ = 238.76;
 
     return {
       project: {
@@ -572,7 +583,7 @@ export class InteriorReportsAnalyticsService {
       kpis: {
         contractValue: {
           rawValue: totalContractValue,
-          formattedValue: this.formatVndCompact(totalContractValue),
+          formattedValue: totalContractValue > 0 ? this.formatVndCompact(totalContractValue) : 'Chưa có dữ liệu hợp đồng',
           label: 'Tổng giá trị hợp đồng',
           subLabel: `${scopedProjects.length} dự án trong kỳ`,
           subLabelClass: 'text-emerald-600 font-semibold',
@@ -582,10 +593,10 @@ export class InteriorReportsAnalyticsService {
           sparklineType: 'bars',
         },
         grossMargin: {
-          rawValue: avgMargin,
-          formattedValue: `${avgMargin}%`,
+          rawValue: avgMargin ?? 0,
+          formattedValue: avgMargin === null ? 'Chưa có dữ liệu' : `${avgMargin}%`,
           label: 'Biên lợi nhuận gộp TB',
-          subLabel: 'Tính từ BOQ & Hợp đồng thật',
+          subLabel: hasCogsEvidence ? 'Biên dự kiến theo BOQ đã duyệt; chưa gồm chi phí thực tế phát sinh' : 'Chưa có BOQ đã duyệt cho toàn bộ dự án',
           subLabelClass: 'text-slate-500 font-medium',
           iconName: 'percent',
           iconClass: 'text-sky-600',
@@ -594,9 +605,9 @@ export class InteriorReportsAnalyticsService {
         },
         onTimeRate: {
           rawValue: onTimeRate,
-          formattedValue: `${onTimeRate}%`,
+          formattedValue: 'Chưa có dữ liệu tiến độ',
           label: 'Tỷ lệ đúng tiến độ',
-          subLabel: `${onTimeProjects}/${scopedProjects.length} dự án`,
+          subLabel: 'Chưa đối chiếu kế hoạch với tiến độ thực tế',
           subLabelClass: 'text-slate-500 font-medium',
           iconName: 'check-circle',
           iconClass: 'text-amber-500',
@@ -605,11 +616,11 @@ export class InteriorReportsAnalyticsService {
           percentage: onTimeRate,
         },
         punchListErrors: {
-          rawValue: criticalOpenQc,
-          formattedValue: `${criticalOpenQc} lỗi chí mạng`,
+          rawValue: hasQcEvidence ? criticalOpenQc : 'unverified',
+          formattedValue: hasQcEvidence ? `${criticalOpenQc} lỗi chí mạng` : 'Chưa đủ dữ liệu',
           label: 'Lỗi Punch List',
-          subLabel: criticalOpenQc === 0 ? 'Đạt chuẩn ISO' : 'Cần khắc phục',
-          subLabelClass: criticalOpenQc === 0 ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold',
+          subLabel: !hasQcEvidence ? 'Chưa có dữ liệu QC để đánh giá' : criticalOpenQc === 0 ? 'Không có lỗi Critical đang mở' : 'Cần khắc phục',
+          subLabelClass: !hasQcEvidence ? 'text-slate-500 font-semibold' : criticalOpenQc === 0 ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold',
           iconName: 'shield-check',
           iconClass: 'text-purple-600',
           iconBgClass: 'bg-purple-50',
@@ -619,46 +630,24 @@ export class InteriorReportsAnalyticsService {
       trends: {
         title: 'Xu hướng hiệu quả kinh doanh',
         yAxisLabels: ['10B', '8B', '6B', '4B', '2B', '0'],
-        months: [
-          {
-            monthKey: 'current',
-            monthLabel: activePeriod,
-            revenueBillion: Number((totalContractValue / 1_000_000_000).toFixed(2)),
-            revenueFormatted: `${(totalContractValue / 1_000_000_000).toFixed(2)}B`,
-            grossProfitBillion: Number(((totalContractValue - totalCogs) / 1_000_000_000).toFixed(2)),
-            grossProfitFormatted: `${((totalContractValue - totalCogs) / 1_000_000_000).toFixed(2)}B`,
-            marginPercentage: avgMargin,
-            marginFormatted: `${avgMargin}%`,
-            revenueBarHeightPercent: Math.min(100, Math.round((totalContractValue / 10_000_000_000) * 100)),
-            profitBarHeightPercent: Math.min(100, Math.round(((totalContractValue - totalCogs) / 10_000_000_000) * 100)),
-            marginLineTopPercent: Math.max(5, Math.min(95, 100 - avgMargin)),
-          },
-        ],
-        trendlineSvgPoints: '42,105 458,105',
+        months: [],
+        trendlineSvgPoints: '',
       },
       costStructure: {
         title: 'Cơ cấu chi phí',
-        totalCostFormatted: this.formatVndCompact(totalCogs),
-        totalCostSublabel: 'Tổng giá vốn BOQ',
-        items: [
-          { id: 'materials', label: 'Vật tư', percentage: matShare, percentageFormatted: `${matShare}%`, amountBillion: Number((totalCostBillion * 0.55).toFixed(2)), amountFormatted: this.formatVndCompact(totalCogs * 0.55), color: '#3B82F6', dotClass: 'bg-blue-500' },
-          { id: 'labor', label: 'Nhân công', percentage: labShare, percentageFormatted: `${labShare}%`, amountBillion: Number((totalCostBillion * 0.3).toFixed(2)), amountFormatted: this.formatVndCompact(totalCogs * 0.3), color: '#10B981', dotClass: 'bg-emerald-500' },
-          { id: 'other', label: 'Chi phí khác', percentage: otherShare, percentageFormatted: `${otherShare}%`, amountBillion: Number((totalCostBillion * 0.15).toFixed(2)), amountFormatted: this.formatVndCompact(totalCogs * 0.15), color: '#F59E0B', dotClass: 'bg-amber-500' },
-        ],
-        donutSegments: [
-          { strokeDasharray: `${(matShare / 100) * circ} ${circ}`, strokeDashoffset: 0, color: '#3B82F6' },
-          { strokeDasharray: `${(labShare / 100) * circ} ${circ}`, strokeDashoffset: -((matShare / 100) * circ), color: '#10B981' },
-          { strokeDasharray: `${(otherShare / 100) * circ} ${circ}`, strokeDashoffset: -(((matShare + labShare) / 100) * circ), color: '#F59E0B' },
-        ],
+        totalCostFormatted: hasCogsEvidence ? this.formatVndCompact(totalCogs) : 'Chưa có dữ liệu giá vốn',
+        totalCostSublabel: hasCogsEvidence ? 'Giá vốn trong BOQ, chưa phải chi phí thực tế phát sinh' : 'Chưa có dữ liệu giá vốn',
+        items: [],
+        donutSegments: [],
       },
       projectPerformance,
       managementAlerts,
       lifecycleSteps: [
-        { stepNumber: 1, title: '1. Quản lý Chứng thư', iconName: 'file-text', status: 'completed', statusClass: 'text-emerald-700 font-semibold', iconClass: 'bg-emerald-600 text-white' },
-        { stepNumber: 2, title: '2. Tiếp nhận Yêu cầu DV', iconName: 'headset', status: 'completed', statusClass: 'text-emerald-700 font-semibold', iconClass: 'bg-emerald-600 text-white' },
-        { stepNumber: 3, title: '3. Thực hiện Sửa chữa', iconName: 'wrench', status: 'completed', statusClass: 'text-emerald-700 font-semibold', iconClass: 'bg-emerald-600 text-white' },
-        { stepNumber: 4, title: '4. Xác nhận Hoàn thành', iconName: 'check-circle', status: 'completed', statusClass: 'text-emerald-700 font-semibold', iconClass: 'bg-emerald-600 text-white' },
-        { stepNumber: 5, title: '5. Đánh giá Khách hàng', iconName: 'bar-chart', status: 'completed', statusClass: 'text-emerald-700 font-semibold', iconClass: 'bg-emerald-600 text-white' },
+        { stepNumber: 1, title: '1. Quản lý Chứng thư', iconName: 'file-text', status: warranties.length > 0 ? 'completed' : 'unverified', statusClass: warranties.length > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-500 font-semibold', iconClass: warranties.length > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white' },
+        { stepNumber: 2, title: '2. Tiếp nhận Yêu cầu DV', iconName: 'headset', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },
+        { stepNumber: 3, title: '3. Thực hiện Sửa chữa', iconName: 'wrench', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },
+        { stepNumber: 4, title: '4. Xác nhận Hoàn thành', iconName: 'check-circle', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },
+        { stepNumber: 5, title: '5. Đánh giá Khách hàng', iconName: 'bar-chart', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },
       ],
     };
   }

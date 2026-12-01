@@ -188,6 +188,7 @@ export default function CustomersPage() {
   const [newCustomerNotes, setNewCustomerNotes] = useState('');
   const [isSubmittingCustomer, setIsSubmittingCustomer] = useState(false);
   const [customerError, setCustomerError] = useState<string | null>(null);
+  const [customerLoadError, setCustomerLoadError] = useState<string | null>(null);
   const [customerSuccessNotice, setCustomerSuccessNotice] = useState<string | null>(null);
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
@@ -221,6 +222,7 @@ export default function CustomersPage() {
 
   const refreshCustomers = useCallback(async () => {
     setIsLoading(true);
+    setCustomerLoadError(null);
     try {
       // Use the canonical CRM overview route which includes all customers (including lead-only, no project)
       const token = await getAuthToken();
@@ -234,19 +236,24 @@ export default function CustomersPage() {
         if (res.status === 401) {
           console.warn('[CRM] Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.');
         }
+        setCustomerLoadError('Không thể tải danh sách khách hàng từ hệ thống.');
+        setData((prev) => ({ ...prev, customers: [] }));
         return;
       }
       const json = await res.json();
       // CRM route returns: { success, data: { customers, total, kpis, salesFunnel, growthChart } }
       const incomingCustomers: unknown[] = json.data?.customers ?? [];
-      if (!Array.isArray(incomingCustomers)) return;
+      if (!json.success || !Array.isArray(incomingCustomers)) {
+        setCustomerLoadError('Phản hồi danh sách khách hàng không hợp lệ.');
+        setData((prev) => ({ ...prev, customers: [] }));
+        return;
+      }
 
       setData((prev) => {
         const mappedCustomers: CustomerItem[] = incomingCustomers.map(
           (c: any, idx: number) => {
-            const fallback = prev.customers.find((df) => df.id === c.id || df.name === c.name);
-            const avatarFallback = c.avatar || fallback?.avatar || undefined;
-            const managerAvatarFallback = c.managerAvatar || fallback?.managerAvatar || undefined;
+            const avatarFallback = c.avatar || undefined;
+            const managerAvatarFallback = c.managerAvatar || undefined;
             const sourceMap: Record<string, { label: string; cls: string }> = {
               referral:  { label: 'Khách hàng cũ giới thiệu', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
               returning: { label: 'Khách hàng quay lại',      cls: 'bg-green-50 text-green-700 border-green-200' },
@@ -254,14 +261,14 @@ export default function CustomersPage() {
               partner:   { label: 'Showroom / Đối tác',        cls: 'bg-orange-50 text-orange-700 border-orange-200' },
               website:   { label: 'Website / KTS',             cls: 'bg-blue-50 text-blue-700 border-blue-200' },
             };
-            const srcKey = c.source || fallback?.source || 'website';
+            const srcKey = c.source || 'website';
             const srcInfo = sourceMap[srcKey] ?? sourceMap['website'];
             return {
               id: c.id,
-              code: c.code || fallback?.code || `KH-${String(idx + 1).padStart(3, '0')}`,
-              name: c.name || fallback?.name || `Khách hàng ${c.id}`,
+              code: c.code || `KH-${String(idx + 1).padStart(3, '0')}`,
+              name: c.name || `Khách hàng ${c.id}`,
               avatar: avatarFallback,
-              type: c.type || fallback?.type || 'individual',
+              type: c.type || 'individual',
               typeLabel: c.typeLabel || (c.type === 'enterprise' ? 'Doanh nghiệp' : 'Cá nhân'),
               typeBadgeClass: c.typeBadgeClass || (c.type === 'enterprise' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-blue-50 text-blue-700 border-blue-200'),
               source: srcKey,
@@ -283,60 +290,26 @@ export default function CustomersPage() {
                     return genericMatch[1].trim();
                   }
                 }
-                return c.managerName || fallback?.managerName || (c.code?.startsWith('KH-0000') ? '— Chưa phân công —' : 'Trần Văn Quản Lý');
+                return c.managerName || (c.code?.startsWith('KH-0000') ? '— Chưa phân công —' : '— Chưa phân công —');
               })(),
               managerAvatar: managerAvatarFallback,
-              opportunityCount: c.opportunityCount ?? fallback?.opportunityCount ?? 1,
-              projectCount: c.projectCount ?? fallback?.projectCount ?? 0,
-              totalValue: c.totalValue ?? fallback?.totalValue ?? 0,
+              opportunityCount: c.opportunityCount ?? 0,
+              projectCount: c.projectCount ?? 0,
+              totalValue: c.totalValue ?? 0,
               totalValueFormatted: c.totalValueFormatted || (c.totalValue ? `${Number(c.totalValue).toLocaleString('vi-VN')} ₫` : '0 ₫'),
-              debt: c.debt ?? fallback?.debt ?? 0,
+              debt: c.debt ?? 0,
               debtFormatted: c.debtFormatted || (c.debt ? `${Number(c.debt).toLocaleString('vi-VN')} ₫` : '0 ₫'),
-              hasDebt: c.hasDebt ?? fallback?.hasDebt ?? false,
-              lastInteractionDate: c.lastInteractionDate || fallback?.lastInteractionDate || 'Vừa xong',
-              status: c.status || fallback?.status || 'lead',
-              statusLabel: c.statusLabel || fallback?.statusLabel || 'Khách hàng tiềm năng',
-              statusBadgeClass: c.statusBadgeClass || fallback?.statusBadgeClass || 'bg-blue-50 text-blue-700 border-blue-200',
-              tier: c.tier || fallback?.tier || 'standard',
-              createdAt: c.createdAt || fallback?.createdAt,
-              notes: c.notes || fallback?.notes || undefined,
+              hasDebt: c.hasDebt ?? false,
+              lastInteractionDate: c.lastInteractionDate || 'Chưa có dữ liệu',
+              status: c.status || 'lead',
+              statusLabel: c.statusLabel || 'Khách hàng tiềm năng',
+              statusBadgeClass: c.statusBadgeClass || 'bg-blue-50 text-blue-700 border-blue-200',
+              tier: c.tier || 'standard',
+              createdAt: c.createdAt,
+              notes: c.notes || undefined,
             };
           }
         );
-        let localExtras: CustomerItem[] = [];
-        try {
-          if (typeof window !== 'undefined') {
-            const rawLocal = localStorage.getItem('bella_interior_crm_local_customers');
-            if (rawLocal) {
-              const parsed: CustomerItem[] = JSON.parse(rawLocal);
-              // Purge legacy mock customer entries (e.g. cust-001..cust-004) from localStorage
-              localExtras = parsed.filter((loc) => loc && loc.id && !loc.id.startsWith('cust-'));
-            }
-          }
-        } catch {
-          // Ignore localStorage errors
-        }
-
-        const localMap = new Map(localExtras.map((loc) => [loc.id, loc]));
-
-        // Overlay any locally updated status if newer than server
-        const mergedCustomers = mappedCustomers.map((mc) => {
-          const loc = localMap.get(mc.id);
-          if (loc && loc.status && loc.status !== mc.status) {
-            return {
-              ...mc,
-              status: loc.status,
-              statusLabel: loc.statusLabel || mc.statusLabel,
-              statusBadgeClass: loc.statusBadgeClass || mc.statusBadgeClass,
-            };
-          }
-          return mc;
-        });
-
-        const serverIds = new Set(mappedCustomers.map((c) => c.id));
-        const unmergedLocals = localExtras.filter((loc) => !serverIds.has(loc.id));
-        const finalCustomers = [...unmergedLocals, ...mergedCustomers];
-
         return {
           ...prev,
           kpis: json.data?.kpis || prev.kpis,
@@ -346,11 +319,12 @@ export default function CustomersPage() {
           sourceDistribution: json.data?.sourceDistribution || prev.sourceDistribution,
           alerts: json.data?.alerts || prev.alerts,
           actionSuggestion: json.data?.actionSuggestion || prev.actionSuggestion,
-          customers: finalCustomers.length > 0 ? finalCustomers : prev.customers,
+          customers: mappedCustomers,
         };
       });
     } catch {
-      // Retain current state on network error
+      setCustomerLoadError('Lỗi kết nối khi tải danh sách khách hàng.');
+      setData((prev) => ({ ...prev, customers: [] }));
     } finally {
       setIsLoading(false);
     }
@@ -483,18 +457,6 @@ export default function CustomersPage() {
         customers: [optimisticCustomer, ...prev.customers.filter((c) => c.id !== createdCustomer.id)],
       }));
 
-      // Persist in local storage so page reload/refresh never loses freshly created customer
-      try {
-        if (typeof window !== 'undefined') {
-          const rawLocal = localStorage.getItem('bella_interior_crm_local_customers');
-          const existingList: CustomerItem[] = rawLocal ? JSON.parse(rawLocal) : [];
-          const updated = [optimisticCustomer, ...existingList.filter((x) => x.id !== optimisticCustomer.id)];
-          localStorage.setItem('bella_interior_crm_local_customers', JSON.stringify(updated.slice(0, 50)));
-        }
-      } catch {
-        // Ignore localStorage errors
-      }
-
       setCustomerSuccessNotice(`Đã lưu khách hàng "${createdCustomer.name}" (${createdCustomer.code}) thành công!`);
 
       // Refresh from server to ensure perfect synchronization
@@ -514,72 +476,17 @@ export default function CustomersPage() {
   };
 
   const handleUpdateCustomerStatus = async (customerId: string, newStatus: CustomerStatus) => {
-    // 1. Optimistic update in UI state
-    setData((prev) => ({
-      ...prev,
-      customers: prev.customers.map((c) =>
-        c.id === customerId
-          ? {
-              ...c,
-              status: newStatus,
-              statusLabel:
-                newStatus === 'lead' ? 'Khách hàng tiềm năng'
-                : newStatus === 'survey' ? 'Khảo sát & tư vấn'
-                : newStatus === 'quotation' ? 'Báo giá đề xuất'
-                : newStatus === 'negotiating' ? 'Đang đàm phán'
-                : newStatus === 'transacting' ? 'Đang theo dự án'
-                : newStatus === 'completed' ? 'Đã hoàn thành'
-                : newStatus === 'vip' ? 'Khách hàng VIP'
-                : newStatus === 'inactive' ? 'Tạm dừng'
-                : newStatus === 're_engagement' ? 'Chăm sóc lại'
-                : 'Đã gộp',
-              statusBadgeClass:
-                newStatus === 'transacting' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : newStatus === 'survey' ? 'bg-teal-50 text-teal-700 border-teal-200'
-                : newStatus === 'quotation' ? 'bg-amber-50 text-amber-700 border-amber-200'
-                : newStatus === 'vip' ? 'bg-purple-50 text-purple-700 border-purple-200'
-                : newStatus === 'negotiating' ? 'bg-violet-50 text-violet-700 border-violet-200'
-                : newStatus === 'completed' ? 'bg-slate-50 text-slate-700 border-slate-200'
-                : newStatus === 'inactive' ? 'bg-stone-100 text-stone-600 border-stone-300'
-                : newStatus === 're_engagement' ? 'bg-amber-50 text-amber-700 border-amber-200'
-                : 'bg-blue-50 text-blue-700 border-blue-200',
-            }
-          : c
-      ),
-    }));
-
-    // 2. Persist in local storage so page reload/refresh preserves the updated status
     try {
-      if (typeof window !== 'undefined') {
-        const rawLocal = localStorage.getItem('bella_interior_crm_local_customers');
-        const list: CustomerItem[] = rawLocal ? JSON.parse(rawLocal) : [];
-        const target = data.customers.find((c) => c.id === customerId);
-        const exists = list.some((c) => c.id === customerId);
-        const updated = exists
-          ? list.map((c) => c.id === customerId ? { ...c, status: newStatus } : c)
-          : [...list, { ...(target || { id: customerId }), status: newStatus } as CustomerItem];
-        localStorage.setItem('bella_interior_crm_local_customers', JSON.stringify(updated.slice(0, 50)));
-      }
-    } catch {
-      // Ignore localStorage errors
-    }
-
-    // 3. Persist to PostgreSQL database via PATCH
-    try {
-      const targetCustomer = data.customers.find((c) => c.id === customerId);
-      const prevNotes = targetCustomer?.notes || '';
-      const cleanedNotes = prevNotes.replace(/\[Lead stage[^\]]*\]/gi, '').trim();
-      const updatedNotes = cleanedNotes
-        ? `${cleanedNotes} | [Lead stage: ${newStatus}]`
-        : `[Lead stage: ${newStatus}]`;
-
+      const targetCustomer = data.customers.find((customer) => customer.id === customerId);
+      const cleanedNotes = (targetCustomer?.notes || '').replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+      const updatedNotes = cleanedNotes ? `${cleanedNotes} | [Lead stage: ${newStatus}]` : `[Lead stage: ${newStatus}]`;
       const token = await getAuthToken();
-      const patchHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) patchHeaders['Authorization'] = `Bearer ${token}`;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
 
-      await fetch(`/api/interior/crm/customers/${customerId}`, {
+      const response = await fetch(`/api/interior/crm/customers/${customerId}`, {
         method: 'PATCH',
-        headers: patchHeaders,
+        headers,
         body: JSON.stringify({
           status: newStatus,
           tier: newStatus === 'vip' ? 'vip' : undefined,
@@ -587,8 +494,15 @@ export default function CustomersPage() {
           notes: updatedNotes,
         }),
       });
-    } catch {
-      // Non-critical: optimistic update already applied; server sync on next refresh
+      const result = await response.json().catch(() => null) as { success?: boolean; error?: string } | null;
+      if (!response.ok || result?.success !== true) {
+        throw new Error(result?.error || 'Không thể lưu trạng thái khách hàng.');
+      }
+      setCustomerLoadError(null);
+      await refreshCustomers();
+    } catch (error: unknown) {
+      setCustomerLoadError(error instanceof Error ? error.message : 'Không thể cập nhật trạng thái khách hàng.');
+      await refreshCustomers();
     }
   };
 
@@ -690,6 +604,12 @@ export default function CustomersPage() {
           </button>
         </div>
       </div>
+
+      {customerLoadError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+          {customerLoadError}
+        </div>
+      )}
 
       {/* ─── Row 1: 4 KPI Cards ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

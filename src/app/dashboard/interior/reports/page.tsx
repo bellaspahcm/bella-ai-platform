@@ -489,6 +489,11 @@ export default function InteriorReportsAnalyticsPage() {
 
               {/* Chart Plot Area with Grid Lines */}
               <div className="flex-1 relative pb-6 flex flex-col justify-between">
+                {data.trends.months.length === 0 && (
+                  <div role="status" className="absolute inset-0 z-20 flex items-center justify-center bg-white/80 text-xs font-medium text-slate-500">
+                    Chưa có dữ liệu doanh thu theo kỳ đã chọn.
+                  </div>
+                )}
                 {/* 5 Horizontal Grid Lines */}
                 <div className="absolute inset-0 flex flex-col justify-between pointer-events-none pb-6">
                   <div className="w-full border-b border-slate-100" />
@@ -583,6 +588,11 @@ export default function InteriorReportsAnalyticsPage() {
           <div className="flex flex-col sm:flex-row lg:flex-col items-center justify-center gap-6 my-auto py-2">
             {/* SVG Donut */}
             <div className="relative w-40 h-40 flex items-center justify-center shrink-0">
+              {data.costStructure.items.length === 0 && (
+                <div role="status" className="absolute inset-0 z-10 flex items-center justify-center rounded-full bg-white/85 px-5 text-center text-[11px] font-medium text-slate-500">
+                  Chưa có dữ liệu chi phí theo nhóm.
+                </div>
+              )}
               <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
                 {/* Background Ring */}
                 <circle
@@ -796,7 +806,7 @@ export default function InteriorReportsAnalyticsPage() {
             <div className="grid grid-cols-5 gap-2 mt-4 text-center">
               {data.lifecycleSteps.map((step) => (
                 <div key={step.stepNumber} className="flex flex-col items-center group">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs mb-1.5 transition group-hover:scale-105">
+                  <div className={`w-9 h-9 rounded-xl ${step.iconClass} flex items-center justify-center shadow-xs mb-1.5 transition group-hover:scale-105`}>
                     {step.stepNumber === 1 && <FileText className="w-4 h-4" />}
                     {step.stepNumber === 2 && <Headset className="w-4 h-4" />}
                     {step.stepNumber === 3 && <Wrench className="w-4 h-4" />}
@@ -805,6 +815,9 @@ export default function InteriorReportsAnalyticsPage() {
                   </div>
                   <span className="text-[10px] font-semibold text-slate-700 leading-tight">
                     {step.title}
+                  </span>
+                  <span className={`mt-1 text-[9px] ${step.statusClass}`}>
+                    {step.status === 'completed' ? 'Có dữ liệu' : step.status === 'active' ? 'Đang xử lý' : step.status === 'upcoming' ? 'Chưa bắt đầu' : 'Chưa xác minh'}
                   </span>
                 </div>
               ))}
