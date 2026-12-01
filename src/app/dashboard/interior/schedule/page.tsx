@@ -112,11 +112,11 @@ const INITIAL_SCHEDULE_OVERVIEW: ScheduleOverviewResponse = {
   calendarEvents: [],
   attentionAlerts: [],
   resourceCapacity: {
-    readinessPercentage: 0,
-    readinessLabel: 'Sẵn sàng làm việc',
+    readinessPercentage: null,
+    readinessLabel: 'Chưa cấu hình định mức tải',
     workingCount: 0,
-    availableCount: 0,
-    overloadedCount: 0,
+    availableCount: null,
+    overloadedCount: null,
     unassignedCount: 0,
   },
   upcomingTasks: [],
@@ -127,28 +127,8 @@ const INITIAL_SCHEDULE_OVERVIEW: ScheduleOverviewResponse = {
   },
 };
 
-// Canonical Project list for Task creation
-const CANONICAL_PROJECTS = [
-  'Villa Sunrise',
-  'Office Tower',
-  'Skyline Residence',
-  'Tủ bếp & Nội thất rời',
-  'Duplex Aqua Bay',
-  'The Garden Villa',
-  'Penthouse Metropolis',
-];
-
-// Canonical Assignees
-const CANONICAL_ASSIGNEES = [
-  'KTS. Hoàng Long (Thiết kế)',
-  'KTS. Lê Hoàng (Bản vẽ)',
-  'PM. Mai (Quản lý dự án)',
-  'QĐ. Tuấn (Sản xuất)',
-  'PM. Hùng (Nghiệm thu)',
-  'Đội 1 (Lắp đặt)',
-  'Đội 2 (Thi công)',
-  'Đội 3 (Hoàn thiện)',
-];
+interface ScheduleProjectOption { id: string; name: string; code: string }
+interface ScheduleAssigneeOption { id: string; name: string; projectIds: string[] }
 
 // Helper to format ISO timestamp for audit log
 function formatTimestamp(isoStr?: string | null): string {
@@ -178,11 +158,13 @@ export default function SchedulePage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [projectOptions, setProjectOptions] = useState<ScheduleProjectOption[]>([]);
+  const [assigneeOptions, setAssigneeOptions] = useState<ScheduleAssigneeOption[]>([]);
 
   // Form State
   const [formTitle, setFormTitle] = useState('');
-  const [formProject, setFormProject] = useState(CANONICAL_PROJECTS[0]);
-  const [formAssignee, setFormAssignee] = useState(CANONICAL_ASSIGNEES[0]);
+  const [formProjectId, setFormProjectId] = useState('');
+  const [formAssigneeUserId, setFormAssigneeUserId] = useState('');
   const [formCategory, setFormCategory] = useState<ScheduleTaskCategory>('design');
   const [formDayIndex, setFormDayIndex] = useState<number>(0);
   const [formTimeSlotId, setFormTimeSlotId] = useState<string>('slot-1');
@@ -283,6 +265,57 @@ export default function SchedulePage() {
     void fetchSchedule(weekOffset);
   }, [weekOffset, fetchSchedule]);
 
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const token = await getAuthToken();
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const [projectsResult, usersResult] = await Promise.allSettled([
+        fetch('/api/interior/projects', { headers, cache: 'no-store' }),
+        fetch('/api/interior/users', { headers, cache: 'no-store' }),
+      ]);
+      if (!active) return;
+      if (projectsResult.status === 'fulfilled' && projectsResult.value.ok) {
+        const json = await projectsResult.value.json() as { success?: boolean; data?: { projects?: Array<Record<string, unknown>> } };
+        if (json.success && Array.isArray(json.data?.projects)) {
+          const projects = json.data.projects.flatMap((project) =>
+            typeof project.id === 'string' && typeof project.name === 'string'
+              ? [{ id: project.id, name: project.name, code: typeof project.code === 'string' ? project.code : '' }]
+              : [],
+          );
+          setProjectOptions(projects);
+          setFormProjectId((current) => current && projects.some((project) => project.id === current) ? current : '');
+        }
+      }
+      if (usersResult.status === 'fulfilled' && usersResult.value.ok) {
+        const json = await usersResult.value.json() as { success?: boolean; users?: unknown };
+        if (json.success && Array.isArray(json.users)) {
+          const users = json.users.flatMap((user) => {
+            if (typeof user !== 'object' || user === null) return [];
+            const row = user as Record<string, unknown>;
+            if (row.status !== 'active' || typeof row.user_id !== 'string') return [];
+            const roles = Array.isArray(row.roles) ? row.roles : [];
+            const hasTenantRole = roles.some((role) => typeof role === 'object' && role !== null && (role as Record<string, unknown>).scope_type === 'TENANT' && (role as Record<string, unknown>).status === 'ACTIVE');
+            const projectIds = Array.isArray(row.project_ids) ? row.project_ids.filter((id): id is string => typeof id === 'string') : [];
+            if (!hasTenantRole && projectIds.length === 0) return [];
+            const name = typeof row.full_name === 'string' && row.full_name.trim()
+              ? row.full_name.trim()
+              : typeof row.email === 'string' ? row.email : row.user_id;
+            return [{ id: row.user_id, name, projectIds }];
+          });
+          setAssigneeOptions(users);
+        }
+      }
+    })().catch(() => {
+      if (active) {
+        setProjectOptions([]);
+        setAssigneeOptions([]);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
   // Open create modal with pre-selected cell
   const handleOpenCreateWithSlot = (dayIdx: number, slotId: string) => {
     setFormDayIndex(dayIdx);
@@ -300,6 +333,10 @@ export default function SchedulePage() {
       setCreateError('Vui lòng nhập tên công việc');
       return;
     }
+    if (!formProjectId) {
+      setCreateError('Vui lòng chọn dự án từ danh sách hiện có.');
+      return;
+    }
 
     setIsSubmitting(true);
     setCreateError(null);
@@ -311,8 +348,9 @@ export default function SchedulePage() {
 
       const payload = {
         title: formTitle.trim(),
-        projectName: formProject,
-        assignee: formAssignee.split(' (')[0],
+        projectId: formProjectId,
+        assigneeUserId: formAssigneeUserId || undefined,
+        assignee: assigneeOptions.find((user) => user.id === formAssigneeUserId)?.name ?? '',
         category: formCategory,
         dayIndex: formDayIndex,
         timeSlotId: formTimeSlotId,
@@ -332,9 +370,12 @@ export default function SchedulePage() {
         throw new Error(errJson.message || 'Không thể tạo công việc');
       }
 
-      const resJson = await res.json() as { success: boolean; data?: { overview?: ScheduleOverviewResponse } };
-      if (resJson.success && resJson.data?.overview?.kpis) {
+      const resJson = await res.json() as { success?: boolean; error?: string; data?: { overview?: ScheduleOverviewResponse } };
+      if (!resJson.success) throw new Error(resJson.error || 'Máy chủ chưa xác nhận đã lưu công việc.');
+      if (resJson.data?.overview?.kpis) {
         setDataAndPersist(resJson.data.overview);
+      } else {
+        await fetchSchedule(weekOffset);
       }
 
       setIsCreateModalOpen(false);
@@ -425,12 +466,10 @@ export default function SchedulePage() {
         body: JSON.stringify({ taskId: selectedTask.id, status: nextStatus }),
       });
 
-      if (res.ok) {
-        const resJson = (await res.json()) as { success: boolean; data?: { overview?: ScheduleOverviewResponse } };
-        if (resJson.success && resJson.data?.overview?.kpis) {
-          setDataAndPersist(resJson.data.overview);
-        }
-      }
+      const resJson = (await res.json()) as { success?: boolean; error?: string; data?: { overview?: ScheduleOverviewResponse } };
+      if (!res.ok || resJson.success !== true) throw new Error(resJson.error || 'Máy chủ chưa xác nhận cập nhật.');
+      if (resJson.data?.overview?.kpis) setDataAndPersist(resJson.data.overview);
+      else await fetchSchedule(weekOffset);
 
       setToastMessage(
         nextStatus === 'completed'
@@ -439,6 +478,7 @@ export default function SchedulePage() {
       );
       setSelectedTask(null);
     } catch {
+      await fetchSchedule(weekOffset);
       setToastMessage('❌ Không thể cập nhật trạng thái');
     } finally {
       setIsDetailActionLoading(false);
@@ -460,17 +500,16 @@ export default function SchedulePage() {
         headers,
       });
 
-      if (res.ok) {
-        const resJson = await res.json() as { success: boolean; data?: { overview?: ScheduleOverviewResponse } };
-        if (resJson.success && resJson.data?.overview?.kpis) {
-          setDataAndPersist(resJson.data.overview);
-        }
-      }
+      const resJson = await res.json() as { success?: boolean; error?: string; data?: { overview?: ScheduleOverviewResponse } };
+      if (!res.ok || resJson.success !== true) throw new Error(resJson.error || 'Máy chủ chưa xác nhận xóa công việc.');
+      if (resJson.data?.overview?.kpis) setDataAndPersist(resJson.data.overview);
+      else await fetchSchedule(weekOffset);
 
       setToastMessage(`🗑️ Đã xóa công việc "${selectedTask.title}" khỏi lịch.`);
       setSelectedTask(null);
-    } catch {
-      setToastMessage('❌ Không thể xóa công việc');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Không thể xóa công việc';
+      setToastMessage(`❌ ${message}`);
     } finally {
       setIsDetailActionLoading(false);
     }
@@ -560,7 +599,7 @@ export default function SchedulePage() {
             <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center text-blue-600 dark:text-blue-400">
               <Briefcase className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
               {data.kpis.totalTasks.trend}
             </span>
           </div>
@@ -572,27 +611,7 @@ export default function SchedulePage() {
               {data.kpis.totalTasks.label}
             </div>
           </div>
-          <div className="mt-3 h-6 w-full">
-            <svg viewBox="0 0 100 24" className="w-full h-full" preserveAspectRatio="none">
-              <path
-                d="M0 18 Q 20 8, 40 16 T 80 8 T 100 12 L 100 24 L 0 24 Z"
-                fill="url(#blue-kpi-gradient)"
-                opacity="0.3"
-              />
-              <path
-                d="M0 18 Q 20 8, 40 16 T 80 8 T 100 12"
-                fill="none"
-                stroke="#3b82f6"
-                strokeWidth="2"
-              />
-              <defs>
-                <linearGradient id="blue-kpi-gradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3b82f6" />
-                  <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
+          <div className="mt-3 h-6 w-full flex items-center"><span className="text-[10px] text-slate-400">Chưa có chuỗi dữ liệu theo kỳ</span></div>
         </div>
 
         {/* KPI 2: Đã hoàn thành */}
@@ -601,7 +620,7 @@ export default function SchedulePage() {
             <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
               {data.kpis.completedTasks.trend}
             </span>
           </div>
@@ -613,27 +632,7 @@ export default function SchedulePage() {
               {data.kpis.completedTasks.label}
             </div>
           </div>
-          <div className="mt-3 h-6 w-full">
-            <svg viewBox="0 0 100 24" className="w-full h-full" preserveAspectRatio="none">
-              <path
-                d="M0 19 Q 25 10, 50 14 T 100 6 L 100 24 L 0 24 Z"
-                fill="url(#green-kpi-gradient)"
-                opacity="0.3"
-              />
-              <path
-                d="M0 19 Q 25 10, 50 14 T 100 6"
-                fill="none"
-                stroke="#10b981"
-                strokeWidth="2"
-              />
-              <defs>
-                <linearGradient id="green-kpi-gradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
+          <div className="mt-3 h-6 w-full flex items-center"><span className="text-[10px] text-slate-400">Chưa có chuỗi dữ liệu theo kỳ</span></div>
         </div>
 
         {/* KPI 3: Đang thực hiện */}
@@ -642,7 +641,7 @@ export default function SchedulePage() {
             <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
               <Clock className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
               {data.kpis.inProgressTasks.trend}
             </span>
           </div>
@@ -654,27 +653,7 @@ export default function SchedulePage() {
               {data.kpis.inProgressTasks.label}
             </div>
           </div>
-          <div className="mt-3 h-6 w-full">
-            <svg viewBox="0 0 100 24" className="w-full h-full" preserveAspectRatio="none">
-              <path
-                d="M0 16 Q 30 18, 55 10 T 100 8 L 100 24 L 0 24 Z"
-                fill="url(#amber-kpi-gradient)"
-                opacity="0.3"
-              />
-              <path
-                d="M0 16 Q 30 18, 55 10 T 100 8"
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="2"
-              />
-              <defs>
-                <linearGradient id="amber-kpi-gradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
+          <div className="mt-3 h-6 w-full flex items-center"><span className="text-[10px] text-slate-400">Chưa có chuỗi dữ liệu theo kỳ</span></div>
         </div>
 
         {/* KPI 4: Quá hạn */}
@@ -683,7 +662,7 @@ export default function SchedulePage() {
             <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/50 flex items-center justify-center text-rose-600 dark:text-rose-400">
               <AlertTriangle className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
+            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
               {data.kpis.overdueTasks.trend}
             </span>
           </div>
@@ -695,27 +674,7 @@ export default function SchedulePage() {
               {data.kpis.overdueTasks.label}
             </div>
           </div>
-          <div className="mt-3 h-6 w-full">
-            <svg viewBox="0 0 100 24" className="w-full h-full" preserveAspectRatio="none">
-              <path
-                d="M0 17 Q 35 15, 60 7 T 100 11 L 100 24 L 0 24 Z"
-                fill="url(#rose-kpi-gradient)"
-                opacity="0.3"
-              />
-              <path
-                d="M0 17 Q 35 15, 60 7 T 100 11"
-                fill="none"
-                stroke="#f43f5e"
-                strokeWidth="2"
-              />
-              <defs>
-                <linearGradient id="rose-kpi-gradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#f43f5e" />
-                  <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-            </svg>
-          </div>
+          <div className="mt-3 h-6 w-full flex items-center"><span className="text-[10px] text-slate-400">Chưa có chuỗi dữ liệu theo kỳ</span></div>
         </div>
       </div>
 
@@ -1074,7 +1033,7 @@ export default function SchedulePage() {
                 <div>
                   <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <GanttChartSquare className="w-4 h-4 text-blue-600" />
-                    Tiến độ thực hiện theo giai đoạn dự án (Gantt Tracker)
+                    Tình trạng công việc theo nhóm trong tuần đang xem
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Theo dõi tiến độ theo 4 giai đoạn chuẩn (Thiết kế → Sản xuất → Lắp đặt → Nghiệm thu) hoặc theo lịch làm việc chi tiết hàng ngày
@@ -1252,33 +1211,28 @@ export default function SchedulePage() {
                             )}
                           </div>
                           <div className="text-xs text-slate-500 mt-0.5">
-                            Chủ nhiệm: <span className="font-semibold text-slate-700 dark:text-slate-300">{proj.leadArchitect || 'KTS. Nguyễn Kiến Trúc'}</span> • Giai đoạn: <span className="font-semibold text-blue-600 dark:text-blue-400">{proj.currentStage || 'Thi công'}</span>
+                            Chủ nhiệm: <span className="font-semibold text-slate-700 dark:text-slate-300">{proj.leadArchitect || 'Chưa phân công'}</span> • Giai đoạn: <span className="font-semibold text-blue-600 dark:text-blue-400">{proj.currentStage || 'Chưa có dữ liệu'}</span>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2">
                           <span className={`px-2.5 py-1 rounded-xl text-xs font-bold border ${proj.statusBadgeClass}`}>
-                            {proj.statusLabel} ({proj.progressPercent}%)
+                            {proj.statusLabel}{proj.progressPercent === null ? '' : ` (${proj.progressPercent}%)`}
                           </span>
                         </div>
                       </div>
 
                       {/* Overall Progress Bar */}
-                      <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      {proj.progressPercent !== null && <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${proj.progressBarClass}`}
                           style={{ width: `${proj.progressPercent}%` }}
                         />
-                      </div>
+                      </div>}
 
                       {/* 4-Stage Gantt Breakdown */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2">
-                        {(proj.stages || [
-                          { stageKey: 'design', stageLabel: '1. Khảo sát & Bản vẽ 3D', startDate: 'Tuần 1 - 3', endDate: 'Đã hoàn tất', progressPercent: 100, status: 'completed', colorClass: 'bg-blue-500' },
-                          { stageKey: 'workshop', stageLabel: '2. Sản xuất gia công mộc', startDate: 'Tuần 4 - 7', endDate: 'Đang gia công', progressPercent: 75, status: 'in_progress', colorClass: 'bg-purple-500' },
-                          { stageKey: 'site', stageLabel: '3. Lắp đặt hoàn thiện', startDate: 'Tuần 8 - 10', endDate: 'Chuẩn bị mặt bằng', progressPercent: 20, status: 'pending', colorClass: 'bg-sky-500' },
-                          { stageKey: 'handover', stageLabel: '4. Nghiệm thu & Bàn giao', startDate: 'Tuần 11 - 12', endDate: 'Dự kiến 31/12', progressPercent: 0, status: 'pending', colorClass: 'bg-teal-500' },
-                        ]).map((stg) => (
+                        {(proj.stages || []).map((stg) => (
                           <div
                             key={stg.stageKey}
                             className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850/50 space-y-1.5"
@@ -1288,7 +1242,7 @@ export default function SchedulePage() {
                                 {stg.stageLabel}
                               </span>
                               <span className="text-slate-500 font-mono text-[10px]">
-                                {stg.progressPercent}%
+                                {stg.progressPercent === null ? '—' : `${stg.progressPercent}%`}
                               </span>
                             </div>
                             <div className="h-1.5 w-full bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
@@ -1300,7 +1254,7 @@ export default function SchedulePage() {
                                     ? stg.colorClass
                                     : 'bg-slate-300 dark:bg-slate-600'
                                 }`}
-                                style={{ width: `${stg.progressPercent}%` }}
+                                style={{ width: `${stg.progressPercent ?? 0}%` }}
                               />
                             </div>
                             <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono">
@@ -1338,26 +1292,17 @@ export default function SchedulePage() {
                 <div className="flex items-center gap-2 text-xs">
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 text-[10px] font-bold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Tối ưu (&lt; 90%)
+                    Định mức tải chưa cấu hình
                   </span>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 text-[10px] font-bold">
                     <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                    Quá tải (&gt;= 90%)
+                    Không có kết luận tải
                   </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {(data.staffResources || [
-                  { id: '1', name: 'KTS. Hoàng Long', roleLabel: 'Kiến trúc sư trưởng', taskCount: 2, loadPercent: 50, isOverloaded: false, statusLabel: 'Bình thường', isRealUser: true },
-                  { id: '2', name: 'KTS. Lê Hoàng', roleLabel: 'KTS Bản vẽ triển khai', taskCount: 1, loadPercent: 25, isOverloaded: false, statusLabel: 'Bình thường', isRealUser: true },
-                  { id: '3', name: 'PM. Mai', roleLabel: 'Quản lý dự án (PM)', taskCount: 3, loadPercent: 75, isOverloaded: false, statusLabel: 'Bình thường', isRealUser: true },
-                  { id: '4', name: 'QĐ. Tuấn', roleLabel: 'Quản đốc sản xuất xưởng', taskCount: 2, loadPercent: 50, isOverloaded: false, statusLabel: 'Bình thường', isRealUser: false },
-                  { id: '5', name: 'PM. Hùng', roleLabel: 'Giám sát kỹ thuật & Nghiệm thu', taskCount: 1, loadPercent: 25, isOverloaded: false, statusLabel: 'Bình thường', isRealUser: true },
-                  { id: '6', name: 'Đội 1', roleLabel: 'Đội thi công & Lắp đặt công trình', taskCount: 3, loadPercent: 75, isOverloaded: false, statusLabel: 'Bình thường', isRealUser: false },
-                  { id: '7', name: 'Đội 2', roleLabel: 'Đội hoàn thiện sơn bả & thạch cao', taskCount: 0, loadPercent: 0, isOverloaded: false, statusLabel: 'Sẵn sàng', isRealUser: false },
-                  { id: '8', name: 'Đội 3', roleLabel: 'Đội điện nước MEP & phụ kiện', taskCount: 0, loadPercent: 0, isOverloaded: false, statusLabel: 'Sẵn sàng', isRealUser: false },
-                ]).map((staff) => {
+                {(data.staffResources || []).map((staff) => {
                   return (
                     <div
                       key={staff.id}
@@ -1396,7 +1341,9 @@ export default function SchedulePage() {
 
                         <span
                           className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${
-                            staff.isOverloaded
+                            staff.loadPercent === null
+                              ? 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                              : staff.isOverloaded
                               ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300'
                               : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
                           }`}
@@ -1412,14 +1359,14 @@ export default function SchedulePage() {
                             {staff.taskCount > 0 ? (
                               <span className="font-bold text-blue-600 dark:text-blue-400">{staff.taskCount} việc tuần này</span>
                             ) : (
-                              <span>Sẵn sàng nhận việc</span>
+                              <span>Chưa được phân công việc trong tuần</span>
                             )}
                           </span>
                           <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                            Tải: {staff.loadPercent}%
+                            {staff.loadPercent === null ? 'Tải: Chưa xác định' : `Tải: ${staff.loadPercent}%`}
                           </span>
                         </div>
-                        <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        {staff.loadPercent !== null && <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
                               staff.isOverloaded
@@ -1430,7 +1377,7 @@ export default function SchedulePage() {
                             }`}
                             style={{ width: `${staff.loadPercent}%` }}
                           />
-                        </div>
+                        </div>}
                       </div>
                     </div>
                   );
@@ -1536,7 +1483,7 @@ export default function SchedulePage() {
                     />
                     <path
                       className="text-emerald-500"
-                      strokeDasharray={`${data.resourceCapacity.readinessPercentage}, 100`}
+                      strokeDasharray={`${data.resourceCapacity.readinessPercentage ?? 0}, 100`}
                       strokeWidth="3.5"
                       strokeLinecap="round"
                       stroke="currentColor"
@@ -1546,7 +1493,7 @@ export default function SchedulePage() {
                   </svg>
                   <div className="absolute flex flex-col items-center">
                     <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      {data.resourceCapacity.readinessPercentage}%
+                      {data.resourceCapacity.readinessPercentage === null ? '—' : `${data.resourceCapacity.readinessPercentage}%`}
                     </span>
                   </div>
                 </div>
@@ -1572,7 +1519,7 @@ export default function SchedulePage() {
                     Còn thời gian trống
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white">
-                    {data.resourceCapacity.availableCount}
+                    {data.resourceCapacity.availableCount === null ? '—' : data.resourceCapacity.availableCount}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
@@ -1581,7 +1528,7 @@ export default function SchedulePage() {
                     Quá tải
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white">
-                    {data.resourceCapacity.overloadedCount}
+                    {data.resourceCapacity.overloadedCount === null ? '—' : data.resourceCapacity.overloadedCount}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
@@ -1692,7 +1639,7 @@ export default function SchedulePage() {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="font-bold text-[11px] text-slate-900 dark:text-white">
-                      {proj.progressPercent}%
+                      {proj.progressPercent === null ? '—' : `${proj.progressPercent}%`}
                     </span>
                     <span
                       className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold border ${proj.statusBadgeClass}`}
@@ -1702,12 +1649,12 @@ export default function SchedulePage() {
                   </div>
                 </div>
                 {/* Progress bar */}
-                <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                {proj.progressPercent !== null && <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${proj.progressBarClass}`}
                     style={{ width: `${proj.progressPercent}%` }}
                   />
-                </div>
+                </div>}
               </div>
             ))}
           </div>
@@ -1839,13 +1786,14 @@ export default function SchedulePage() {
                     Dự án liên quan
                   </label>
                   <select
-                    value={formProject}
-                    onChange={(e) => setFormProject(e.target.value)}
+                    value={formProjectId}
+                    onChange={(e) => setFormProjectId(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-orange-500"
                   >
-                    {CANONICAL_PROJECTS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
+                    <option value="">Chọn dự án</option>
+                    {projectOptions.map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.code ? `${project.code} · ` : ''}{project.name}
                       </option>
                     ))}
                   </select>
@@ -1856,13 +1804,14 @@ export default function SchedulePage() {
                     Người phụ trách / Đội thợ
                   </label>
                   <select
-                    value={formAssignee}
-                    onChange={(e) => setFormAssignee(e.target.value)}
+                    value={formAssigneeUserId}
+                    onChange={(e) => setFormAssigneeUserId(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-orange-500"
                   >
-                    {CANONICAL_ASSIGNEES.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
+                    <option value="">Chưa phân công</option>
+                    {assigneeOptions.map((assignee) => (
+                      <option key={assignee.id} value={assignee.id}>
+                        {assignee.name}
                       </option>
                     ))}
                   </select>

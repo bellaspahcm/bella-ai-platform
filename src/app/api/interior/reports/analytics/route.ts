@@ -17,7 +17,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   let effectiveProjectId: string | undefined;
   if (projectIdParam) {
     const projectResult = await resolveTenantProject(ctx.supabase, ctx.tenantId, projectIdParam);
-    effectiveProjectId = projectResult.ok ? projectResult.projectId : undefined;
+    if (!projectResult.ok) {
+      return NextResponse.json({ success: false, error: projectResult.error }, {
+        status: projectResult.error === 'PROJECT_NOT_FOUND' ? 404 : 400,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      });
+    }
+    effectiveProjectId = projectResult.projectId;
   }
   try {
     const overview = await InteriorReportsAnalyticsService.getReportsOverview(

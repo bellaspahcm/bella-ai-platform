@@ -26,6 +26,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Unknown finance overview error';
+    if (msg.startsWith('INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE')) {
+      return NextResponse.json({
+        success: false,
+        error: 'INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE',
+        message: msg.replace('INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE: ', ''),
+      }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      });
+    }
     return NextResponse.json(
       { success: false, error: 'INTERIOR_FINANCE_READ_FAILED', message: msg },
       { status: 500 }

@@ -454,6 +454,8 @@ export function InteriorInventoryView() {
       }
     );
   }, [visibleMovementRows]);
+  const hasPeriodMovement = visibleMovementRows.some((row) => row.import_qty > 0 || row.export_qty > 0);
+  const hasOpeningBalance = visibleMovementRows.some((row) => row.opening_qty > 0);
 
   const visibleLogs = useMemo(() => {
     return movementLogs.filter((log) => {
@@ -777,6 +779,11 @@ export function InteriorInventoryView() {
       </div>
 
       {/* ── 4 FINANCIAL INVENTORY KPI CARDS ── */}
+      {!loadingMovement && hasOpeningBalance && !hasPeriodMovement && (
+        <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          Kỳ đang lọc chưa ghi nhận phiếu nhập hoặc xuất kho. Các số đầu kỳ phản ánh tồn hiện có; không được hiểu là phát sinh giao dịch trong kỳ.
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 sm:gap-4">
         <div className="customer-detail-card flex items-center gap-3.5 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-md dark:border-[#3E3A35]/60 dark:bg-[#1C1B19]">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 dark:bg-[#2A2724] dark:text-[#CDBCAB]">

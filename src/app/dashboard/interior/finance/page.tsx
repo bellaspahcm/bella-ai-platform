@@ -96,7 +96,7 @@ export default function InteriorProjectFinancePage() {
     return (
       <div className="min-h-screen bg-slate-50/50 dark:bg-slate-950 flex items-center justify-center p-8">
         <p role="alert" className="max-w-lg text-center text-sm text-slate-600 dark:text-slate-300">
-          Dữ liệu tài chính chưa khả dụng hoặc bạn chưa được cấp quyền đọc.
+          Chưa thể hiển thị P&amp;L, công nợ hoặc dòng tiền đáng tin cậy: giá trị hợp đồng và tổng milestone chưa khớp, còn thiếu nguồn sổ cái đã đối soát. Vui lòng xử lý đối soát trước khi dùng báo cáo tài chính.
         </p>
       </div>
     );

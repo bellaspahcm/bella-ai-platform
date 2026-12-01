@@ -421,7 +421,7 @@ export default function ProductionDashboardPage() {
           Phát lệnh — chưa khả dụng
         </button>
         <Link
-          href="/dashboard/interior/installation"
+          href={selectedProjectId ? `/dashboard/interior/installation?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/installation'}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
         >
           <IconBarChart2 className="w-4 h-4" />

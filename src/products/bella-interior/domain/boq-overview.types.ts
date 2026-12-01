@@ -128,6 +128,8 @@ export interface BOQOverviewResponse {
   readonly audit: BOQVersionAudit;
   readonly status?: BOQStatus;
   readonly versionNumber?: number;
+  readonly boqId?: string;
+  readonly updatedAt?: string;
 }
 
 // ─── Mutation Inputs for BOQ Manual Workspace (Phase 1) ───────────────────────

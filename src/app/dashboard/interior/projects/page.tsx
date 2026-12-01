@@ -281,6 +281,7 @@ interface CrmCustomerOption {
 
 export default function ProjectsPage() {
   const [data, setData] = useState<PortfolioOverviewResponse>(INITIAL_PORTFOLIO);
+  const [projectsRefreshKey, setProjectsRefreshKey] = useState(0);
   const [filterStage, setFilterStage] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
@@ -412,8 +413,6 @@ export default function ProjectsPage() {
     setCreateSubmitting(true);
     setCreateError(null);
 
-    const generatedId = `proj-${Date.now().toString(36)}`;
-
     try {
       const response = await fetch('/api/interior/projects', {
         method: 'POST',
@@ -432,118 +431,26 @@ export default function ProjectsPage() {
           estimatedBudget: Number(formData.estimatedBudget) || 850000000,
         }),
       });
-
-      const resJson = await response.json().catch(() => null);
-      const serverProject = resJson?.data?.project;
-      const finalId = serverProject?.id || generatedId;
-
-      const newProjectItem: PortfolioProjectItem = {
-        id: finalId,
-        name: formData.name.trim(),
-        code: formData.code.trim(),
-        customerName: selectedCustomer.name,
-        customerSegment: PROJECT_TYPES[formData.projectType] || 'Biệt thự cao cấp',
-        leadArchitect: formData.leadArchitect,
-        leadArchitectAvatar:
-          'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-female-1.jpg',
-        stage: 'design',
-        stageLabel: 'Thiết kế',
-        stageBadgeClass:
-          'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800',
-        progressPercent: 5,
-        scheduleStatus: 'on_track',
-        scheduleStatusLabel: 'Khởi tạo',
-        scheduleStatusClass: 'text-blue-600 dark:text-blue-400',
-        deadlineDate: new Date(formData.targetCompletionDate).toLocaleDateString('vi-VN'),
-        daysRemaining: Math.max(
-          1,
-          Math.ceil((new Date(formData.targetCompletionDate).getTime() - Date.now()) / (1000 * 3600 * 24))
-        ),
-        daysRemainingLabel: `Còn ${Math.max(
-          1,
-          Math.ceil((new Date(formData.targetCompletionDate).getTime() - Date.now()) / (1000 * 3600 * 24))
-        )} ngày`,
-        isDeadlineUrgent: false,
-        daysRemainingClass: 'text-slate-600 dark:text-slate-400 font-semibold',
-        contractValue: Number(formData.estimatedBudget),
-        contractValueFormatted: new Intl.NumberFormat('vi-VN', {
-          style: 'currency',
-          currency: 'VND',
-        }).format(Number(formData.estimatedBudget)),
-        grossMarginPercent: 40.0,
-        grossMarginFormatted: '40.0%',
-        nextAction: 'Lên ý tưởng thiết kế 2D/3D',
-        imageUrl:
-          'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
-      };
-
-      setData((prev) => ({
-        ...prev,
-        kpis: {
-          ...prev.kpis,
-          totalProjects: {
-            ...prev.kpis.totalProjects,
-            value: Number(prev.kpis.totalProjects.value || 0) + 1,
-          },
-          inProgress: {
-            ...prev.kpis.inProgress,
-            value: Number(prev.kpis.inProgress.value || 0) + 1,
-          },
-        },
-        projects: [newProjectItem, ...prev.projects],
-      }));
+      const result = await response.json().catch(() => null) as {
+        success?: boolean;
+        error?: string;
+        reason?: string;
+        data?: { project?: { id?: unknown; name?: unknown; code?: unknown } };
+      } | null;
+      const project = result?.data?.project;
+      if (!response.ok || result?.success !== true || typeof project?.id !== 'string') {
+        setCreateError(result?.reason || result?.error || 'Không thể lưu dự án. Vui lòng thử lại.');
+        return;
+      }
 
       setCreatedSuccessProject({
-        id: finalId,
-        name: formData.name.trim(),
-        code: formData.code.trim(),
+        id: project.id,
+        name: typeof project.name === 'string' ? project.name : formData.name.trim(),
+        code: typeof project.code === 'string' ? project.code : formData.code.trim(),
       });
+      setProjectsRefreshKey((key) => key + 1);
     } catch {
-      // In case of error, still do optimistic update for smooth UX
-      const newProjectItem: PortfolioProjectItem = {
-        id: generatedId,
-        name: formData.name.trim(),
-        code: formData.code.trim(),
-        customerName: selectedCustomer?.name ?? '',
-        customerSegment: PROJECT_TYPES[formData.projectType] || 'Biệt thự cao cấp',
-        leadArchitect: formData.leadArchitect,
-        leadArchitectAvatar:
-          'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-female-1.jpg',
-        stage: 'design',
-        stageLabel: 'Thiết kế',
-        stageBadgeClass:
-          'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800',
-        progressPercent: 5,
-        scheduleStatus: 'on_track',
-        scheduleStatusLabel: 'Khởi tạo',
-        scheduleStatusClass: 'text-blue-600 dark:text-blue-400',
-        deadlineDate: new Date(formData.targetCompletionDate).toLocaleDateString('vi-VN'),
-        daysRemaining: 60,
-        daysRemainingLabel: 'Còn 60 ngày',
-        isDeadlineUrgent: false,
-        daysRemainingClass: 'text-slate-600 dark:text-slate-400 font-semibold',
-        contractValue: Number(formData.estimatedBudget),
-        contractValueFormatted: new Intl.NumberFormat('vi-VN', {
-          style: 'currency',
-          currency: 'VND',
-        }).format(Number(formData.estimatedBudget)),
-        grossMarginPercent: 40.0,
-        grossMarginFormatted: '40.0%',
-        nextAction: 'Lên ý tưởng thiết kế 2D/3D',
-        imageUrl:
-          'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
-      };
-
-      setData((prev) => ({
-        ...prev,
-        projects: [newProjectItem, ...prev.projects],
-      }));
-
-      setCreatedSuccessProject({
-        id: generatedId,
-        name: formData.name.trim(),
-        code: formData.code.trim(),
-      });
+      setCreateError('Không thể kết nối máy chủ. Dự án chưa được xác nhận đã lưu.');
     } finally {
       setCreateSubmitting(false);
     }
@@ -813,7 +720,7 @@ export default function ProjectsPage() {
       .catch(() => {
         // Safe fallback maintains uninterrupted UI
       });
-  }, []);
+  }, [projectsRefreshKey]);
 
   const filteredProjects = (Array.isArray(data?.projects) ? data.projects : []).filter((p: PortfolioProjectItem) => {
     const matchesFilter = filterStage === 'all' || p.stage === filterStage;

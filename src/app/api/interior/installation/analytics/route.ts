@@ -65,15 +65,22 @@ export async function GET(request: Request): Promise<NextResponse> {
     const rawProjectId = searchParams.get('projectId');
     const rawRange = searchParams.get('range');
     const range: TimelineRangeKey = rawRange === '14d' || rawRange === 'all' ? rawRange : '7d';
-    const projectId = rawProjectId && validInteriorUuid(rawProjectId) ? rawProjectId : null;
+    if (rawProjectId && !validInteriorUuid(rawProjectId)) {
+      return NextResponse.json({ success: false, error: 'PROJECT_ID_INVALID' }, {
+        status: 400,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      });
+    }
+    const projectId = rawProjectId;
 
     const db = ctx.supabase as unknown as SupabaseClient;
-    const { data: projectRows } = await db
+    const { data: projectRows, error: projectError } = await db
       .from('interior_projects')
       .select('id, code, name, status, created_at, lead_architect_name')
       .eq('tenant_id', ctx.tenantId)
       .neq('status', 'cancelled')
       .order('created_at', { ascending: false });
+    if (projectError) throw new Error('INTERIOR_PROJECT_LOOKUP_FAILED');
 
     const projects: ProjectAnalyticsProjectRow[] = Array.isArray(projectRows)
       ? projectRows.map((p) => ({
@@ -88,8 +95,14 @@ export async function GET(request: Request): Promise<NextResponse> {
 
     const selectedProject = projectId
       ? projects.find((p) => p.id === projectId) ?? null
-      : projects[0] ?? null;
-    const effectiveProjectId = selectedProject?.id ?? projectId;
+      : projects.length === 1 ? projects[0] : null;
+    if (projectId && !selectedProject) {
+      return NextResponse.json({ success: false, error: 'PROJECT_NOT_FOUND' }, {
+        status: 404,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      });
+    }
+    const effectiveProjectId = selectedProject?.id;
 
     const rpc = interiorRbacRpcClient(ctx.supabase);
     const [plansRes, diariesRes] = await Promise.all([

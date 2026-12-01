@@ -147,6 +147,8 @@ export default function AccountingHealthPage() {
       setSummary(accountingData);
       setBusinessSummary(businessData);
     } catch (err: unknown) {
+      setSummary(null);
+      setBusinessSummary(null);
       const message = err instanceof Error ? err.message : 'Không thể tải sức khỏe sổ kế toán.';
       toast.error(message);
     } finally {
@@ -285,32 +287,32 @@ export default function AccountingHealthPage() {
               <MetricCard
                 icon={ShieldCheck}
                 label="Preflight khóa tháng"
-                value={summary?.can_close_month ? 'PASS' : 'BLOCK'}
-                tone={summary?.can_close_month ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}
+                value={summary ? (summary.can_close_month ? 'PASS' : 'BLOCK') : 'N/A'}
+                tone={summary ? (summary.can_close_month ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={Activity}
                 label="Outbox lỗi"
-                value={formatNumber(failedOutbox)}
-                tone={failedOutbox > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}
+                value={summary ? formatNumber(failedOutbox) : 'N/A'}
+                tone={summary ? (failedOutbox > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={Clock}
                 label="Worker gần nhất"
-                value={workerLastRun}
-                tone={workerHasRisk ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}
+                value={summary ? workerLastRun : 'N/A'}
+                tone={summary ? (workerHasRisk ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={FileWarning}
                 label="Bút toán DRAFT"
-                value={formatNumber(summary?.metrics.journal_draft ?? 0)}
-                tone={(summary?.metrics.journal_draft ?? 0) > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}
+                value={summary ? formatNumber(summary.metrics.journal_draft) : 'N/A'}
+                tone={summary ? (summary.metrics.journal_draft > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={AlertTriangle}
                 label="Readiness TT99"
-                value={`${summary?.metrics.readiness_score ?? 0}/100`}
-                tone={(summary?.metrics.readiness_score ?? 0) >= 95 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}
+                value={summary ? `${summary.metrics.readiness_score}/100` : 'N/A'}
+                tone={summary ? (summary.metrics.readiness_score >= 95 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400') : 'text-slate-500'}
               />
             </>
           )}
@@ -390,25 +392,25 @@ export default function AccountingHealthPage() {
               <MetricCard
                 icon={ShieldCheck}
                 label="Điểm dữ liệu"
-                value={`${businessSummary?.score ?? 0}/100`}
-                tone={(businessSummary?.score ?? 0) >= 90 ? 'text-emerald-700 dark:text-emerald-400' : (businessSummary?.score ?? 0) >= 70 ? 'text-amber-700 dark:text-amber-400' : 'text-rose-700 dark:text-rose-400'}
+                value={businessSummary ? `${businessSummary.score}/100` : 'N/A'}
+                tone={businessSummary ? (businessSummary.score >= 90 ? 'text-emerald-700 dark:text-emerald-400' : businessSummary.score >= 70 ? 'text-amber-700 dark:text-amber-400' : 'text-rose-700 dark:text-rose-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={XCircle}
                 label="Lỗi chặn"
-                value={formatNumber(businessSummary?.critical_count ?? 0)}
-                tone={(businessSummary?.critical_count ?? 0) > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}
+                value={businessSummary ? formatNumber(businessSummary.critical_count) : 'N/A'}
+                tone={businessSummary ? (businessSummary.critical_count > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={AlertTriangle}
                 label="Cảnh báo"
-                value={formatNumber(businessSummary?.warning_count ?? 0)}
-                tone={(businessSummary?.warning_count ?? 0) > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}
+                value={businessSummary ? formatNumber(businessSummary.warning_count) : 'N/A'}
+                tone={businessSummary ? (businessSummary.warning_count > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400') : 'text-slate-500'}
               />
               <MetricCard
                 icon={ListChecks}
                 label="Nhóm đã quét"
-                value={formatNumber(businessSummary?.checked_groups ?? 0)}
+                value={businessSummary ? formatNumber(businessSummary.checked_groups) : 'N/A'}
                 tone="text-slate-800 dark:text-[#EFE9E1]"
               />
             </>
@@ -510,6 +512,14 @@ export default function AccountingHealthPage() {
 
           {loading ? (
             <SkeletonTable />
+          ) : !summary ? (
+            <div role="status" className="py-12 text-center">
+              <AlertTriangle className="mx-auto h-10 w-10 text-amber-500" />
+              <p className="mt-3 text-xs font-black uppercase tracking-wider text-slate-700 dark:text-[#EFE9E1]">
+                Chưa xác minh được preflight
+              </p>
+              <p className="mt-1 text-2xs font-medium text-slate-400">Không thể tải đủ nguồn kiểm tra; không dùng trạng thái này để khóa tháng.</p>
+            </div>
           ) : allAttentionChecks.length === 0 ? (
             <div className="py-12 text-center">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
