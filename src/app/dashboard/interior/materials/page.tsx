@@ -116,7 +116,10 @@ export default function InteriorMaterialsPage() {
   // Modals for adding & importing
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [showImportModal, setShowImportModal] = useState<boolean>(false);
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [revisionStatus, setRevisionStatus] = useState<string | null>(null);
+  const [revisionVersion, setRevisionVersion] = useState<number | null>(null);
+  const [materialsError, setMaterialsError] = useState<string | null>(null);
+  const isUnlocked = revisionStatus === 'draft';
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastType, setToastType] = useState<'success' | 'info' | 'error'>('success');
@@ -129,12 +132,12 @@ export default function InteriorMaterialsPage() {
     category: 'wood' as MaterialCategory,
     categoryLabel: 'Gỗ & Bề mặt',
     specDetails: '',
-    roomArea: 'Phòng khách',
+    roomArea: '',
     unit: 'Tấm',
     standard: 'Tiêu chuẩn E1 / TCVN',
     supplyType: 'domestic' as MaterialSupplyType,
     origin: 'Việt Nam',
-    approvedForUse: true,
+    approvedForUse: false,
   });
 
   const [newImageFile, setNewImageFile] = useState<File | null>(null);
@@ -153,9 +156,14 @@ export default function InteriorMaterialsPage() {
   const [specLockApprovedBy, setSpecLockApprovedBy] = useState<string>('Chưa có người duyệt');
   const [isLoadingMaterials, setIsLoadingMaterials] = useState<boolean>(true);
   const [revisionId, setRevisionId] = useState<string | null>(null);
+  const canEdit = isUnlocked && !isLoadingMaterials && !materialsError;
 
   // Fully dynamic KPI metrics calculated via canonical helper (always sums to 100%)
-  const kpiStats = useMemo(() => computeMaterialsKpiStats(materials), [materials]);
+  const kpiStats = useMemo(() => {
+    const base = computeMaterialsKpiStats(materials);
+    const approved = materials.filter(item => item.sampleStatus === 'Hàng mẫu đạt kiểm định xưởng').length;
+    return { ...base, approved, approvalPercent: base.total ? Math.round(approved * 100 / base.total) : 0 };
+  }, [materials]);
 
   const showToast = (msg: string, type: 'success' | 'info' | 'error' = 'success') => {
     setToastMessage(msg);
@@ -235,6 +243,10 @@ export default function InteriorMaterialsPage() {
     selectedProjectRef.current = projectId;
     setMaterials([]);
     setRevisionId(null);
+    setRevisionStatus(null);
+    setRevisionVersion(null);
+    setMaterialsError(null);
+    setShowImportModal(false);
     setActiveModalItem(null);
     setDetailImageFile(null);
     setNewImageFile(null);
@@ -251,11 +263,15 @@ export default function InteriorMaterialsPage() {
     if (!projectId) {
       setMaterials([]);
       setRevisionId(null);
+      setRevisionStatus(null);
+      setRevisionVersion(null);
+      setMaterialsError(null);
       setIsLoadingMaterials(false);
       return;
     }
     const requestId = ++materialsRequest.current;
     setIsLoadingMaterials(true);
+    setMaterialsError(null);
     try {
       const url = `/api/interior/materials?projectId=${encodeURIComponent(projectId)}`;
       const res = await fetch(url, { cache: 'no-store' });
@@ -265,14 +281,15 @@ export default function InteriorMaterialsPage() {
         if (json.success) {
           setRevisionId(json.revisionId ?? null);
           setSpecLockApprovedBy(json.approvedBy || 'Chưa có người duyệt');
-          setIsUnlocked(json.revisionStatus === 'draft');
+          setRevisionStatus(json.revisionStatus ?? null);
+          setRevisionVersion(json.revisionVersion ?? null);
           setMaterials(Array.isArray(json.materials) ? json.materials : []);
           return;
         }
       }
-      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) { setMaterials([]); setRevisionId(null); setIsUnlocked(false); setSpecLockApprovedBy('Chưa có người duyệt'); }
+      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) { setMaterials([]); setRevisionId(null); setRevisionStatus(null); setRevisionVersion(null); setMaterialsError('Không tải được vật liệu. Vui lòng thử lại.'); setSpecLockApprovedBy('Chưa có người duyệt'); }
     } catch {
-      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) { setMaterials([]); setRevisionId(null); setIsUnlocked(false); setSpecLockApprovedBy('Chưa có người duyệt'); }
+      if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) { setMaterials([]); setRevisionId(null); setRevisionStatus(null); setRevisionVersion(null); setMaterialsError('Không tải được vật liệu. Vui lòng thử lại.'); setSpecLockApprovedBy('Chưa có người duyệt'); }
     } finally {
       if (requestId === materialsRequest.current && selectedProjectRef.current === projectId) setIsLoadingMaterials(false);
     }
@@ -299,6 +316,7 @@ export default function InteriorMaterialsPage() {
 
   // Handle Save New Material (persists supplyType, origin, unit, standard to DB)
   const handleSaveMaterial = async () => {
+    if (!canEdit) return;
     if (!selectedProjectId) {
       showToast('Vui lòng chọn dự án trước khi thêm vật tư', 'error');
       return;
@@ -329,7 +347,7 @@ export default function InteriorMaterialsPage() {
           body: JSON.stringify({
             projectId, revisionId, itemCategory: categoryLabel, brand: resolvedBrand,
             code: formItem.code.trim(), name: formItem.name.trim(),
-            colorTone: formItem.roomArea.trim() || 'Toàn bộ công trình', specDescription: resolvedDetails,
+            colorTone: formItem.roomArea.trim() || null, specDescription: resolvedDetails,
             supplyType: formItem.supplyType, origin: resolvedOrigin, unit: resolvedUnit,
             standard: resolvedStandard, approvedForUse: formItem.approvedForUse,
           }),
@@ -356,7 +374,7 @@ export default function InteriorMaterialsPage() {
   };
 
   const handleSaveDetailImage = async () => {
-    if (!activeModalItem || !detailImageFile) return;
+    if (!canEdit || !activeModalItem || !detailImageFile) return;
     const itemId = activeModalItem.id;
     const projectId = selectedProjectId;
     setIsImageUploading(true);
@@ -374,6 +392,7 @@ export default function InteriorMaterialsPage() {
 
   // Handle Excel / CSV Import
   const handleImportExcelData = async () => {
+    if (!canEdit) return;
     if (!selectedProjectId) {
       showToast('Vui lòng chọn dự án trước khi nhập Excel', 'error');
       return;
@@ -420,7 +439,7 @@ export default function InteriorMaterialsPage() {
 
         const origin = cols[4]?.trim() || 'Việt Nam';
         const specDetails = cols[5]?.trim() || 'Quy cách kỹ thuật theo hồ sơ thi công';
-        const roomArea = cols[6]?.trim() || 'Khu vực nội thất';
+        const roomArea = cols[6]?.trim() || '';
         const supplyType = inferMaterialSupplyType(brand, origin);
 
         parsedItems.push({
@@ -432,7 +451,7 @@ export default function InteriorMaterialsPage() {
           specDescription: specDetails,
           origin,
           supplyType,
-          approvedForUse: true,
+          approvedForUse: false,
         });
       }
 
@@ -451,13 +470,14 @@ export default function InteriorMaterialsPage() {
           items: parsedItems,
         }),
       });
-      if (res.ok) {
+      const result = await res.json();
+      if (res.ok && result.success === true) {
         await fetchMaterials(selectedProjectId);
         showToast(`Đã nhập thành công ${parsedItems.length} vật tư từ Excel vào CSDL!`, 'success');
         setShowImportModal(false);
         setImportText('');
       } else {
-        showToast('Không thể nhập dữ liệu Excel vào CSDL.', 'error');
+        showToast(result.message || 'Không thể nhập dữ liệu Excel vào CSDL.', 'error');
       }
     } catch {
       showToast('Có lỗi xảy ra khi đọc dữ liệu bảng tính', 'error');
@@ -468,11 +488,11 @@ export default function InteriorMaterialsPage() {
 
   // Sample CSV template generator
   const handleDownloadCsvTemplate = () => {
-    const csvHeader = 'Mã Spec\tTên vật tư\tThương hiệu\tChủng loại\tXuất xứ\tQuy cách kỹ thuật\tKhu vực áp dụng\n';
+    const csvHeader = 'Mã Spec\tTên vật tư\tThương hiệu\tChủng loại\tXuất xứ\tQuy cách kỹ thuật\tMàu / tông\n';
     const sampleRows = [
-      'SPEC-WD-09\tVán Gỗ Plywood Óc Chó 18mm\tAn Cường\tGỗ & Bề mặt\tViệt Nam\tKhổ 1220x2440x18mm tiêu chuẩn CARB P2\tVách ốp phòng khách\n',
-      'SPEC-ST-05\tĐá Cẩm Thạch Trắng Ý Calacatta\tNhập khẩu Ý\tĐá & Bề mặt\tÝ\tĐộ dày 20mm chống thấm ố 5 lớp\tMặt bàn đảo bếp & Lavabo\n',
-      'SPEC-HW-08\tTay nắm âm tủ nhôm mạ Anode\tHafele\tKim khí & Phụ kiện\tĐức\tMàu xám Titan mờ dài 200mm\tToàn bộ cánh tủ áo\n',
+      'SPEC-WD-09\tVán Gỗ Plywood Óc Chó 18mm\tAn Cường\tGỗ & Bề mặt\tViệt Nam\tKhổ 1220x2440x18mm tiêu chuẩn CARB P2\tNâu óc chó\n',
+      'SPEC-ST-05\tĐá Cẩm Thạch Trắng Ý Calacatta\tNhập khẩu Ý\tĐá & Bề mặt\tÝ\tĐộ dày 20mm chống thấm ố 5 lớp\tTrắng vân xám\n',
+      'SPEC-HW-08\tTay nắm âm tủ nhôm mạ Anode\tHafele\tKim khí & Phụ kiện\tĐức\tMàu xám Titan mờ dài 200mm\tXám titan\n',
     ].join('');
 
     const blob = new Blob([csvHeader + sampleRows], { type: 'text/csv;charset=utf-8;' });
@@ -487,6 +507,8 @@ export default function InteriorMaterialsPage() {
   };
 
   const handleConfirmSample = async (item: MaterialItem) => {
+    if (!canEdit) return;
+    setIsSubmitting(true);
     try {
       const res = await fetch('/api/interior/materials', {
         method: 'POST',
@@ -499,16 +521,17 @@ export default function InteriorMaterialsPage() {
           sampleStatus: 'Hàng mẫu đạt kiểm định xưởng',
         }),
       });
-      if (res.ok) {
+      const result = await res.json();
+      if (res.ok && result.success === true) {
         await fetchMaterials(selectedProjectId);
         showToast(`Đã xác nhận đạt mẫu kiểm định xưởng cho vật tư "${item.name}" (${item.code})!`, 'success');
         setActiveModalItem(null);
       } else {
-        showToast('Không thể cập nhật trạng thái mẫu vật tư.', 'error');
+        showToast(result.message || 'Không thể cập nhật trạng thái mẫu vật tư.', 'error');
       }
     } catch {
       showToast('Lỗi kết nối khi xác nhận mẫu vật tư.', 'error');
-    }
+    } finally { setIsSubmitting(false); }
   };
 
   // Sub-tabs matching the official lifecycle sub-navigation
@@ -661,19 +684,25 @@ export default function InteriorMaterialsPage() {
           {/* Spec Lock Toggle Pill */}
           <button
             type="button"
-            disabled={!revisionId || isSubmitting || isImageUploading}
+            disabled={!selectedProjectId || isLoadingMaterials || Boolean(materialsError) || isSubmitting || isImageUploading || Boolean(revisionId && !['draft', 'approved'].includes(revisionStatus ?? ''))}
             onClick={async () => {
-              if (!revisionId) return;
               const projectId = selectedProjectId;
+              if (!projectId) return;
               setIsSubmitting(true);
               try {
-                const response = await fetch('/api/interior/materials', {
-                  method: 'POST', headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ action: 'toggle_spec_lock', projectId, revisionId, locked: isUnlocked }),
-                });
-                if (!response.ok) throw new Error('Không thể thay đổi trạng thái phiên bản. Vui lòng kiểm tra quyền và điều kiện duyệt.');
+                const response = isUnlocked
+                  ? await fetch('/api/interior/materials', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'toggle_spec_lock', projectId, revisionId, locked: true }),
+                  })
+                  : await fetch('/api/interior/design/revisions', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ projectId, revisionName: `Hồ sơ vật tư R${(revisionVersion ?? 0) + 1}.0`, revisionNumber: `R${(revisionVersion ?? 0) + 1}.0` }),
+                  });
+                const result = await response.json();
+                if (!response.ok || result.success !== true) throw new Error(result.message || (result.error === 'TECHNICAL_DRAWING_REQUIRED' ? 'Cần tải lên ít nhất một bản vẽ kỹ thuật cho revision trước khi duyệt.' : 'Không thể cập nhật revision. Vui lòng kiểm tra quyền và điều kiện duyệt.'));
                 await fetchMaterials(projectId);
-                if (selectedProjectRef.current === projectId) showToast('Đã cập nhật trạng thái phiên bản.', 'success');
+                if (selectedProjectRef.current === projectId) showToast(isUnlocked ? 'Đã duyệt revision.' : 'Đã tạo revision nháp trống. Lịch sử revision đã duyệt được giữ nguyên.', 'success');
               } catch (error) {
                 if (selectedProjectRef.current === projectId) showToast(error instanceof Error ? error.message : 'Không thể cập nhật phiên bản.', 'error');
               } finally { setIsSubmitting(false); }
@@ -683,10 +712,10 @@ export default function InteriorMaterialsPage() {
                 ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20'
                 : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20'
             }`}
-            title="Nhấn để chuyển đổi giữa Khóa Spec và Chế độ Soạn thảo"
+            title={isUnlocked ? "Duyệt revision; cần có bản vẽ kỹ thuật" : "Tạo revision nháp trống; giữ nguyên lịch sử đã duyệt"}
           >
             {isUnlocked ? <Unlock className="w-3.5 h-3.5 text-amber-600" /> : <Lock className="w-3.5 h-3.5 text-emerald-600" />}
-            <span>{isUnlocked ? 'Đang Soạn Thảo (Draft)' : 'Spec Lock Active'}</span>
+            <span>{isUnlocked ? 'Đang Soạn Thảo (Draft)' : revisionStatus === 'approved' || !revisionId ? 'Tạo revision nháp mới' : 'Revision không thể chỉnh sửa'}</span>
           </button>
 
           <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
@@ -727,6 +756,7 @@ export default function InteriorMaterialsPage() {
           {/* Button: Nhập Excel */}
           <button
             type="button"
+            disabled={!canEdit || isSubmitting}
             onClick={() => setShowImportModal(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-semibold border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-all cursor-pointer"
             title="Nhập danh mục hàng loạt từ bảng tính Excel"
@@ -751,6 +781,7 @@ export default function InteriorMaterialsPage() {
           {/* Primary CTA: + Thêm Vật Tư */}
           <button
             type="button"
+            disabled={!canEdit || isSubmitting}
             onClick={() => { setCreatedMaterialId(null); setNewImageFile(null); setShowAddModal(true); }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-bold shadow-xs hover:shadow transition-all cursor-pointer"
             title="Khai báo vật tư chỉ định mới"
@@ -787,7 +818,9 @@ export default function InteriorMaterialsPage() {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {kpiStats.total === 0
+                {materialsError ? 'Chưa tải được hồ sơ vật liệu' : revisionStatus === 'approved'
+                  ? 'Revision đã duyệt — giữ nguyên hồ sơ vật liệu'
+                  : kpiStats.total === 0
                   ? 'Chưa Có Danh Mục Vật Liệu Chỉ Định Cho Dự Án Này'
                   : kpiStats.approved === kpiStats.total && !isUnlocked
                   ? 'Bảng Quy Cách & Chủng Loại Vật Liệu Đã Được Khóa (Spec Lock)'
@@ -800,30 +833,33 @@ export default function InteriorMaterialsPage() {
                     : 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300'
                 }`}
               >
-                {isLoadingMaterials
+                {materialsError ? 'Chưa xác định' : isLoadingMaterials
                   ? 'Đang tải...'
                   : kpiStats.total === 0
                   ? '0 hạng mục'
-                  : `${kpiStats.approvalPercent}% Ký Duyệt (${kpiStats.approved}/${kpiStats.total})`}
+                  : `${kpiStats.approvalPercent}% xác nhận mẫu (${kpiStats.approved}/${kpiStats.total})`}
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              {kpiStats.total === 0
-                ? 'Hãy bấm "+ Thêm Vật Tư" hoặc "Nhập Excel" để khai báo danh mục vật liệu, nguồn cung nội địa/nhập khẩu và trình duyệt mẫu.'
-                : kpiStats.approved === kpiStats.total
-                ? `Toàn bộ ${kpiStats.total} hạng mục vật liệu chính đã được ký duyệt mẫu thực tế. Mọi thay đổi chủng loại vật tư đều phải thông qua thủ tục Addendum hợp đồng.`
-                : `Đã ký duyệt ${kpiStats.approved}/${kpiStats.total} hạng mục vật liệu chính; còn ${kpiStats.total - kpiStats.approved} hạng mục đang chờ xác nhận mẫu hoặc đặt hàng.`}
+              {revisionStatus === 'approved'
+                ? 'Tạo revision nháp mới để khai báo danh mục mới. Revision nháp bắt đầu trống; lịch sử đã duyệt được giữ nguyên.'
+                : isUnlocked
+                ? 'Danh mục thuộc revision nháp mới nhất. Xác nhận mẫu thực tế và duyệt revision là hai thao tác riêng.'
+                : 'Tạo revision nháp để khai báo vật liệu. Chưa có dữ liệu không đồng nghĩa đã duyệt mẫu.'}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3 shrink-0 text-xs">
           <div className="text-right">
-            <span className="text-slate-400 block text-[11px]">Người duyệt mẫu</span>
+            <span className="text-slate-400 block text-[11px]">Người duyệt revision</span>
             <span className="font-bold text-slate-800 dark:text-slate-200">{specLockApprovedBy}</span>
           </div>
         </div>
       </div>
 
+      {materialsError && <div role="alert" className="rounded-xl border border-rose-300 p-4 text-sm">
+        {materialsError} <button type="button" onClick={() => void fetchMaterials(selectedProjectId)}>Thử lại</button>
+      </div>}
       {/* ─── 4 Summary KPI Cards ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
@@ -831,9 +867,9 @@ export default function InteriorMaterialsPage() {
             Tổng Danh Mục Vật Tư
           </span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">{isLoadingMaterials ? '—' : kpiStats.total}</span>
+            <span className="text-2xl font-black text-slate-900 dark:text-white">{isLoadingMaterials || materialsError ? '—' : kpiStats.total}</span>
             <span className="text-xs font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full">
-              {isLoadingMaterials ? '—' : kpiStats.total === 0 ? 'Chưa có dữ liệu' : `${kpiStats.approvalPercent}% đã ký`}
+              {isLoadingMaterials || materialsError ? '—' : kpiStats.total === 0 ? 'Chưa có dữ liệu' : `${kpiStats.approvalPercent}% xác nhận mẫu`}
             </span>
           </div>
           <span className="text-[11px] text-slate-400 block mt-1.5">Bao gồm gỗ, đá, kim khí, thiết bị</span>
@@ -841,10 +877,10 @@ export default function InteriorMaterialsPage() {
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
           <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">
-            Đã Ký Bảng Mẫu Thực Tế
+            Đã Xác Nhận Mẫu Thực Tế
           </span>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{isLoadingMaterials ? '—' : `${kpiStats.approved} / ${kpiStats.total}`}</span>
+            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{isLoadingMaterials || materialsError ? '—' : `${kpiStats.approved} / ${kpiStats.total}`}</span>
             <CheckCircle2 className="w-5 h-5 text-emerald-500" />
           </div>
           <span className="text-[11px] text-slate-400 block mt-1.5">Lưu trữ tại phòng Sample Board xưởng</span>
@@ -865,12 +901,12 @@ export default function InteriorMaterialsPage() {
           </span>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black text-slate-900 dark:text-white">
-              {isLoadingMaterials ? '—' : `${kpiStats.domesticPercent}%`}
+              {isLoadingMaterials || materialsError ? '—' : `${kpiStats.domesticPercent}%`}
             </span>
-            <span className="text-xs font-semibold text-slate-500">{isLoadingMaterials ? '' : `${kpiStats.domestic} danh mục`}</span>
+            <span className="text-xs font-semibold text-slate-500">{isLoadingMaterials || materialsError ? '' : `${kpiStats.domestic} danh mục`}</span>
           </div>
           <span className="text-[11px] text-slate-400 block mt-1.5 truncate">
-            {isLoadingMaterials ? 'Đang tải...' : kpiStats.domesticBrandsSummary}
+            {materialsError ? 'Chưa xác định' : isLoadingMaterials ? 'Đang tải...' : kpiStats.domesticBrandsSummary}
           </span>
         </button>
 
@@ -889,12 +925,12 @@ export default function InteriorMaterialsPage() {
           </span>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
-              {isLoadingMaterials ? '—' : `${kpiStats.importedPercent}%`}
+              {isLoadingMaterials || materialsError ? '—' : `${kpiStats.importedPercent}%`}
             </span>
-            <span className="text-xs font-semibold text-slate-500">{isLoadingMaterials ? '' : `${kpiStats.imported} danh mục`}</span>
+            <span className="text-xs font-semibold text-slate-500">{isLoadingMaterials || materialsError ? '' : `${kpiStats.imported} danh mục`}</span>
           </div>
           <span className="text-[11px] text-slate-400 block mt-1.5 truncate">
-            {isLoadingMaterials ? 'Đang tải...' : kpiStats.importedBrandsSummary}
+            {materialsError ? 'Chưa xác định' : isLoadingMaterials ? 'Đang tải...' : kpiStats.importedBrandsSummary}
           </span>
         </button>
       </div>
@@ -974,7 +1010,7 @@ export default function InteriorMaterialsPage() {
       {!isLoadingMaterials && filteredMaterials.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3 shadow-2xs">
           <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-            {materials.length === 0
+            {materialsError ? 'Chưa thể xác định danh mục vật liệu.' : materials.length === 0
               ? 'Dự án này chưa có danh mục vật liệu chỉ định nào.'
               : 'Không tìm thấy vật tư phù hợp với bộ lọc hiện tại.'}
           </p>
@@ -1000,7 +1036,8 @@ export default function InteriorMaterialsPage() {
               <>
                 <button
                   type="button"
-                  onClick={() => setShowImportModal(true)}
+                  disabled={!canEdit || isSubmitting}
+            onClick={() => setShowImportModal(true)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
@@ -1008,7 +1045,8 @@ export default function InteriorMaterialsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setCreatedMaterialId(null); setNewImageFile(null); setShowAddModal(true); }}
+                  disabled={!canEdit || isSubmitting}
+            onClick={() => { setCreatedMaterialId(null); setNewImageFile(null); setShowAddModal(true); }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-bold cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
@@ -1067,7 +1105,7 @@ export default function InteriorMaterialsPage() {
 
                 <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                    <span>Khu vực:</span>
+                    <span>Màu / tông:</span>
                     <span className="font-medium text-slate-800 dark:text-slate-200 text-right truncate max-w-[160px]">
                       {mat.roomArea}
                     </span>
@@ -1105,7 +1143,7 @@ export default function InteriorMaterialsPage() {
                   <th className="py-3 px-4 whitespace-nowrap">Tên Vật Liệu</th>
                   <th className="py-3 px-4 whitespace-nowrap">Thương Hiệu / Xuất Xứ</th>
                   <th className="py-3 px-4 whitespace-nowrap">Quy Cách Kỹ Thuật</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Khu Vực Ứng Dụng</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Màu / Tông</th>
                   <th className="py-3 px-4 whitespace-nowrap">Trạng Thái Spec</th>
                   <th className="py-3 px-4 text-center whitespace-nowrap">Thao Tác</th>
                 </tr>
@@ -1199,9 +1237,9 @@ export default function InteriorMaterialsPage() {
               </div>
 
               <div className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 p-4">
-                {isUnlocked ? <>
-                  <MaterialImageField file={detailImageFile} onChange={setDetailImageFile} disabled={isImageUploading} />
-                  <button type="button" disabled={!detailImageFile || isImageUploading} onClick={handleSaveDetailImage} className="rounded-xl bg-[#0f4c3a] px-4 py-2 text-white font-semibold disabled:opacity-50">
+                {canEdit ? <>
+                  <MaterialImageField file={detailImageFile} onChange={setDetailImageFile} disabled={isImageUploading || isSubmitting} />
+                  <button type="button" disabled={!canEdit || !detailImageFile || isImageUploading || isSubmitting} onClick={handleSaveDetailImage} className="rounded-xl bg-[#0f4c3a] px-4 py-2 text-white font-semibold disabled:opacity-50">
                     {isImageUploading ? 'Đang tải ảnh...' : activeModalItem.imageUrl ? 'Lưu ảnh thay thế' : 'Tải ảnh vật tư'}
                   </button>
                 </> : <p>Phiên bản thiết kế đã khóa. Ảnh chỉ được bổ sung hoặc thay thế trên phiên bản nháp.</p>}
@@ -1226,7 +1264,7 @@ export default function InteriorMaterialsPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[11px]">Khu vực sử dụng</span>
+                  <span className="text-slate-400 block text-[11px]">Màu / tông</span>
                   <span className="font-bold text-slate-900 dark:text-white">{activeModalItem.roomArea}</span>
                 </div>
                 <div>
@@ -1257,6 +1295,7 @@ export default function InteriorMaterialsPage() {
               </button>
               <button
                 type="button"
+                disabled={!canEdit || isSubmitting || isImageUploading}
                 onClick={() => handleConfirmSample(activeModalItem)}
                 className="px-4 py-2 rounded-xl bg-[#0f4c3a] text-white text-xs font-semibold hover:bg-[#0c3c2e] transition-colors cursor-pointer"
               >
@@ -1298,10 +1337,10 @@ export default function InteriorMaterialsPage() {
 
             {/* Form Body */}
             <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <MaterialImageField file={newImageFile} onChange={setNewImageFile} disabled={isSubmitting || Boolean(revisionId && !isUnlocked)} />
-              {revisionId && !isUnlocked && <p className="text-xs text-slate-500">Phiên bản thiết kế đã khóa. Chỉ có thể tải ảnh trên phiên bản nháp.</p>}
+              <MaterialImageField file={newImageFile} onChange={setNewImageFile} disabled={!canEdit || isSubmitting} />
+              {!canEdit && <p className="text-xs text-slate-500">Phiên bản thiết kế đã khóa. Chỉ có thể tải ảnh trên phiên bản nháp.</p>}
               {createdMaterialId && <p role="status" className="text-xs text-amber-700">Thông tin vật tư đã lưu. Nếu tải ảnh lỗi, bấm Lưu để thử lại ảnh; không tạo thêm vật tư.</p>}
-              <fieldset disabled={isSubmitting || Boolean(createdMaterialId)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <fieldset disabled={!canEdit || isSubmitting || Boolean(createdMaterialId)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
                 {/* Tên vật tư */}
                 <div className="sm:col-span-2">
@@ -1407,14 +1446,14 @@ export default function InteriorMaterialsPage() {
                   />
                 </div>
 
-                {/* Khu vực sử dụng */}
+                {/* Màu / tông */}
                 <div>
                   <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
-                    Khu vực áp dụng
+                    Màu / tông
                   </label>
                   <input
                     type="text"
-                    placeholder="VD: Bàn ăn, Tủ bếp dưới, Vách ốp Master..."
+                    placeholder="VD: Nâu tự nhiên, trắng ngà..."
                     value={formItem.roomArea}
                     onChange={(e) => setFormItem({ ...formItem, roomArea: e.target.value })}
                     className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs focus:ring-2 focus:ring-[#0f4c3a] focus:outline-hidden"
@@ -1473,7 +1512,7 @@ export default function InteriorMaterialsPage() {
                     className="w-4 h-4 rounded text-[#0f4c3a] focus:ring-[#0f4c3a] border-slate-300 dark:border-slate-700"
                   />
                   <label htmlFor="chkSampleApproved" className="text-slate-700 dark:text-slate-300 font-medium cursor-pointer">
-                    Đã ký duyệt mẫu thực tế trên bảng Sample Board (Khóa Spec ngay)
+                    Được chỉ định sử dụng (không thay thế xác nhận mẫu hoặc duyệt revision)
                   </label>
                 </div>
               </fieldset>
@@ -1491,7 +1530,7 @@ export default function InteriorMaterialsPage() {
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={!canEdit || isSubmitting}
                 onClick={handleSaveMaterial}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold disabled:opacity-50 transition-all cursor-pointer"
               >
@@ -1549,7 +1588,7 @@ export default function InteriorMaterialsPage() {
                   </button>
                 </div>
                 <div className="font-mono text-[11px] text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-emerald-100 dark:border-emerald-900/60 overflow-x-auto">
-                  Mã Spec | Tên vật tư | Thương hiệu | Chủng loại | Xuất xứ | Quy cách kỹ thuật | Khu vực áp dụng
+                  Mã Spec | Tên vật tư | Thương hiệu | Chủng loại | Xuất xứ | Quy cách kỹ thuật | Màu / tông
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   💡 Bạn có thể quét chọn các ô trong Excel, bấm <strong>Ctrl+C</strong> và dán thẳng (<strong>Ctrl+V</strong>) vào ô bên dưới.
@@ -1563,7 +1602,7 @@ export default function InteriorMaterialsPage() {
                 </label>
                 <textarea
                   rows={8}
-                  placeholder={`SPEC-WD-09\tVán Gỗ Plywood Óc Chó 18mm\tAn Cường\tGỗ & Bề mặt\tViệt Nam\tKhổ 1220x2440x18mm CARB P2\tVách ốp phòng khách\nSPEC-ST-05\tĐá Cẩm Thạch Trắng Calacatta\tNhập khẩu Ý\tĐá & Bề mặt\tÝ\tDày 20mm chống thấm\tMặt bàn đảo bếp`}
+                  placeholder={`SPEC-WD-09\tVán Gỗ Plywood Óc Chó 18mm\tAn Cường\tGỗ & Bề mặt\tViệt Nam\tKhổ 1220x2440x18mm CARB P2\tNâu óc chó\nSPEC-ST-05\tĐá Cẩm Thạch Trắng Calacatta\tNhập khẩu Ý\tĐá & Bề mặt\tÝ\tDày 20mm chống thấm\tMặt bàn đảo bếp`}
                   value={importText}
                   onChange={(e) => setImportText(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 font-mono text-[11px] focus:ring-2 focus:ring-[#0f4c3a] focus:outline-hidden"
@@ -1582,7 +1621,7 @@ export default function InteriorMaterialsPage() {
               </button>
               <button
                 type="button"
-                disabled={isSubmitting || !importText.trim()}
+                disabled={!canEdit || isSubmitting || !importText.trim()}
                 onClick={handleImportExcelData}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold disabled:opacity-50 transition-all cursor-pointer"
               >

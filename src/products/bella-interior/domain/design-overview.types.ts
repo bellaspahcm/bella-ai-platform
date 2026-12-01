@@ -92,6 +92,7 @@ export interface DesignDocumentItem {
 }
 
 export interface DesignMaterialItem {
+  readonly imageAvailability?: 'available' | 'missing' | 'unavailable';
   readonly id: string;
   readonly name: string; // e.g. "Veneer Óc Chó Bắc Mỹ"
   readonly code: string; // e.g. "Code: MS-440 EV"
@@ -153,6 +154,10 @@ export interface CreateDesignDocumentInput {
 }
 
 export interface DesignStudioOverviewResponse {
+  readonly revisionView?: 'operational' | 'revision';
+  readonly assetRevisionStatus?: string | null;
+  readonly assetRevisionNumber?: number | null;
+  readonly assetRevisionId?: string | null;
   readonly tenantId: string;
   readonly project: DesignProjectHeader;
   readonly versionLock: DesignVersionLockInfo;
@@ -164,6 +169,8 @@ export interface DesignStudioOverviewResponse {
   readonly materials: readonly DesignMaterialItem[];
   readonly materialAudit: DesignMaterialAudit;
   readonly availableVersions: readonly {
+    readonly id?: string;
+    readonly isLatest?: boolean;
     readonly versionNumber: string;
     readonly status: string;
     readonly isCurrent: boolean;

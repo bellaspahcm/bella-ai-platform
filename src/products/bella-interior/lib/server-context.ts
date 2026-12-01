@@ -225,6 +225,7 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
     if (method === 'GET') return INTERIOR_PERMISSIONS.designRead;
     if (method === 'POST') return INTERIOR_PERMISSIONS.designUpdate;
   }
+  if (/^\/api\/interior\/design\/files\/[^/]+\/[^/]+$/.test(pathname) && method === 'GET') return INTERIOR_PERMISSIONS.designRead;
   if (pathname === '/api/interior/design') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.designRead;
     if (method === 'POST') {
@@ -232,7 +233,7 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
         ? INTERIOR_PERMISSIONS.designApprove
         : INTERIOR_PERMISSIONS.designCreate;
     }
-    if (method === 'PATCH') return INTERIOR_PERMISSIONS.designUpdate;
+    if (method === 'PATCH' || method === 'DELETE') return INTERIOR_PERMISSIONS.designUpdate;
   }
   if (pathname === '/api/interior/design/drawings' && method === 'GET') {
     return INTERIOR_PERMISSIONS.designRead;

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { interiorMutationRow, interiorRbacRpcClient, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
+import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
+import { buildDesignCatalogue } from '@/products/bella-interior/lib/design-catalogue';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +62,24 @@ export async function GET(request: Request): Promise<NextResponse> {
   const projects = data.filter((value): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value),
   );
+  if (new URL(request.url).searchParams.get('includeDesignSummary') === 'true') {
+    try {
+      const visibleProjects = projects.filter(p => validInteriorUuid(p.id));
+      const summaries = await new SupabaseInteriorRepository(ctx.supabase).listDesignRevisionPortfolioSummaries(
+        ctx.tenantId, visibleProjects.map(p => String(p.id)),
+      );
+      const summaryIds = new Set(summaries.map(summary => summary.projectId));
+      if (summaryIds.size !== visibleProjects.length || summaries.length !== visibleProjects.length
+        || visibleProjects.some(project => !summaryIds.has(String(project.id)))) {
+        throw new Error('INCOMPLETE_DESIGN_SUMMARY');
+      }
+      return NextResponse.json({ success: true, data: {
+        projects: buildDesignCatalogue(visibleProjects, summaries), total: visibleProjects.length, tenantId: ctx.tenantId,
+      } }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    } catch {
+      return NextResponse.json({ success: false, error: 'INTERIOR_DESIGN_CATALOGUE_READ_FAILED' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+  }
   return NextResponse.json({ success: true, data: { projects, total: projects.length } }, {
     headers: { 'Cache-Control': 'no-store, max-age=0' },
   });

@@ -37,8 +37,7 @@ export async function normalizeMaterialImage(buffer: Buffer, mime: string): Prom
   }
 }
 
-/** Product-local private R2 access. No CDN URL or public-bucket fallback. */
-async function privateR2Request(method: 'GET' | 'PUT' | 'DELETE', key: string, buffer?: Buffer): Promise<Response> {
+function privateR2Config() {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
   if (Boolean(process.env.R2_PRIVATE_ACCESS_KEY_ID?.trim()) !== Boolean(process.env.R2_PRIVATE_SECRET_ACCESS_KEY?.trim())) throw new MaterialImageError('R2_PRIVATE_STORAGE_NOT_CONFIGURED', 503);
   const accessKeyId = process.env.R2_PRIVATE_ACCESS_KEY_ID?.trim() || process.env.R2_ACCESS_KEY_ID?.trim();
@@ -49,7 +48,16 @@ async function privateR2Request(method: 'GET' | 'PUT' | 'DELETE', key: string, b
     || bucket === (process.env.R2_BUCKET_NAME?.trim() || 'bella-production')) {
     throw new MaterialImageError('R2_PRIVATE_STORAGE_NOT_CONFIGURED', 503);
   }
-  if (!KEY_PATTERN.test(key)) throw new MaterialImageError('INVALID_IMAGE_KEY', 400);
+  return { accountId, accessKeyId, secretAccessKey, bucket };
+}
+
+const DESIGN_EXTENSIONS = 'webp|pdf|dwg|dxf|doc|docx|zip';
+const DESIGN_KEY_PATTERN = new RegExp(`^interior/design-files/${UUID}/${UUID}/${UUID}/${UUID}\\.(${DESIGN_EXTENSIONS})$`);
+
+/** Private transport only accepts one of the two closed Product namespaces. */
+async function privateR2Request(method: 'GET' | 'PUT' | 'DELETE', key: string, buffer?: Buffer, designContentType?: string): Promise<Response> {
+  const { accountId, accessKeyId, secretAccessKey, bucket } = privateR2Config();
+  if (designContentType ? !DESIGN_KEY_PATTERN.test(key) : !KEY_PATTERN.test(key)) throw new MaterialImageError('INVALID_IMAGE_KEY', 400);
   const hash = (data: string | Buffer) => crypto.createHash('sha256').update(data).digest('hex');
   const hmac = (secret: string | Buffer, data: string) => crypto.createHmac('sha256', secret).update(data).digest();
   const host = `${accountId}.r2.cloudflarestorage.com`;
@@ -59,7 +67,7 @@ async function privateR2Request(method: 'GET' | 'PUT' | 'DELETE', key: string, b
   const payloadHash = hash(buffer ?? '');
   const headers: Record<string, string> = {
     'cache-control': 'private, no-store',
-    ...(method === 'PUT' ? { 'content-type': 'image/webp' } : {}),
+    ...(method === 'PUT' ? { 'content-type': designContentType ?? 'image/webp' } : {}),
     host,
     'x-amz-content-sha256': payloadHash,
     'x-amz-date': amzDate,
@@ -87,3 +95,44 @@ async function privateR2Request(method: 'GET' | 'PUT' | 'DELETE', key: string, b
 export async function uploadMaterialImage(key: string, buffer: Buffer): Promise<void> { await privateR2Request('PUT', key, buffer); }
 export async function deleteMaterialImage(key: string): Promise<void> { await privateR2Request('DELETE', key); }
 export async function readMaterialImage(key: string): Promise<Response> { return privateR2Request('GET', key); }
+
+
+export function designFileKey(tenantId: string, projectId: string, revisionId: string, blobId: string, extension: string): string {
+  const key = `interior/design-files/${tenantId}/${projectId}/${revisionId}/${blobId}.${extension}`;
+  if (!DESIGN_KEY_PATTERN.test(key)) throw new MaterialImageError('INVALID_DESIGN_FILE_SCOPE', 400);
+  return key;
+}
+export async function uploadPrivateDesignFile(key: string, buffer: Buffer, contentType: string): Promise<void> {
+  if (!DESIGN_KEY_PATTERN.test(key) || !['image/webp','application/pdf','application/acad','application/dxf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/zip'].includes(contentType)) throw new MaterialImageError('INVALID_DESIGN_FILE_KEY', 400);
+  await privateR2Request('PUT', key, buffer, contentType);
+}
+export async function deletePrivateDesignFile(key: string): Promise<void> {
+  if (!DESIGN_KEY_PATTERN.test(key)) throw new MaterialImageError('INVALID_DESIGN_FILE_KEY', 400);
+  await privateR2Request('DELETE', key, undefined, 'application/octet-stream');
+}
+
+/** Signed GET expires after 60 seconds; only stable authenticated app references are persisted. */
+export function presignPrivateDesignFile(key: string, filename: string): string {
+  if (!DESIGN_KEY_PATTERN.test(key) || !/^[a-z0-9-]{1,80}\.(webp|pdf|dwg|dxf|doc|docx|zip)$/.test(filename) || !key.endsWith(`.${filename.split('.').pop()}`)) throw new MaterialImageError('INVALID_DESIGN_FILE_KEY', 400);
+  const { accountId, accessKeyId, secretAccessKey, bucket } = privateR2Config();
+  const hmac = (secret: string | Buffer, value: string) => crypto.createHmac('sha256', secret).update(value).digest();
+  const hash = (value: string) => crypto.createHash('sha256').update(value).digest('hex');
+  const encode = (value: string) => encodeURIComponent(value).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const date = amzDate.slice(0, 8);
+  const scope = `${date}/auto/s3/aws4_request`;
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const uri = `/${bucket}/${key}`;
+  const inline = filename.endsWith('.webp');
+  const query = Object.entries({
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${accessKeyId}/${scope}`,
+    'X-Amz-Date': amzDate, 'X-Amz-Expires': '60', 'X-Amz-SignedHeaders': 'host',
+    'response-content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${filename}"`,
+    'response-content-type': inline ? 'image/webp' : 'application/octet-stream',
+    'response-cache-control': 'private, no-store',
+  }).map(([name, value]) => [encode(name), encode(value)]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, value]) => `${name}=${value}`).join('&');
+  const canonical = `GET\n${uri}\n${query}\nhost:${host}\n\nhost\nUNSIGNED-PAYLOAD`;
+  const signingKey = hmac(hmac(hmac(hmac(`AWS4${secretAccessKey}`, date), 'auto'), 's3'), 'aws4_request');
+  const signature = crypto.createHmac('sha256', signingKey).update(`AWS4-HMAC-SHA256\n${amzDate}\n${scope}\n${hash(canonical)}`).digest('hex');
+  return `https://${host}${uri}?${query}&X-Amz-Signature=${signature}`;
+}

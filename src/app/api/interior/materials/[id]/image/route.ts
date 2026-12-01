@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { interiorRbacRpcClient, isInteriorRbacRecord, type InteriorRbacRpcError, type InteriorRbacRpcResponse } from '@/products/bella-interior/lib/rbac-api';
 import { resolveInteriorContext, requestedProjectScope } from '@/products/bella-interior/lib/server-context';
 import {
   MaterialImageError, MATERIAL_IMAGE_MAX_BYTES, normalizeMaterialImage,
@@ -9,17 +10,16 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Cookie, Authorization' };
-type Row = Record<string, unknown>;
-type Result = { data: Row | null; error: { code?: string } | null };
-interface Query {
-  eq(column: string, value: unknown): Query;
-  is(column: string, value: null): Query;
-  select(columns: string): Query;
-  maybeSingle(): Promise<Result>;
-}
-interface Table { select(columns: string): Query; update(values: Row): Query }
-interface ImageDatabase { from(name: string): Table }
 type RouteParams = { params: Promise<{ id: string }> };
+
+function databaseError(error: InteriorRbacRpcError): MaterialImageError {
+  if (error.code === '42501' || error.message?.includes('AuthorizationViolation')) return new MaterialImageError('INTERIOR_PERMISSION_DENIED', 403);
+  if (error.code === 'P0002') return new MaterialImageError('MATERIAL_NOT_FOUND', 404);
+  if (error.code === '23514') return new MaterialImageError('MATERIAL_IMAGE_REVISION_LOCKED', 409);
+  if (error.code === '23505' || error.code === '40001' || error.code === '40P01') return new MaterialImageError('IMAGE_SAVE_CONFLICT', 409);
+  if (error.code?.startsWith('22')) return new MaterialImageError('INVALID_MATERIAL_IMAGE_INPUT', 422);
+  return new MaterialImageError('MATERIAL_IMAGE_UNAVAILABLE', 503);
+}
 
 function failure(error: unknown) {
   const known = error instanceof MaterialImageError;
@@ -28,22 +28,22 @@ function failure(error: unknown) {
 
 async function resolveMaterial(request: Request, params: RouteParams) {
   const ctx = await resolveInteriorContext(request);
-  if (!ctx.ok) return { response: ctx.response };
+  if (!ctx.ok) {
+    for (const [name, value] of Object.entries(PRIVATE_HEADERS)) ctx.response.headers.set(name, value);
+    return { response: ctx.response };
+  }
   const scope = await requestedProjectScope(request);
   if (scope.status !== 'OK' || !scope.projectId) throw new MaterialImageError('PROJECT_ID_REQUIRED', 400);
   const { id } = await params.params;
   if (!UUID.test(id)) throw new MaterialImageError('MATERIAL_NOT_FOUND', 404);
-  const db = ctx.supabase as unknown as ImageDatabase;
-  const material = await db.from('interior_design_material_specs').select('id, revision_id, image_object_key')
-    .eq('tenant_id', ctx.tenantId).eq('id', id).maybeSingle();
-  if (material.error) throw new MaterialImageError('MATERIAL_READ_FAILED', 500);
-  if (!material.data || typeof material.data.revision_id !== 'string') throw new MaterialImageError('MATERIAL_NOT_FOUND', 404);
-  const revision = await db.from('interior_design_revisions').select('id, project_id, status')
-    .eq('tenant_id', ctx.tenantId).eq('id', material.data.revision_id).maybeSingle();
-  if (revision.error) throw new MaterialImageError('MATERIAL_READ_FAILED', 500);
-  if (!revision.data || typeof revision.data.project_id !== 'string') throw new MaterialImageError('MATERIAL_NOT_FOUND', 404);
-  if (scope.projectId !== revision.data.project_id) throw new MaterialImageError('MATERIAL_NOT_FOUND', 404);
-  return { ctx, db, id, material: material.data, revision: revision.data, projectId: revision.data.project_id };
+  const db = interiorRbacRpcClient(ctx.supabase);
+  let material: InteriorRbacRpcResponse;
+  try { material = await db.rpc('interior_read_material_spec', { p_project_id: scope.projectId, p_material_id: id, p_code: null, p_for_write: request.method === 'POST' }); }
+  catch { throw new MaterialImageError('MATERIAL_READ_FAILED', 503); }
+  if (material.error) throw databaseError(material.error);
+  if (material.data === null) throw new MaterialImageError('MATERIAL_NOT_FOUND', 404);
+  if (!isInteriorRbacRecord(material.data) || material.data.id !== id || typeof material.data.revision_id !== 'string' || material.data.project_id !== scope.projectId) throw new MaterialImageError('MATERIAL_READ_FAILED', 503);
+  return { ctx, db, id, material: material.data, projectId: scope.projectId };
 }
 
 async function limitedBody(stream: ReadableStream<Uint8Array> | null, limit: number): Promise<Buffer> {
@@ -86,8 +86,8 @@ export async function POST(request: Request, params: RouteParams): Promise<Respo
     if (!contentType.toLowerCase().startsWith('multipart/form-data;')) throw new MaterialImageError('IMAGE_FILE_REQUIRED', 400);
     const resolved = await resolveMaterial(request, params);
     if (resolved.response) return resolved.response;
-    const { ctx, db, material, revision, projectId, id } = resolved;
-    if (revision.status !== 'draft') throw new MaterialImageError('MATERIAL_IMAGE_REVISION_LOCKED', 409);
+    const { ctx, db, material, projectId, id } = resolved;
+    if (material.status !== 'draft') throw new MaterialImageError('MATERIAL_IMAGE_REVISION_LOCKED', 409);
     const maxBody = MATERIAL_IMAGE_MAX_BYTES + 64 * 1024;
     const declaredLength = Number(request.headers.get('content-length'));
     if (declaredLength > maxBody) throw new MaterialImageError('IMAGE_SIZE_INVALID', 413);
@@ -101,15 +101,19 @@ export async function POST(request: Request, params: RouteParams): Promise<Respo
     const key = materialImageKey(ctx.tenantId, projectId, id);
     await uploadMaterialImage(key, normalized);
     uploadedKey = key;
-    let update = db.from('interior_design_material_specs').update({ image_object_key: key })
-      .eq('tenant_id', ctx.tenantId).eq('id', id).eq('revision_id', material.revision_id);
-    update = typeof material.image_object_key === 'string' ? update.eq('image_object_key', material.image_object_key) : update.is('image_object_key', null);
-    const saved = await update.select('id').maybeSingle();
-    if (saved.error || !saved.data) {
-      // A transport failure may hide a committed DB update: never delete its object.
-      cleanupSafe = !saved.error || /^(22|23|42)[0-9A-Z]{3}$/.test(saved.error.code ?? '');
+    // Only a definite SQL rollback or explicit CAS conflict permits deleting this upload.
+    let saved: InteriorRbacRpcResponse;
+    try {
+      saved = await db.rpc('interior_set_material_image', { p_project_id: projectId, p_material_id: id, p_expected_key: material.image_object_key ?? null, p_new_key: key });
+    } catch { throw new MaterialImageError('IMAGE_SAVE_UNCERTAIN', 503); }
+    if (saved.error) {
+      cleanupSafe = /^(22|23|42)[0-9A-Z]{3}$/.test(saved.error.code ?? '') || ['P0002', '40001', '40P01'].includes(saved.error.code ?? '');
       if (!cleanupSafe) throw new MaterialImageError('IMAGE_SAVE_UNCERTAIN', 503);
-      throw new MaterialImageError(saved.error?.code === '23514' ? 'MATERIAL_IMAGE_REVISION_LOCKED' : 'IMAGE_SAVE_CONFLICT', 409);
+      throw databaseError(saved.error);
+    }
+    if (!isInteriorRbacRecord(saved.data) || saved.data.status !== 'COMMITTED') {
+      cleanupSafe = isInteriorRbacRecord(saved.data) && saved.data.status === 'CONFLICT';
+      throw new MaterialImageError(cleanupSafe ? 'IMAGE_SAVE_CONFLICT' : 'IMAGE_SAVE_UNCERTAIN', cleanupSafe ? 409 : 503);
     }
     persisted = true;
     if (typeof material.image_object_key === 'string' && isMaterialImageKey(material.image_object_key, ctx.tenantId, projectId, id)) {
