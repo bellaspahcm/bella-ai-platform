@@ -41,6 +41,22 @@ describe('Public customer handover acceptance API', () => {
     mockBucket.remove.mockResolvedValue({ error: null });
   });
 
+  it('rejects a stale clean QC result and removes the uncommitted signature', async () => {
+    mockServiceClient.rpc.mockResolvedValueOnce({
+      data: null, error: { message: 'INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED' },
+    });
+    const form = new FormData();
+    form.append('decision', 'approved');
+    form.append('signature', new File(['%PDF-1.7\nsigned'], 'handover.pdf', { type: 'application/pdf' }));
+    const response = await POST(new Request(
+      `https://bella.example/api/interior/delivery/handover/acceptances/${mockApprovalId}?token=${token}`,
+      { method: 'POST', body: form },
+    ), { params: Promise.resolve({ approvalId: mockApprovalId }) });
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toBe('INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED');
+    expect(mockBucket.remove).toHaveBeenCalledWith([expect.any(String)]);
+  });
+
   it('requires a signature artifact before accepting a handover', async () => {
     const form = new FormData();
     form.append('decision', 'approved');

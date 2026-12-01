@@ -3,7 +3,7 @@ import { resolveInteriorContext } from '@/products/bella-interior/lib/server-con
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { InteriorAcceptanceService } from '@/products/bella-interior/services/interior-acceptance.service';
 import { validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
-import type { AcceptanceSessionType } from '@/products/bella-interior/domain/acceptance-handover.types';
+import type { AcceptanceSessionType, InspectionResult } from '@/products/bella-interior/domain/acceptance-handover.types';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +13,12 @@ const VALID_SESSION_TYPES = new Set<AcceptanceSessionType>([
   'DELIVERY_BATCH',
   'POST_REMEDIATION',
   'FINAL_HANDOVER',
+]);
+
+const VALID_INSPECTION_RESULTS = new Set<InspectionResult>([
+  'ACCEPTED_WITHOUT_ISSUES',
+  'ACCEPTED_WITH_REMARKS',
+  'PENDING_REMEDIATION',
 ]);
 
 export async function GET(request: Request): Promise<NextResponse> {
@@ -96,6 +102,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
     if (!customerRepresentative || typeof customerRepresentative !== 'string' || !customerRepresentative.trim()) {
       return NextResponse.json({ success: false, error: 'customerRepresentative is required' }, { status: 400 });
+    }
+    if (inspectionResult !== undefined && !VALID_INSPECTION_RESULTS.has(inspectionResult as InspectionResult)) {
+      return NextResponse.json({ success: false, error: 'Invalid inspectionResult' }, { status: 400 });
     }
 
     const repo = new SupabaseInteriorRepository(ctx.supabase);

@@ -1466,7 +1466,7 @@ export class InteriorContractAnalyticsService {
     projectCode?: string,
     projectName?: string,
   ): ContractOverviewResponse {
-    const contractValue = contract.baselineContractValue;
+    const contractValue = contract.currentContractValue;
 
     const milestones: MilestoneTableItem[] = contract.milestones.map((m) =>
       this.mapDomainMilestoneToTableItem(m, contractValue),
@@ -1653,7 +1653,9 @@ export class InteriorContractAnalyticsService {
             : 'Chưa ký',
           contractValueFormatted: this.formatVND(contractValue),
           executionPeriod: 'Theo hợp đồng',
-          paymentTerms: `${contract.milestones.length} đợt theo tiến độ`,
+          paymentTerms: contract.milestones.length > 0
+            ? `${contract.milestones.length} đợt đã lưu`
+            : 'Chưa có lịch thanh toán',
           notes: contract.quotationNumber
             ? `Hợp đồng số ${contract.contractNumber} (Báo giá ${contract.quotationNumber}) — dữ liệu từ Supabase.`
             : `Hợp đồng số ${contract.contractNumber} — dữ liệu từ Supabase.`,

@@ -7,6 +7,55 @@
  */
 
 import { InteriorQCHandoverAnalyticsService } from '../services/interior-qc-handover-analytics.service';
+import type { CleanInspectionStatus } from '../domain/qc-handover-overview.types';
+
+describe('persisted QC handover eligibility', () => {
+  const projectId = '77a11111-2222-4333-8444-555566667777';
+  function client(items: Array<{ severity: string; status: string }> = []) {
+    return {
+      from(table: string) {
+        const data = table === 'interior_projects'
+          ? [{ id: projectId, code: 'PRJ-QC', name: 'QC project' }]
+          : items.map((item, index) => ({
+            ...item, id: `punch-${index}`, project_id: projectId, created_at: '2026-12-01T00:00:00Z',
+          }));
+        return Object.assign(Promise.resolve({ data, error: null }), {
+          select() { return this; },
+          eq() { return this; },
+          order() { return this; },
+        });
+      },
+    };
+  }
+
+  it.each<CleanInspectionStatus>([
+    'NO_FINAL_INSPECTION', 'INSPECTION_NOT_CLEAN', 'APPROVAL_REQUIRED',
+    'EVIDENCE_REQUIRED', 'PERMISSION_REQUIRED', 'UNAVAILABLE',
+  ])('does not infer a passed inspection from zero findings: %s', async (status) => {
+    const overview = await InteriorQCHandoverAnalyticsService.getDbQCHandoverOverview(
+      'tenant-qc', projectId, client(), status,
+    );
+    expect(overview.handoverGate.isEligibleForHandover).toBe(false);
+    expect(overview.handoverGate.cleanInspectionStatus).toBe(status);
+  });
+
+  it('allows the evidenced, approved clean inspection path with zero defects', async () => {
+    const overview = await InteriorQCHandoverAnalyticsService.getDbQCHandoverOverview(
+      'tenant-qc', projectId, client(), 'VERIFIED',
+    );
+    expect(overview.table.rows).toHaveLength(0);
+    expect(overview.handoverGate.isEligibleForHandover).toBe(true);
+  });
+
+  it('preserves conditional handover for minor findings, while blocking unverified major findings', async () => {
+    for (const [severity, eligible] of [['minor', true], ['major', false], ['critical', false]] as const) {
+      const overview = await InteriorQCHandoverAnalyticsService.getDbQCHandoverOverview(
+        'tenant-qc', projectId, client([{ severity, status: 'open' }]), 'NO_FINAL_INSPECTION',
+      );
+      expect(overview.handoverGate.isEligibleForHandover).toBe(eligible);
+    }
+  });
+});
 
 describe('InteriorQCHandoverAnalyticsService', () => {
   describe('getQCHandoverOverview()', () => {

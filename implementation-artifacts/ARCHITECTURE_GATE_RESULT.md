@@ -53,3 +53,25 @@ Financial reconciliation and clean-inspection evidence semantics remain explicit
 ## Current execution update
 
 The preflight above is historical. Production migrations were applied on 2026-12-01: 20261201151353, 20261201151440, 20261201151445. Exact postflight and local verification are recorded in the spec verification update. No business rows were rewritten; row counts remain 9 scheduled events, 20 BOQs and 20 items. Runtime source release and actor-based allow/deny proof remain pending.
+
+## Owner-approved scope amendment — 2026-12-02
+
+**Decision:** `PASS` for the two requested Bella Interior corrections only. This does not claim whole-workflow Production readiness.
+
+### Business semantic proof
+
+- **Contract invariant:** `current_contract_value` is the current contract-summary value; `baseline_contract_value` is the pre-addendum baseline. Persisted payment milestones alone represent scheduled payment triggers. A positive `current_contract_value - sum(milestones)` is unscheduled value, not a due receivable, and must not be assigned to a date, milestone, or collection action without the actual contract term.
+- **Canonical Production evidence:** the signed Golden River contract stores 550,000,000 baseline and 600,000,000 current value; the approved LED-upgrade addendum is +50,000,000, but `proposed_payment_schedule` is empty, `payment_terms` is null, and `customer_approval_id` is null. The existing two milestones sum to 550,000,000. No 50,000,000 payment schedule can be inferred from these records.
+- **Expected contract behavior:** show 600,000,000 as the current database value, 550,000,000 as the saved schedule, and 50,000,000 as not allocated. Preserve every contract, addendum, milestone, and receipt row. Do not report the 50,000,000 as currently due or create a payment trigger.
+- **QC invariant:** an empty punch list is not an inspection result. On the zero-defect path, `READY FOR HANDOVER` requires the latest persisted `FINAL_HANDOVER` session to be `ACCEPTED_WITHOUT_ISSUES`, separately linked to a stored inspection-evidence object, and `APPROVED` with the existing approval audit. The existing conditional/remarks path for projects with punch-list items remains unchanged.
+- **Expected QC behavior:** create a real inspection session with `PENDING_REMEDIATION` as the default; only a person who performed the inspection may choose its observed result. Approval of a clean final session requires at least one visual/product evidence object (`OVERALL`, `DETAIL`, or `COMPLETED_PRODUCT`). A zero-defect handover request is rejected if the newest final inspection is absent, not clean, not approved, or lacks that evidence. The current Golden River `ROOM_BY_ROOM / ACCEPTED_WITH_REMARKS / PENDING / no evidence` record does not qualify and will not be rewritten.
+- **Negative behavior:** no generated customer/inspector/contact/date values; no zero-defect inference; no self-created Production evidence; no direct DB bypass; no cross-tenant/project reads or writes.
+- **Tenant/authorization invariant:** reuse existing acceptance read/evidence permissions in the QC page, existing session approval permission in `interior_decide_acceptance_session`, and `interior:handover:approve` in the handover RPC. Preserve tenant/project predicates and empty `search_path`. The two actor RPCs retain authenticated access and remove the currently observed redundant service-role grant; the existing token-based customer transition remains service-role-only.
+- **Evidence sources:** owner request in this conversation; live Production read-only rows; existing Product domain types, acceptance APIs/RPCs, and migration contracts. No business rule is inferred from tests alone.
+
+### Change map and migration
+
+- Correct only the Product-local contract adapter and its existing read-only UI to use the current value and show unscheduled variance.
+- Extend the existing Product-local acceptance form/service/API and QC gate to consume persisted clean-result evidence and approval. Keep existing permissions and tenant scoping.
+- Add one forward-only migration that replaces three existing acceptance/handover RPC bodies, including a current-QC recheck at customer signature time. No table, column, grant widening, or business-row migration is applicable.
+- No contract, addendum, payment, QC, or handover business row will be modified in Production by this correction. Production schema function deployment is authorized; use post-deployment function/ACL and unchanged-row read-back before claiming DB completion.

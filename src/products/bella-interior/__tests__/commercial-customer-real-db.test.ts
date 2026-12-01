@@ -64,6 +64,7 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
   let foreignStaffId = '';
   const actorIds: string[] = [];
   const uploadedEvidence: UploadedEvidence[] = [];
+  const qcEvidencePaths: string[] = [];
   const supabaseAdmin = configured
     ? createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -108,6 +109,10 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
       const result = await supabaseAdmin.storage.from('interior-customer-signatures')
         .remove(uploadedEvidence.map((item) => item.path));
       if (result.error) throw new Error('INTERIOR_COMMERCIAL_E2E_SIGNATURE_FIXTURE_CLEANUP_FAILED');
+    }
+    if (supabaseAdmin && qcEvidencePaths.length > 0) {
+      const result = await supabaseAdmin.storage.from('interior-site-evidence').remove(qcEvidencePaths);
+      if (result.error) throw new Error('INTERIOR_COMMERCIAL_E2E_QC_FIXTURE_CLEANUP_FAILED');
     }
     if (database) {
       await database.query('RESET ROLE').catch(() => {});
@@ -608,6 +613,55 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
     });
 
     await assumeDatabaseRole('authenticated', staffApproverId);
+    await expectRejectedUpdate(db,
+      'SELECT public.interior_request_handover_acceptance($1::uuid,$2::uuid)',
+      [projectId, contractId], 'INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED');
+
+    // Exercise the real zero-defect inspection path before requesting customer acceptance.
+    const campaignId = randomUUID();
+    const inspectionId = randomUUID();
+    await assumeDatabaseRole('authenticated', staffPreparerId);
+    await db.query(
+      `INSERT INTO public.interior_acceptance_campaigns
+       (id,tenant_id,project_id,campaign_code,campaign_name,created_by_user_id)
+       VALUES ($1::uuid,$2::uuid,$3::uuid,$4,'Synthetic final QC campaign',$5::uuid)`,
+      [campaignId, tenantId, projectId, marker, staffPreparerId],
+    );
+    await db.query(
+      `INSERT INTO public.interior_acceptance_sessions
+       (id,tenant_id,campaign_id,project_id,session_code,session_type,inspection_scope,
+        inspection_date,recorder_actor_id,customer_representative,inspection_result)
+       VALUES ($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'FINAL_HANDOVER',
+        'Synthetic zero-defect inspection',CURRENT_DATE,$6::uuid,'E2E Customer Fixture','ACCEPTED_WITHOUT_ISSUES')`,
+      [inspectionId, tenantId, campaignId, projectId, marker, staffPreparerId],
+    );
+    await assumeDatabaseRole('authenticated', staffApproverId);
+    await expectRejectedUpdate(db,
+      "SELECT public.interior_decide_acceptance_session($1::uuid,'APPROVED',NULL,NULL)",
+      [inspectionId], 'INTERIOR_ACCEPTANCE_CLEAN_EVIDENCE_REQUIRED');
+
+    const qcBytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=', 'base64',
+    );
+    const qcPath = `${tenantId}/${projectId}/acceptance/${inspectionId}/${randomUUID()}.png`;
+    const qcUpload = await requireSupabaseAdmin().storage.from('interior-site-evidence')
+      .upload(qcPath, qcBytes, { contentType: 'image/png', upsert: false });
+    if (qcUpload.error) throw new Error('INTERIOR_COMMERCIAL_E2E_QC_FIXTURE_UPLOAD_FAILED');
+    qcEvidencePaths.push(qcPath);
+    await assumeDatabaseRole('service_role');
+    await db.query(
+      `SELECT public.interior_record_acceptance_evidence(
+        $1::uuid,$2::uuid,$3::uuid,NULL,'OVERALL','interior-site-evidence',
+        $4,'synthetic-qc.png',$5,'image/png',$6,1)`,
+      [tenantId, staffPreparerId, inspectionId, qcPath, qcBytes.length,
+        createHash('sha256').update(qcBytes).digest('hex')],
+    );
+    await assumeDatabaseRole('authenticated', staffApproverId);
+    const approvedInspection = await db.query(
+      "SELECT public.interior_decide_acceptance_session($1::uuid,'APPROVED','Synthetic inspection verified',NULL) AS result",
+      [inspectionId],
+    );
+    expect(approvedInspection.rows[0].result.approval_status).toBe('APPROVED');
     const handover = await db.query(
       'SELECT public.interior_request_handover_acceptance($1::uuid,$2::uuid) AS result',
       [projectId, contractId],

@@ -384,4 +384,31 @@ describe('InteriorContractAnalyticsService – DB-First Repository Integration',
       InteriorContractAnalyticsService.getContractOverview(validTenant, 'INT-THD-2026', failingRepo),
     ).rejects.toThrow('PostgreSQL connection timeout');
   });
+
+  it('keeps an approved increase separate from saved payment triggers', async () => {
+    const contract: InteriorContract = {
+      ...mockContract,
+      baselineContractValue: 550_000_000,
+      currentContractValue: 600_000_000,
+      milestones: [
+        { ...mockContract.milestones[0], amount: 275_000_000 },
+        { ...mockContract.milestones[1], amount: 275_000_000, status: 'pending', paidAt: undefined },
+      ],
+    };
+    const original = JSON.stringify(contract);
+    const repository = {
+      getContractByProject: jest.fn().mockResolvedValue(contract),
+    } as unknown as IInteriorRepository;
+
+    const overview = await InteriorContractAnalyticsService.getContractOverview(
+      validTenant, contract.projectId, repository,
+    );
+
+    expect(overview.kpis.totalContractValue.rawValue).toBe(600_000_000);
+    expect(overview.scheduledAmount).toBe(550_000_000);
+    expect(overview.scheduleVariance).toBe(50_000_000);
+    expect(overview.kpis.remainingAmount.rawValue).toBe(325_000_000);
+    expect(overview.detailedTabs.info.paymentTerms).toBe('2 đợt đã lưu');
+    expect(JSON.stringify(contract)).toBe(original);
+  });
 });

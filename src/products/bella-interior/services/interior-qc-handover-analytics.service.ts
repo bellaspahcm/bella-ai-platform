@@ -20,6 +20,7 @@ import type {
   QCHandoverOverviewResponse,
   QCHandoverProjectHeader,
   HandoverGateDossier,
+  CleanInspectionStatus,
   QCKpis,
   QCKpiItem,
   PunchListFilterTab,
@@ -321,6 +322,7 @@ export class InteriorQCHandoverAnalyticsService {
     tenantId: string = 'tenant-bella-interior-001',
     projectId?: string,
     supabaseClient?: unknown,
+    cleanInspectionStatus: CleanInspectionStatus = 'NO_FINAL_INSPECTION',
   ): Promise<QCHandoverOverviewResponse> {
     if (!supabaseClient) {
       return this.getMockQCHandoverOverview();
@@ -530,31 +532,58 @@ export class InteriorQCHandoverAnalyticsService {
       // 6. Handover Gate
       const criticalTotal = rows.filter((r) => r.severity === 'critical').length;
       const criticalVerified = rows.filter((r) => r.severity === 'critical' && r.status === 'verified').length;
-      const isEligible = Boolean(activeProject) && totalCount > 0 && (criticalTotal === 0 || criticalVerified === criticalTotal) && pendingCount === 0;
+      const unverifiedCriticalMajor = rows.filter((row) =>
+        (row.severity === 'critical' || row.severity === 'major') && row.status !== 'verified');
+      const hasPunchListHandoverReadiness = totalCount > 0 && unverifiedCriticalMajor.length === 0;
+      const isEligible = Boolean(activeProject) && (totalCount === 0
+        ? cleanInspectionStatus === 'VERIFIED'
+        : hasPunchListHandoverReadiness);
+
+      const cleanInspectionDescription: Record<CleanInspectionStatus, string> = {
+        VERIFIED: 'Biên bản bàn giao toàn diện ghi nhận QC đạt sạch, đã được quản lý duyệt và có bằng chứng lưu riêng.',
+        NO_FINAL_INSPECTION: 'Chưa có biên bản kiểm định bàn giao toàn diện được lưu cho dự án này.',
+        INSPECTION_NOT_CLEAN: 'Biên bản kiểm định bàn giao mới nhất chưa ghi nhận kết quả đạt sạch.',
+        APPROVAL_REQUIRED: 'Biên bản QC sạch đang chờ quản lý phê duyệt.',
+        EVIDENCE_REQUIRED: 'QC sạch chưa có ảnh tổng thể, chi tiết hoặc sản phẩm hoàn thiện được lưu làm bằng chứng.',
+        PERMISSION_REQUIRED: 'Không có quyền đọc hồ sơ nghiệm thu và bằng chứng QC để xác nhận trạng thái sạch.',
+        UNAVAILABLE: 'Không thể xác minh hồ sơ nghiệm thu lúc này; hệ thống chưa xác nhận đủ điều kiện bàn giao.',
+      };
 
       const handoverGate: HandoverGateDossier = {
         status: isEligible ? 'READY FOR HANDOVER' : (criticalTotal > criticalVerified ? 'CRITICAL_PENDING' : 'INSPECTION_REQUIRED'),
-        badgeLabel: isEligible ? 'READY FOR HANDOVER' : 'ĐANG XỬ LÝ PUNCH LIST',
+        badgeLabel: isEligible ? 'READY FOR HANDOVER' : totalCount === 0 ? 'CẦN HỒ SƠ KIỂM ĐỊNH' : 'ĐANG XỬ LÝ PUNCH LIST',
         badgeClass: isEligible ? 'bg-emerald-600 text-white font-bold text-xs' : 'bg-amber-600 text-white font-bold text-xs',
         title: 'Cổng Kiểm Định Nghiệm Thu (Handover Gate)',
         description: isEligible
-          ? 'Tất cả hạng mục Critical đã đạt Verified. Đủ điều kiện ký biên bản bàn giao và kích hoạt bảo hành!'
+          ? totalCount === 0
+            ? cleanInspectionDescription.VERIFIED
+            : 'Không còn lỗi Critical/Major chưa được QC xác thực. Các lỗi Minor còn lại tiếp tục được ghi nhận trong hồ sơ bàn giao có điều kiện.'
           : !activeProject
             ? 'Chọn đúng dự án để đánh giá điều kiện bàn giao.'
             : totalCount === 0
-              ? 'Chưa có bằng chứng kiểm tra QC được lưu cho dự án này.'
-              : `Còn ${pendingCount} hạng mục tồn đọng cần khắc phục trước khi kích hoạt bàn giao chính thức.`,
+              ? cleanInspectionDescription[cleanInspectionStatus]
+              : `Còn ${unverifiedCriticalMajor.length} lỗi Critical/Major cần được QC xác thực trước khi yêu cầu bàn giao.`,
         criticalVerifiedCount: criticalVerified,
         totalCriticalCount: criticalTotal,
         isEligibleForHandover: isEligible,
         warrantyCertificateButtonLabel: 'Chứng Thư Bảo Hành >',
         bannerImageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg',
+        cleanInspectionStatus,
       };
 
       // 7. Project Header & Info
       const projName = activeProject ? activeProject.name : 'Chưa chọn dự án';
       const projCode = activeProject ? activeProject.code || activeProject.id.slice(0, 8) : '';
       const projLoc = activeProject?.site_address || 'Chưa có dữ liệu địa điểm';
+      const currentQualityStep = isEligible ? 5 : totalCount === 0 ? 1 : pendingCount > 0 ? 3 : 4;
+      const qualityRoadmap = this.getQualityRoadmap();
+      qualityRoadmap.steps = qualityRoadmap.steps.map((step) => ({
+        ...step,
+        status: step.stepNumber < currentQualityStep ? 'completed'
+          : step.stepNumber === currentQualityStep ? 'active' : 'upcoming',
+        circleClass: step.stepNumber <= currentQualityStep ? 'bg-emerald-500 text-white' : 'bg-slate-300 text-white',
+        textClass: step.stepNumber <= currentQualityStep ? 'text-slate-700' : 'text-slate-400',
+      }));
 
       return {
         projectHeader: {
@@ -596,7 +625,7 @@ export class InteriorQCHandoverAnalyticsService {
           location: projLoc,
           scheduledDateFormatted: activeProject?.target_completion_date ? `Ngày nghiệm thu: ${activeProject.target_completion_date}` : 'Chưa có dữ liệu ngày nghiệm thu',
         },
-        qualityRoadmap: this.getQualityRoadmap(),
+        qualityRoadmap,
         commitmentBanner: this.getCommitmentBanner(),
       };
     } catch (error) {
@@ -608,17 +637,19 @@ export class InteriorQCHandoverAnalyticsService {
   public static getQCHandoverOverview(
     tenantId: string | undefined,
     projectId: string | undefined,
-    supabaseClient: SupabaseClient<Database>
+    supabaseClient: SupabaseClient<Database>,
+    cleanInspectionStatus?: CleanInspectionStatus,
   ): Promise<QCHandoverOverviewResponse>;
   public static getQCHandoverOverview(
     tenantId?: string,
     projectId?: string,
-    supabaseClient?: SupabaseClient<Database>
+    supabaseClient?: SupabaseClient<Database>,
+    cleanInspectionStatus?: CleanInspectionStatus,
   ): QCHandoverOverviewResponse | Promise<QCHandoverOverviewResponse> {
     if (!supabaseClient) {
       return this.getMockQCHandoverOverview();
     }
-    return this.getDbQCHandoverOverview(tenantId, projectId, supabaseClient);
+    return this.getDbQCHandoverOverview(tenantId, projectId, supabaseClient, cleanInspectionStatus);
   }
 }
 

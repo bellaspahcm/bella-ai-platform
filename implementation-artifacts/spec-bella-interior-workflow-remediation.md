@@ -3,7 +3,7 @@ title: 'Bella Interior: hoàn thiện độ tin cậy workflow đầu-cuối'
 type: 'bugfix'
 created: '2026-12-01'
 status: 'in-progress'
-baseline_commit: '5791a13708d76367b8296b9e3cd21a59c732f6b5'
+baseline_commit: '534265817b247191f0a57468f8d38ae6342467fd'
 context:
   - '{project-root}/implementation-artifacts/investigations/bella-interior-full-workflow-audit-20261201.md'
   - '{project-root}/docs/governance/BELLA_AI_CODING_CONSTITUTION.md'
@@ -111,3 +111,59 @@ context:
 - The exact-head Real Database Business E2E failed when deleting an empty room zone because its isolated DB profile does not contain `public.interior_takeoff_components`; Production has that canonical table. Keep the takeoff-history guard active when the relation exists, and make the RPC safe to execute on isolated profiles where that table is absent. Do not weaken the other project/tenant and history checks.
 - Added forward migration `20261201163412` with the optional-relation guard and the same authenticated-only RPC ACL. Local verification: 2 suites / 13 tests passed, changed-scope TypeScript had zero diagnostics, ESLint had zero errors, RPC grants 36/36, zero-downtime migration gate 7/7, and `git diff --check` passed. CI rerun and Production migration read-back remain pending.
 - The next E2E pass reached the approval check and exposed a fixture-only direct BOQ total update with no authenticated actor. Removed that unnecessary update: the approval RPC does not depend on BOQ totals for its missing-drawing result, so the test no longer bypasses the BOQ write contract.
+
+## Owner-approved scope amendment — 2026-12-02
+
+### Business truth and expected behavior
+
+- Production's signed Golden River contract row stores 550,000,000 baseline and 600,000,000 current value. Its approved +50,000,000 LED-upgrade addendum has no proposed payment schedule; `payment_terms` and `customer_approval_id` are null. The two persisted payment milestones still sum to 550,000,000. `current_contract_value` is the current summary value; saved milestones alone are payment triggers. The remaining 50,000,000 is unscheduled, not a due amount. The UI must show that variance and must not alter/create milestones or receipts.
+- A clean QC state is not implied by an empty punch list. On the zero-defect path, the latest persisted `FINAL_HANDOVER` session must be `ACCEPTED_WITHOUT_ISSUES`, carry at least one stored `OVERALL`, `DETAIL`, or `COMPLETED_PRODUCT` evidence object, and be manager-approved with the existing actor/time/audit record. Existing conditional/remarks handling for projects with punch-list items remains unchanged. Existing Production session rows are evidence and will not be rewritten.
+
+### Owner amendment tasks
+
+- [x] Map contract summaries to `current_contract_value`, keep milestone sums intact, and show a clear unscheduled variance state in Contracts.
+- [x] Record real QC inspection outcomes through the existing session form; require linked inspection evidence before approval of a clean final inspection.
+- [x] Enforce the same final-QC evidence gate in handover request and customer-signature RPCs and mirror it in the QC page. Deployment tracked below.
+- [x] Run type/lint checks and review the exact migration and ACL. Production DB read-back passed; PR CI/web deployment tracked below.
+
+### Owner amendment acceptance criteria
+
+- Given a 600,000,000 current contract value and 550,000,000 in persisted milestones, when Contracts loads, then it displays 600,000,000 and identifies 50,000,000 as unscheduled without changing stored finance data or enabling collection against that difference.
+- Given a new acceptance session, when the form opens, then it defaults to `PENDING_REMEDIATION` and contains no fictitious date/customer/session details.
+- Given a `FINAL_HANDOVER` session marked `ACCEPTED_WITHOUT_ISSUES`, when it has no persisted inspection evidence, then both manager approval and handover request are rejected with an actionable message.
+- Given no punch-list items exist and the latest final inspection has qualifying saved evidence and is `APPROVED`, when the scoped handover approver requests customer acceptance, then the existing customer-acceptance flow proceeds. Projects with punch-list items retain the current conditional-handover rules.
+- Given another tenant, project, or caller without the existing scoped permission, when they read or invoke these flows, then the existing authorization boundary rejects the request.
+- No contract, addendum, milestone, receipt, acceptance, evidence, or handover business row is modified by code deployment.
+
+The earlier broad audit findings outside these two owner-approved corrections remain governed by their recorded status; completing this amendment alone is not evidence that all Interior routes or tenant roles are Production-ready.
+
+### Amendment verification and release — 2026-12-02
+
+- Direct single-agent execution, as requested. Review covered unauthorized reads, empty findings, latest-session ordering, conditional Minor handling, project-switch races, rejection behavior, and rechecking current QC at signature time. Review found the customer-signature gap and the inconsistent Minor gate; both are corrected. No independent-agent review is claimed.
+- Five focused suites / 92 tests pass, including contract baseline/current divergence, all unproven clean-inspection states, evidenced zero-defect readiness, conditional Minor/Critical/Major behavior, actionable approval errors, and signature cleanup when QC no longer qualifies.
+- Full TypeScript passed after removing an already-narrowed finance-access condition; final incremental check and changed-file lint are tracked in release evidence. Architecture Guard, zero-downtime check (one function-only migration), RPC grants (36/36), and diff whitespace check pass.
+- Standalone migration CLI check could not run: first a telemetry-file write was denied; after disabling telemetry, the CLI reported this checkout is not linked. Production ledger verification uses the existing authorized Supabase MCP connection instead; no database is relinked or provisioned.
+- Target: Production `lvnvkpyxtuilhrabtlwv`, PostgreSQL 17, healthy, administrative executor `postgres` owns the three existing functions. Their full pre-change definitions and exact ACL were retained in the execution record for forward recovery. Previous ACL: actor approval/request functions granted to `postgres`, `authenticated`, `service_role`; customer transition granted to `postgres`, `service_role`. Recovery restores the retained bodies and applicable ACL, without widening current access.
+- Migration changes only function definitions/EXECUTE ACL; it contains no immediate business-row mutation. Golden River preflight fingerprints cover one contract, two milestones, one acceptance session, and one handover; verify these after deployment. No active zero-punch customer request existed at preflight.
+- Production database application, exact ledger version, postflight, PR CI and web deployment are pending until recorded below. A scoped source PASS does not establish live browser completion.
+
+### Production DB postflight — 2026-12-02
+
+- Applied `20261201233122_interior_final_qc_evidence_handover_gate.sql` through authorized Supabase MCP; ledger reports success. Remote recorded SQL exactly matches the submitted SQL. Filename uses the actual server-assigned version, so no migration alias is introduced.
+- All three deployed definitions include the evidence gate, retain owner `postgres`, `SECURITY DEFINER`, and empty `search_path`. Actor approval/request: authenticated EXECUTE allowed, anon/service-role denied. Customer token transition: service-role allowed, anon/authenticated denied. No table ACL changed.
+- Actual calls as `anon` to all three functions raised insufficient privilege; transaction rolled back. No fixture or customer-data write was used. Scoped allowed/denied tenant runtime paths remain covered by source permission predicates and existing tests; no new authenticated Production acceptance is claimed.
+- Golden River fingerprints are identical before/after: contract `d7b9e2a49367b1330d19dab294454e84`, milestones `cb2180fbeadabca4f42efaeb55830162`, session `1065a2ce2440feac4e7ae70d3359a78d`, handover `ce65d9f542732a07bed1fd3e3c434624`. Counts remain 1/2/1/1.
+- Final full/incremental TypeScript and changed-file ESLint both exited 0; diff whitespace check passed. No Production browser write or clean-inspection attestation was manufactured.
+- The actual 50,000,000 remains unscheduled until the contract owner records its real payment terms. The repaired application identifies this fact and uses current value 600,000,000; deployment does not turn an absent agreement into a milestone.
+- PR #644 first CI run reached the existing commercial E2E and failed with `INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED`: its synthetic fixture requested zero-defect handover without any final inspection. Updated only that isolated CI fixture to assert rejection without an inspection, assert approval rejection without evidence, upload a real synthetic PNG to the private evidence bucket, register it through the trusted evidence RPC, and approve through the authenticated approval RPC before handover. Fixture rows roll back and the uploaded object is explicitly removed; no Production fixtures were created. CI rerun is required for this test change.
+
+## Suggested Review Order
+
+- Canonical current value and preserved payment schedule.
+  [interior-contract-analytics.service.ts:1469](../src/products/bella-interior/services/interior-contract-analytics.service.ts#L1469)
+- Saved inspection evidence controls approval, request, and signature transitions.
+  [interior_final_qc_evidence_handover_gate.sql:1](../supabase/migrations/20261201233122_interior_final_qc_evidence_handover_gate.sql#L1)
+- Project-scoped evidence reads fail closed.
+  [analytics/route.ts:30](../src/app/api/interior/qc-handover/analytics/route.ts#L30)
+- Form records observed inspection results and links actual evidence.
+  [acceptance-session-modal.tsx:117](../src/app/dashboard/interior/qc-handover/acceptance-session-modal.tsx#L117)

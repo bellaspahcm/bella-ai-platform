@@ -52,6 +52,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (error.message?.includes('CUSTOMER_CONTACT_REQUIRED')) {
       return NextResponse.json({ success: false, error: 'INTERIOR_HANDOVER_CUSTOMER_CONTACT_REQUIRED' }, { status: 422 });
     }
+    if (error.message?.includes('CLEAN_QC_EVIDENCE_REQUIRED')) {
+      return NextResponse.json({
+        success: false,
+        error: 'INTERIOR_HANDOVER_CLEAN_QC_EVIDENCE_REQUIRED',
+        message: 'Cần biên bản bàn giao toàn diện mới nhất đạt sạch, có ảnh kiểm định đã lưu và được quản lý duyệt trước khi yêu cầu khách hàng nghiệm thu.',
+      }, { status: 422 });
+    }
     const code = error.message?.includes('LEGACY_ACCEPTANCE_UNVERIFIED')
       ? 'INTERIOR_HANDOVER_LEGACY_ACCEPTANCE_UNVERIFIED'
       : error.message?.includes('ALREADY_COMPLETED') ? 'INTERIOR_HANDOVER_ALREADY_COMPLETED'
