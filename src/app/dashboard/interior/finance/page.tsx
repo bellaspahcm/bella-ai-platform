@@ -40,6 +40,7 @@ export default function InteriorProjectFinancePage() {
   const [data, setData] = useState<FinanceOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('Không thể tải dữ liệu tài chính. Vui lòng thử lại.');
   const [selectedQuarter] = useState('Quý 4/2026');
   const [selectedPeriod, setSelectedPeriod] = useState<'3_months' | '6_months' | '1_year'>('3_months');
   const [selectedCashFlowRange] = useState('6 tháng');
@@ -54,6 +55,7 @@ export default function InteriorProjectFinancePage() {
   const fetchData = useCallback(async () => {
     try {
       setRefreshing(true);
+      setLoadError('Không thể tải dữ liệu tài chính. Vui lòng thử lại.');
       const res = await fetch(
         `/api/interior/finance?quarter=${encodeURIComponent(selectedQuarter)}&period=${selectedPeriod}`,
         { cache: 'no-store' },
@@ -66,9 +68,17 @@ export default function InteriorProjectFinancePage() {
           setRefreshing(false);
           return;
         }
+      } else if (res.status === 401 || res.status === 403) {
+        setLoadError('Không thể truy cập dữ liệu tài chính. Vui lòng kiểm tra phiên đăng nhập và quyền của tài khoản.');
+      } else {
+        const failure = await res.json().catch(() => null) as { error?: string; message?: string } | null;
+        setLoadError(failure?.error === 'INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE'
+          ? 'Chưa có nguồn sổ cái đã đối soát để hiển thị P&L, công nợ và dòng tiền đáng tin cậy.'
+          : 'Không thể tải dữ liệu tài chính. Vui lòng thử lại.');
       }
       setData(null);
     } catch {
+      setLoadError('Không thể kết nối đến dịch vụ tài chính. Vui lòng thử lại.');
       setData(null);
     }
     setLoading(false);
@@ -95,9 +105,10 @@ export default function InteriorProjectFinancePage() {
   if (!data) {
     return (
       <div className="min-h-screen bg-slate-50/50 dark:bg-slate-950 flex items-center justify-center p-8">
-        <p role="alert" className="max-w-lg text-center text-sm text-slate-600 dark:text-slate-300">
-          Chưa thể hiển thị P&amp;L, công nợ hoặc dòng tiền đáng tin cậy: giá trị hợp đồng và tổng milestone chưa khớp, còn thiếu nguồn sổ cái đã đối soát. Vui lòng xử lý đối soát trước khi dùng báo cáo tài chính.
-        </p>
+        <div className="flex max-w-lg flex-col items-center gap-3">
+          <p role="alert" className="text-center text-sm text-slate-600 dark:text-slate-300">{loadError}</p>
+          <button type="button" onClick={() => void fetchData()} disabled={refreshing} className="rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50">Thử lại</button>
+        </div>
       </div>
     );
   }

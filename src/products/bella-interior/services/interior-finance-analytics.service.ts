@@ -205,7 +205,7 @@ export class InteriorFinanceAnalyticsService {
     void period;
     void tenantId;
     void supabaseClient;
-    throw new Error('INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE: Hợp đồng và milestone đang lệch nhau; P&L, công nợ và dòng tiền chỉ khả dụng khi có nguồn sổ cái đã đối soát.');
+    throw new Error('INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE: Chưa có nguồn sổ cái đã đối soát để hiển thị P&L, công nợ và dòng tiền đáng tin cậy.');
   }
 
   public static getFinanceOverview(
