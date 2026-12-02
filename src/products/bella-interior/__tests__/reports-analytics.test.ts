@@ -9,14 +9,18 @@ describe('InteriorReportsAnalyticsService', () => {
       currentValue = 600000000,
       boqs: Array<Record<string, unknown>> = [],
       warranties: Array<Record<string, unknown>> = [],
+      includeUncontractedProject = false,
     ) => ({
       rpc: jest.fn(async (name: string, args: { p_project_id: string }) => ({
-        data: name === 'interior_read_boqs' && args.p_project_id === projectId ? { boqs } : null,
+        data: name === 'interior_read_boqs' && (args.p_project_id === projectId || includeUncontractedProject) ? { boqs } : null,
         error: null,
       })),
       from(table: string) {
         const data: Record<string, unknown[]> = {
-          interior_projects: [{ id: projectId, code: 'PRJ-1', name: 'Project', status: 'active' }],
+          interior_projects: [
+            { id: projectId, code: 'PRJ-1', name: 'Project', status: 'active' },
+            ...(includeUncontractedProject ? [{ id: 'other-project', code: 'PRJ-2', name: 'Uncontracted', status: 'active' }] : []),
+          ],
           interior_contracts: [{ id: contractId, project_id: projectId, current_contract_value: currentValue, baseline_contract_value: 550000000, status: 'signed' }],
           interior_payment_milestones: milestones,
           interior_qc_punch_list_items: [], interior_warranty_certificates: warranties,
@@ -75,7 +79,13 @@ describe('InteriorReportsAnalyticsService', () => {
     it('does not calculate margin from an RPC-redacted BOQ cost', async () => {
       const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: null }]);
       const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, client);
-      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('Chưa có BOQ đã duyệt');
+      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('Chưa đủ dữ liệu hợp đồng và chi phí BOQ');
+      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa có dữ liệu');
+    });
+
+    it('does not mix BOQ costs for an uncontracted project into an aggregate margin', async () => {
+      const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: 300000000 }], [], true);
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', undefined, undefined, client);
       expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa có dữ liệu');
     });
   });

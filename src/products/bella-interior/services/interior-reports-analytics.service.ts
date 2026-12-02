@@ -526,7 +526,7 @@ export class InteriorReportsAnalyticsService {
         laborCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
         collectedFormatted: collectedVal === null ? 'Chưa đủ dữ liệu thu tiền'
           : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(collectedVal)} đ`,
-        grossMarginFormatted: grossMarginPct === null ? 'Chưa có BOQ đã duyệt' : `${grossMarginPct}%`,
+        grossMarginFormatted: grossMarginPct === null ? 'Chưa đủ dữ liệu hợp đồng và chi phí BOQ' : `${grossMarginPct}%`,
         status: isDelayed ? 'delayed' : 'warning',
         statusLabel: isDelayed ? 'Chậm tiến độ' : 'Chưa đủ dữ liệu tiến độ',
         statusBadgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
@@ -535,7 +535,8 @@ export class InteriorReportsAnalyticsService {
     });
 
     const avgMargin = totalContractValue > 0 && totalCogs > 0 && scopedProjects.every((project) =>
-      boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
+      contracts.some((contract) => contract.project_id === project.id && Number(contract.current_contract_value) > 0)
+      && boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
     )
       ? Math.round(((totalContractValue - totalCogs) / totalContractValue) * 1000) / 10
       : null;
