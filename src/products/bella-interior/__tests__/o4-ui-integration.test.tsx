@@ -17,7 +17,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import AcceptanceSessionModal from '@/app/dashboard/interior/qc-handover/acceptance-session-modal';
 
@@ -41,6 +41,64 @@ describe('Bella Interior O4-D: Acceptance & Handover UI Integration', () => {
     jest.restoreAllMocks();
     if (originalFetch) globalThis.fetch = originalFetch;
     else Reflect.deleteProperty(globalThis, 'fetch');
+  });
+
+  it('does not show evidence from a different session when requests finish out of order', async () => {
+    const secondId = '33333333-3333-4333-8333-333333333333';
+    let resolveFirstEvidence: (value: Response) => void = () => {};
+    const firstEvidence = new Promise<Response>((resolve) => { resolveFirstEvidence = resolve; });
+    const sessions = [SESSION_ID, secondId].map((id, index) => ({
+      id, campaignId: CAMPAIGN_ID, projectId: PROJECT_ID, sessionCode: `QC-0${index + 1}`,
+      sessionType: 'FINAL_HANDOVER', inspectionScope: 'Kiểm tra', inspectionDate: '2026-11-21',
+      customerRepresentative: 'Khách hàng', inspectionResult: 'ACCEPTED_WITHOUT_ISSUES',
+      approvalStatus: 'PENDING', documentationStatus: 'PARTIAL',
+    }));
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/campaigns?')) return mockResponse({ success: true, data: [] });
+      if (url.includes('/sessions?')) return mockResponse({ success: true, data: sessions });
+      if (url.includes(`/${SESSION_ID}/evidence`)) return firstEvidence;
+      if (url.includes(`/${secondId}/evidence`)) return mockResponse({ success: true, data: [] });
+      if (url.endsWith('/notes')) return mockResponse({ success: true, data: [] });
+      return mockResponse({ success: false }, 404);
+    });
+    Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchMock });
+    render(<AcceptanceSessionModal projectId={PROJECT_ID} projectName={PROJECT_NAME} onClose={jest.fn()} />);
+    await screen.findByText('QC-01');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/${SESSION_ID}/evidence`)));
+    fireEvent.click(screen.getByText('QC-02'));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining(`/${secondId}/evidence`)));
+    await act(async () => { resolveFirstEvidence(mockResponse({ success: true, data: [{ id: 'wrong', fileName: 'anh-dot-cu.png', evidenceCategory: 'OVERALL' }] })); });
+    fireEvent.click(screen.getByText(/Bằng Chứng SHA-256/));
+    expect(await screen.findByText('Chưa có hình ảnh hoặc biên bản nghiệm thu nào được tải lên.')).toBeInTheDocument();
+    expect(screen.queryByText('anh-dot-cu.png')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes a failed evidence read from an empty list and allows retry', async () => {
+    let evidenceReads = 0;
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/campaigns?')) return mockResponse({ success: true, data: [] });
+      if (url.includes('/sessions?')) return mockResponse({ success: true, data: [{
+        id: SESSION_ID, sessionCode: 'QC-01', sessionType: 'FINAL_HANDOVER', inspectionScope: 'Kiểm tra',
+        inspectionDate: '2026-11-21', customerRepresentative: 'Khách hàng',
+        inspectionResult: 'ACCEPTED_WITHOUT_ISSUES', approvalStatus: 'PENDING', documentationStatus: 'NONE',
+      }] });
+      if (url.endsWith('/notes')) return mockResponse({ success: true, data: [] });
+      if (url.endsWith('/evidence')) {
+        evidenceReads += 1;
+        return evidenceReads === 1 ? mockResponse({ success: false }, 403) : mockResponse({ success: true, data: [] });
+      }
+      return mockResponse({ success: false }, 404);
+    });
+    Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchMock });
+    render(<AcceptanceSessionModal projectId={PROJECT_ID} projectName={PROJECT_NAME} onClose={jest.fn()} />);
+    await screen.findByText('QC-01');
+    fireEvent.click(screen.getByText(/Bằng Chứng SHA-256/));
+    expect(await screen.findByText('Không tải được bằng chứng.')).toBeInTheDocument();
+    expect(screen.queryByText('Chưa có hình ảnh hoặc biên bản nghiệm thu nào được tải lên.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại dữ liệu đợt này' }));
+    expect(await screen.findByText('Chưa có hình ảnh hoặc biên bản nghiệm thu nào được tải lên.')).toBeInTheDocument();
   });
 
   it('renders modal with project context and displays sessions with 3 state dimensions', async () => {

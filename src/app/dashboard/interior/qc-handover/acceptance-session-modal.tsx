@@ -17,7 +17,7 @@
  * @module src/app/dashboard/interior/qc-handover
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useEvidenceDeletions } from '@/products/bella-interior/lib/use-evidence-deletions';
 import type {
   AcceptanceCampaign,
@@ -113,8 +113,15 @@ export default function AcceptanceSessionModal({
   const [campaigns, setCampaigns] = useState<AcceptanceCampaign[]>([]);
   const [sessions, setSessions] = useState<AcceptanceSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const [sessionNotes, setSessionNotes] = useState<AcceptanceNoteItem[]>([]);
-  const [sessionEvidence, setSessionEvidence] = useState<AcceptanceEvidenceObject[]>([]);
+  const [details, setDetails] = useState<{
+    sessionId: string; notes: AcceptanceNoteItem[]; evidence: AcceptanceEvidenceObject[];
+    notesStatus: 'loading' | 'ready' | 'error'; evidenceStatus: 'loading' | 'ready' | 'error';
+  } | null>(null);
+  const detailsRequest = useRef(0);
+  const currentSession = useRef<string | null>(null);
+  const currentDetails = details?.sessionId === selectedSessionId ? details : null;
+  const sessionNotes = currentDetails?.notes ?? [];
+  const sessionEvidence = currentDetails?.evidence ?? [];
 
   // Create session form
   const [newSessionCode, setNewSessionCode] = useState('');
@@ -188,21 +195,32 @@ export default function AcceptanceSessionModal({
   // ─── Fetch Notes & Evidence for Selected Session ────────────────────────────
 
   const loadSessionDetails = useCallback(async (sessId: string) => {
+    if (currentSession.current !== sessId) return;
+    const requestId = ++detailsRequest.current;
+    setDetails({ sessionId: sessId, notes: [], evidence: [], notesStatus: 'loading', evidenceStatus: 'loading' });
     try {
-      const [notesRes, evRes] = await Promise.all([
-        fetch(`/api/interior/delivery/acceptance/sessions/${sessId}/notes`),
-        fetch(`/api/interior/delivery/acceptance/sessions/${sessId}/evidence`),
+      const readList = async (path: string) => {
+        const res = await fetch(path);
+        if (!res.ok) throw new Error('SESSION_DETAILS_FAILED');
+        const json = await res.json();
+        if (!json.success || !Array.isArray(json.data)) throw new Error('SESSION_DETAILS_FAILED');
+        return json.data;
+      };
+      const [notes, evidence] = await Promise.allSettled([
+        readList(`/api/interior/delivery/acceptance/sessions/${sessId}/notes`),
+        readList(`/api/interior/delivery/acceptance/sessions/${sessId}/evidence`),
       ]);
-      if (notesRes.ok) {
-        const nJson = await notesRes.json();
-        if (nJson.success && Array.isArray(nJson.data)) setSessionNotes(nJson.data);
-      }
-      if (evRes.ok) {
-        const eJson = await evRes.json();
-        if (eJson.success && Array.isArray(eJson.data)) setSessionEvidence(eJson.data);
+      if (requestId === detailsRequest.current && currentSession.current === sessId) {
+        setDetails({ sessionId: sessId,
+          notes: notes.status === 'fulfilled' ? notes.value : [],
+          evidence: evidence.status === 'fulfilled' ? evidence.value : [],
+          notesStatus: notes.status === 'fulfilled' ? 'ready' : 'error',
+          evidenceStatus: evidence.status === 'fulfilled' ? 'ready' : 'error' });
       }
     } catch {
-      // ignore detail error
+      if (requestId === detailsRequest.current && currentSession.current === sessId) {
+        setDetails({ sessionId: sessId, notes: [], evidence: [], notesStatus: 'error', evidenceStatus: 'error' });
+      }
     }
   }, []);
   const deletions = useEvidenceDeletions(projectId, () => {
@@ -210,9 +228,11 @@ export default function AcceptanceSessionModal({
   });
 
   useEffect(() => {
+    currentSession.current = selectedSessionId;
     if (selectedSessionId) {
       void loadSessionDetails(selectedSessionId);
     }
+    return () => { currentSession.current = null; detailsRequest.current += 1; };
   }, [selectedSessionId, loadSessionDetails]);
 
   // ─── Actions ────────────────────────────────────────────────────────────────
@@ -362,6 +382,10 @@ export default function AcceptanceSessionModal({
     const approvingCleanFinalInspection = approvalDecision === 'APPROVED'
       && selectedSession?.sessionType === 'FINAL_HANDOVER'
       && selectedSession.inspectionResult === 'ACCEPTED_WITHOUT_ISSUES';
+    if (approvingCleanFinalInspection && currentDetails?.evidenceStatus !== 'ready') {
+      setFeedback({ type: 'error', message: 'Chưa tải được bằng chứng của đợt này. Vui lòng tải lại và thử lại.' });
+      return;
+    }
     const hasInspectionEvidence = sessionEvidence.some((item) => item.noteId == null
       && (item.evidenceCategory === 'OVERALL'
         || item.evidenceCategory === 'DETAIL'
@@ -763,9 +787,10 @@ export default function AcceptanceSessionModal({
                   {/* Existing Notes List */}
                   <div className="space-y-2">
                     <h3 className="font-bold text-slate-800">Danh Sách Ý Kiến &amp; Lỗi Hiện Trường ({sessionNotes.length})</h3>
+                    {currentDetails?.notesStatus === 'error' && <button type="button" onClick={() => void loadSessionDetails(selectedSession.id)} className="text-rose-700 underline">Tải lại dữ liệu đợt này</button>}
                     {sessionNotes.length === 0 ? (
                       <p className="text-slate-500 italic p-3 bg-slate-50 rounded-lg">
-                        Chưa ghi nhận ý kiến phát sinh nào.
+                        {currentDetails?.notesStatus === 'ready' ? 'Chưa ghi nhận ý kiến phát sinh nào.' : currentDetails?.notesStatus === 'error' ? 'Không tải được ghi chú.' : 'Đang tải ghi chú...'}
                       </p>
                     ) : (
                       <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
@@ -922,10 +947,11 @@ export default function AcceptanceSessionModal({
                   {/* Existing Evidence List */}
                   <div className="space-y-2">
                     <h3 className="font-bold text-slate-800">Các Tệp Bằng Chứng Đã Lưu ({sessionEvidence.length})</h3>
+                    {currentDetails?.evidenceStatus === 'error' && <button type="button" onClick={() => void loadSessionDetails(selectedSession.id)} className="text-rose-700 underline">Tải lại dữ liệu đợt này</button>}
                     {deletions.message && <p role="status" className="text-xs text-slate-600">{deletions.message}</p>}
                     {sessionEvidence.length === 0 ? (
                       <p className="text-slate-500 italic p-3 bg-slate-50 rounded-lg">
-                        Chưa có hình ảnh hoặc biên bản nghiệm thu nào được tải lên.
+                        {currentDetails?.evidenceStatus === 'ready' ? 'Chưa có hình ảnh hoặc biên bản nghiệm thu nào được tải lên.' : currentDetails?.evidenceStatus === 'error' ? 'Không tải được bằng chứng.' : 'Đang tải bằng chứng...'}
                       </p>
                     ) : (
                       <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
@@ -1051,12 +1077,19 @@ export default function AcceptanceSessionModal({
                     )}
                   </div>
 
+                  {currentDetails?.evidenceStatus === 'error' && (
+                    <p role="alert" className="text-xs text-rose-700">Không tải được bằng chứng của đợt này.{' '}
+                      <button type="button" className="underline font-semibold" onClick={() => void loadSessionDetails(selectedSession.id)}>Tải lại</button>
+                    </p>
+                  )}
+
                   {selectedSession.sessionType === 'FINAL_HANDOVER'
                     && selectedSession.inspectionResult === 'ACCEPTED_WITHOUT_ISSUES' && (
                     <div className={`rounded-xl border p-3 text-xs ${hasCleanInspectionEvidence
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                       : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
-                      {hasCleanInspectionEvidence
+                      {currentDetails?.evidenceStatus !== 'ready'
+                        ? 'Chưa thể xác minh bằng chứng của đợt này.' : hasCleanInspectionEvidence
                         ? 'Đã lưu bằng chứng kiểm tra tổng thể/sản phẩm hoàn thiện cho kết quả QC sạch.'
                         : 'Chưa có bằng chứng kiểm tra QC sạch. Tải ảnh tổng thể, chi tiết hoặc sản phẩm hoàn thiện lên trước khi duyệt.'}
                       {!hasCleanInspectionEvidence && (
