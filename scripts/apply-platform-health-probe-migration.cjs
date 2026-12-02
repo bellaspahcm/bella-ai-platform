@@ -28,6 +28,8 @@ const PRODUCTION_MIGRATION_VERSION_ALIASES = new Map([
   // normalized to 20261114120000 in Git (commit 03b852bd8, PR #538).
   // interior_customer_evidenced_handover — content verified in check-supabase-migrations.cjs.
   ['20261115085708', '20261114120000'],
+  // Exact normalized Production SQL matches the canonical file (PR #642/#643).
+  ['20261201222033', '20261201163412'],
 ]);
 
 function assertProductionTarget(connectionString) {
