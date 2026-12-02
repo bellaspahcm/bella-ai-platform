@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database.types';
+import { interiorRbacRpcClient, isInteriorRbacRecord } from '../lib/rbac-api';
 import type { InteriorQueryClient, RawInteriorProject } from '../domain/interior-query.types';
 import {
   ReportsOverviewResponse,
@@ -32,7 +33,7 @@ export class InteriorReportsAnalyticsService {
     const activePeriod = period || 'Tháng 10/2026';
 
     if (supabaseClient) {
-      return this.getDbReportsOverview(tenantId, projectId, activePeriod, supabaseClient);
+      return this.getDbReportsOverview(tenantId, projectId, supabaseClient);
     }
 
     // Parameterless / unit-test mode: return canonical baseline dossier
@@ -425,27 +426,24 @@ export class InteriorReportsAnalyticsService {
   private static async getDbReportsOverview(
     tenantId: string,
     projectId: string | undefined,
-    activePeriod: string,
     supabaseClient: unknown,
   ): Promise<ReportsOverviewResponse> {
     const client = supabaseClient as unknown as InteriorQueryClient;
-    const [projRes, contractRes, milestoneRes, boqRes, qcRes, warrantyRes] = await Promise.all([
+    const [projRes, contractRes, milestoneRes, qcRes, warrantyRes] = await Promise.all([
       client.from<RawInteriorProject & { estimated_budget?: string | number; status?: string }>('interior_projects').select('id, code, name, estimated_budget, status').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
       client.from<{ id: string; project_id: string; baseline_contract_value: string | number; current_contract_value: string | number; status: string }>('interior_contracts').select('id, project_id, baseline_contract_value, current_contract_value, status').eq('tenant_id', tenantId),
-      client.from<{ id: string; contract_id: string; amount: string | number; collected_amount?: string | number; status: string }>('interior_payment_milestones').select('id, contract_id, amount, collected_amount, status').eq('tenant_id', tenantId),
-      client.from<{ project_id: string; total_internal_cost: string | number; status: string }>('interior_boqs').select('project_id, total_internal_cost, status').eq('tenant_id', tenantId),
+      client.from<{ id: string; contract_id: string; collected_amount: string | number | null }>('interior_payment_milestones').select('id, contract_id, collected_amount').eq('tenant_id', tenantId),
       client.from<{ id: string; project_id: string; severity: string; status: string }>('interior_qc_punch_list_items').select('id, project_id, severity, status').eq('tenant_id', tenantId),
-      client.from<{ id: string; project_id: string; expires_at?: string | null; status: string }>('interior_warranty_certificates').select('id, project_id, expires_at, status').eq('tenant_id', tenantId),
+      client.from<{ id: string; project_id: string; expiration_date: string | null }>('interior_warranty_certificates').select('id, project_id, expiration_date').eq('tenant_id', tenantId),
     ]);
 
-    if ([projRes, contractRes, milestoneRes, boqRes, qcRes, warrantyRes].some((result) => result.error)) {
+    if ([projRes, contractRes, milestoneRes, qcRes, warrantyRes].some((result) => result.error)) {
       throw new Error('INTERIOR_REPORTS_SOURCE_UNAVAILABLE');
     }
 
     const projects = Array.isArray(projRes.data) ? projRes.data : [];
     const contracts = Array.isArray(contractRes.data) ? contractRes.data : [];
     const milestones = Array.isArray(milestoneRes.data) ? milestoneRes.data : [];
-    const boqs = Array.isArray(boqRes.data) ? boqRes.data : [];
     const qcItems = Array.isArray(qcRes.data) ? qcRes.data : [];
     const warranties = Array.isArray(warrantyRes.data) ? warrantyRes.data : [];
 
@@ -463,6 +461,27 @@ export class InteriorReportsAnalyticsService {
     }
 
     const scopedProjects = projectId ? projects.filter((p) => p.id === projectId) : projects;
+    const rpc = interiorRbacRpcClient(supabaseClient as SupabaseClient<Database>);
+    const boqs: Array<{ project_id: string; total_internal_cost: number; status: string }> = [];
+    // The BOQ table is closed to direct reads. Respect the existing project-scoped RPC
+    // and its finance-field redaction, with bounded concurrency for all-project reports.
+    for (let offset = 0; offset < scopedProjects.length; offset += 5) {
+      const batch = scopedProjects.slice(offset, offset + 5);
+      const results = await Promise.all(batch.map(async (project) => {
+        try {
+          const { data, error } = await rpc.rpc('interior_read_boqs', { p_project_id: project.id });
+          if (error || !isInteriorRbacRecord(data) || !Array.isArray(data.boqs)) return [];
+          return data.boqs.filter(isInteriorRbacRecord).flatMap((boq) => {
+            const cost = boq.totalInternalCost;
+            if (typeof boq.status !== 'string' || (typeof cost !== 'number' && typeof cost !== 'string')
+              || String(cost).trim() === '' || !Number.isFinite(Number(cost))) return [];
+            return [{ project_id: project.id, total_internal_cost: Number(cost), status: boq.status }];
+          });
+        } catch { return []; }
+      }));
+      boqs.push(...results.flat());
+    }
+    const scopedWarranties = projectId ? warranties.filter((w) => w.project_id === projectId) : warranties;
 
     let totalContractValue = 0;
     let totalCogs = 0;
@@ -470,14 +489,21 @@ export class InteriorReportsAnalyticsService {
     const projectPerformance: ProjectPerformanceRow[] = scopedProjects.map((p) => {
       const pContracts = contracts.filter((c) => c.project_id === p.id);
       const contractVal = pContracts.reduce(
-        (sum, c) => sum + (Number(c.current_contract_value) || Number(c.baseline_contract_value) || 0),
+        (sum, c) => sum + (Number(c.current_contract_value) || 0),
         0,
       );
 
       const contractIds = new Set(pContracts.map((c) => c.id));
-      const collectedVal = milestones
-        .filter((m) => contractIds.has(m.contract_id) && m.status === 'paid')
-        .reduce((sum, m) => sum + (Number(m.collected_amount) || Number(m.amount) || 0), 0);
+      const projectMilestones = milestones.filter((m) => contractIds.has(m.contract_id));
+      const hasCompleteCollectionData = pContracts.length > 0
+        && pContracts.every((contract) => projectMilestones.some((milestone) => milestone.contract_id === contract.id))
+        && projectMilestones.every((milestone) => milestone.collected_amount !== null
+          && milestone.collected_amount !== undefined
+          && String(milestone.collected_amount).trim() !== ''
+          && Number.isFinite(Number(milestone.collected_amount)));
+      const collectedVal = hasCompleteCollectionData
+        ? projectMilestones.reduce((sum, milestone) => sum + Number(milestone.collected_amount), 0)
+        : null;
 
       const pBoqs = boqs.filter((b) => b.project_id === p.id);
       const preferredBoq = pBoqs.find((b) => b.status === 'locked_for_contract' || b.status === 'approved');
@@ -498,8 +524,9 @@ export class InteriorReportsAnalyticsService {
         contractValueFormatted: contractVal > 0 ? this.formatVndCompact(contractVal) : 'Chưa có dữ liệu hợp đồng',
         materialCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
         laborCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
-        collectedFormatted: this.formatVndCompact(collectedVal),
-        grossMarginFormatted: grossMarginPct === null ? 'Chưa có BOQ đã duyệt' : `${grossMarginPct}%`,
+        collectedFormatted: collectedVal === null ? 'Chưa đủ dữ liệu thu tiền'
+          : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(collectedVal)} đ`,
+        grossMarginFormatted: grossMarginPct === null ? 'Chưa đủ dữ liệu hợp đồng và chi phí BOQ' : `${grossMarginPct}%`,
         status: isDelayed ? 'delayed' : 'warning',
         statusLabel: isDelayed ? 'Chậm tiến độ' : 'Chưa đủ dữ liệu tiến độ',
         statusBadgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
@@ -508,7 +535,8 @@ export class InteriorReportsAnalyticsService {
     });
 
     const avgMargin = totalContractValue > 0 && totalCogs > 0 && scopedProjects.every((project) =>
-      boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
+      contracts.some((contract) => contract.project_id === project.id && Number(contract.current_contract_value) > 0)
+      && boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
     )
       ? Math.round(((totalContractValue - totalCogs) / totalContractValue) * 1000) / 10
       : null;
@@ -523,9 +551,9 @@ export class InteriorReportsAnalyticsService {
 
     const managementAlerts: ManagementAlert[] = [];
     const nowMs = Date.now();
-    const expiringCount = warranties.filter((w) => {
-      if (!w.expires_at) return false;
-      const diffDays = (new Date(w.expires_at).getTime() - nowMs) / 86_400_000;
+    const expiringCount = scopedWarranties.filter((w) => {
+      if (!w.expiration_date) return false;
+      const diffDays = (new Date(w.expiration_date).getTime() - nowMs) / 86_400_000;
       return diffDays >= 0 && diffDays <= 30;
     }).length;
     if (expiringCount > 0) {
@@ -575,8 +603,8 @@ export class InteriorReportsAnalyticsService {
       },
       availableProjects,
       filterOptions: {
-        timePeriod: activePeriod,
-        availablePeriods: ['Tháng 11/2026', 'Tháng 10/2026', 'Quý 4/2026', 'Năm 2026'],
+        timePeriod: 'Toàn thời gian',
+        availablePeriods: ['Toàn thời gian'],
         projectFilter: projectId ? currentProject.name : 'Tất cả dự án',
         availableProjectFilters: Array.from(new Set(['Tất cả dự án', ...availableProjects.map((p) => p.name)])),
       },
@@ -585,7 +613,7 @@ export class InteriorReportsAnalyticsService {
           rawValue: totalContractValue,
           formattedValue: totalContractValue > 0 ? this.formatVndCompact(totalContractValue) : 'Chưa có dữ liệu hợp đồng',
           label: 'Tổng giá trị hợp đồng',
-          subLabel: `${scopedProjects.length} dự án trong kỳ`,
+          subLabel: `${scopedProjects.length} dự án · toàn thời gian`,
           subLabelClass: 'text-emerald-600 font-semibold',
           iconName: 'coins',
           iconClass: 'text-emerald-600',
@@ -643,7 +671,7 @@ export class InteriorReportsAnalyticsService {
       projectPerformance,
       managementAlerts,
       lifecycleSteps: [
-        { stepNumber: 1, title: '1. Quản lý Chứng thư', iconName: 'file-text', status: warranties.length > 0 ? 'completed' : 'unverified', statusClass: warranties.length > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-500 font-semibold', iconClass: warranties.length > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white' },
+        { stepNumber: 1, title: '1. Quản lý Chứng thư', iconName: 'file-text', status: scopedWarranties.length > 0 ? 'completed' : 'unverified', statusClass: scopedWarranties.length > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-500 font-semibold', iconClass: scopedWarranties.length > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-400 text-white' },
         { stepNumber: 2, title: '2. Tiếp nhận Yêu cầu DV', iconName: 'headset', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },
         { stepNumber: 3, title: '3. Thực hiện Sửa chữa', iconName: 'wrench', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },
         { stepNumber: 4, title: '4. Xác nhận Hoàn thành', iconName: 'check-circle', status: 'unverified', statusClass: 'text-slate-500 font-semibold', iconClass: 'bg-slate-400 text-white' },

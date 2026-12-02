@@ -1,6 +1,95 @@
 import { InteriorReportsAnalyticsService } from '../services/interior-reports-analytics.service';
 
 describe('InteriorReportsAnalyticsService', () => {
+  describe('persisted collection amounts', () => {
+    const projectId = '11111111-1111-4111-8111-111111111111';
+    const contractId = '22222222-2222-4222-8222-222222222222';
+    const makeClient = (
+      milestones: Array<Record<string, unknown>>,
+      currentValue = 600000000,
+      boqs: Array<Record<string, unknown>> = [],
+      warranties: Array<Record<string, unknown>> = [],
+      includeUncontractedProject = false,
+    ) => ({
+      rpc: jest.fn(async (name: string, args: { p_project_id: string }) => ({
+        data: name === 'interior_read_boqs' && (args.p_project_id === projectId || includeUncontractedProject) ? { boqs } : null,
+        error: null,
+      })),
+      from(table: string) {
+        const data: Record<string, unknown[]> = {
+          interior_projects: [
+            { id: projectId, code: 'PRJ-1', name: 'Project', status: 'active' },
+            ...(includeUncontractedProject ? [{ id: 'other-project', code: 'PRJ-2', name: 'Uncontracted', status: 'active' }] : []),
+          ],
+          interior_contracts: [{ id: contractId, project_id: projectId, current_contract_value: currentValue, baseline_contract_value: 550000000, status: 'signed' }],
+          interior_payment_milestones: milestones,
+          interior_qc_punch_list_items: [], interior_warranty_certificates: warranties,
+        };
+        return Object.assign(Promise.resolve({ data: data[table], error: null }), {
+          select(fields: string) {
+            if (table === 'interior_warranty_certificates' && fields !== 'id, project_id, expiration_date') {
+              throw new Error('Unexpected Production warranty columns');
+            }
+            return this;
+          }, eq() { return this; }, order() { return this; },
+        });
+      },
+    });
+
+    it('sums actual paid and partial receipts without replacing zero with the milestone amount', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, makeClient([
+        { id: '1', contract_id: contractId, collected_amount: '275000000', status: 'paid', amount: 275000000 },
+        { id: '2', contract_id: contractId, collected_amount: '25000000', status: 'pending', amount: 275000000 },
+        { id: '3', contract_id: contractId, collected_amount: 0, status: 'paid', amount: 100000000 },
+      ]));
+      expect(overview.projectPerformance[0].collectedFormatted).toBe('300.000.000 đ');
+    });
+
+    it('shows missing collection data as unavailable rather than zero', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, makeClient([
+        { id: '1', contract_id: contractId, collected_amount: null },
+      ]));
+      expect(overview.projectPerformance[0].collectedFormatted).toBe('Chưa đủ dữ liệu thu tiền');
+    });
+
+    it('labels unfiltered live data as all-time even if a client supplies a month', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, 'Tháng 10/2026', makeClient([]));
+      expect(overview.filterOptions.timePeriod).toBe('Toàn thời gian');
+      expect(overview.filterOptions.availablePeriods).toEqual(['Toàn thời gian']);
+      expect(overview.kpis.contractValue.subLabel).toContain('toàn thời gian');
+    });
+
+    it('does not replace a current value of zero with the historical baseline', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, makeClient([], 0));
+      expect(overview.kpis.contractValue.rawValue).toBe(0);
+    });
+
+    it('reads BOQ through the scoped RPC and uses the actual warranty expiration only for the selected project', async () => {
+      const soon = new Date(Date.now() + 10 * 86400000).toISOString();
+      const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: 300000000 }], [
+        { id: 'w1', project_id: projectId, expiration_date: soon },
+        { id: 'w2', project_id: 'other-project', expiration_date: soon },
+      ]);
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, client);
+      expect(client.rpc).toHaveBeenCalledWith('interior_read_boqs', { p_project_id: projectId });
+      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('50%');
+      expect(overview.managementAlerts.find((alert) => alert.id === 'ALERT-WARRANTY-EXP')?.message).toContain('1 chứng thư');
+    });
+
+    it('does not calculate margin from an RPC-redacted BOQ cost', async () => {
+      const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: null }]);
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, client);
+      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('Chưa đủ dữ liệu hợp đồng và chi phí BOQ');
+      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa có dữ liệu');
+    });
+
+    it('does not mix BOQ costs for an uncontracted project into an aggregate margin', async () => {
+      const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: 300000000 }], [], true);
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', undefined, undefined, client);
+      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa có dữ liệu');
+    });
+  });
+
   describe('getReportsOverview() Dossier Structure', () => {
     it('returns a complete ReportsOverviewResponse with valid structure', async () => {
       const response = await InteriorReportsAnalyticsService.getReportsOverview();
