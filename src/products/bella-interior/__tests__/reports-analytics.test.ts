@@ -4,11 +4,11 @@ describe('InteriorReportsAnalyticsService', () => {
   describe('persisted collection amounts', () => {
     const projectId = '11111111-1111-4111-8111-111111111111';
     const contractId = '22222222-2222-4222-8222-222222222222';
-    const makeClient = (milestones: Array<Record<string, unknown>>) => ({
+    const makeClient = (milestones: Array<Record<string, unknown>>, currentValue = 600000000) => ({
       from(table: string) {
         const data: Record<string, unknown[]> = {
           interior_projects: [{ id: projectId, code: 'PRJ-1', name: 'Project', status: 'active' }],
-          interior_contracts: [{ id: contractId, project_id: projectId, current_contract_value: 600000000, baseline_contract_value: 550000000, status: 'signed' }],
+          interior_contracts: [{ id: contractId, project_id: projectId, current_contract_value: currentValue, baseline_contract_value: 550000000, status: 'signed' }],
           interior_payment_milestones: milestones,
           interior_boqs: [], interior_qc_punch_list_items: [], interior_warranty_certificates: [],
         };
@@ -32,6 +32,18 @@ describe('InteriorReportsAnalyticsService', () => {
         { id: '1', contract_id: contractId, collected_amount: null },
       ]));
       expect(overview.projectPerformance[0].collectedFormatted).toBe('Chưa đủ dữ liệu thu tiền');
+    });
+
+    it('labels unfiltered live data as all-time even if a client supplies a month', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, 'Tháng 10/2026', makeClient([]));
+      expect(overview.filterOptions.timePeriod).toBe('Toàn thời gian');
+      expect(overview.filterOptions.availablePeriods).toEqual(['Toàn thời gian']);
+      expect(overview.kpis.contractValue.subLabel).toContain('toàn thời gian');
+    });
+
+    it('does not replace a current value of zero with the historical baseline', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, makeClient([], 0));
+      expect(overview.kpis.contractValue.rawValue).toBe(0);
     });
   });
 

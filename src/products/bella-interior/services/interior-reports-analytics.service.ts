@@ -32,7 +32,7 @@ export class InteriorReportsAnalyticsService {
     const activePeriod = period || 'Tháng 10/2026';
 
     if (supabaseClient) {
-      return this.getDbReportsOverview(tenantId, projectId, activePeriod, supabaseClient);
+      return this.getDbReportsOverview(tenantId, projectId, supabaseClient);
     }
 
     // Parameterless / unit-test mode: return canonical baseline dossier
@@ -425,7 +425,6 @@ export class InteriorReportsAnalyticsService {
   private static async getDbReportsOverview(
     tenantId: string,
     projectId: string | undefined,
-    activePeriod: string,
     supabaseClient: unknown,
   ): Promise<ReportsOverviewResponse> {
     const client = supabaseClient as unknown as InteriorQueryClient;
@@ -470,7 +469,7 @@ export class InteriorReportsAnalyticsService {
     const projectPerformance: ProjectPerformanceRow[] = scopedProjects.map((p) => {
       const pContracts = contracts.filter((c) => c.project_id === p.id);
       const contractVal = pContracts.reduce(
-        (sum, c) => sum + (Number(c.current_contract_value) || Number(c.baseline_contract_value) || 0),
+        (sum, c) => sum + (Number(c.current_contract_value) || 0),
         0,
       );
 
@@ -583,8 +582,8 @@ export class InteriorReportsAnalyticsService {
       },
       availableProjects,
       filterOptions: {
-        timePeriod: activePeriod,
-        availablePeriods: ['Tháng 11/2026', 'Tháng 10/2026', 'Quý 4/2026', 'Năm 2026'],
+        timePeriod: 'Toàn thời gian',
+        availablePeriods: ['Toàn thời gian'],
         projectFilter: projectId ? currentProject.name : 'Tất cả dự án',
         availableProjectFilters: Array.from(new Set(['Tất cả dự án', ...availableProjects.map((p) => p.name)])),
       },
@@ -593,7 +592,7 @@ export class InteriorReportsAnalyticsService {
           rawValue: totalContractValue,
           formattedValue: totalContractValue > 0 ? this.formatVndCompact(totalContractValue) : 'Chưa có dữ liệu hợp đồng',
           label: 'Tổng giá trị hợp đồng',
-          subLabel: `${scopedProjects.length} dự án trong kỳ`,
+          subLabel: `${scopedProjects.length} dự án · toàn thời gian`,
           subLabelClass: 'text-emerald-600 font-semibold',
           iconName: 'coins',
           iconClass: 'text-emerald-600',

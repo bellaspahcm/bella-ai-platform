@@ -42,7 +42,7 @@ export default function InteriorReportsAnalyticsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(searchParams.get('projectId') ?? '');
-  const [selectedPeriod, setSelectedPeriod] = useState<string>('Tháng 10/2026');
+  const [selectedPeriod, setSelectedPeriod] = useState<string>('Toàn thời gian');
   const [selectedScope, setSelectedScope] = useState<string>('Tất cả dự án');
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const [showPeriodDropdown, setShowPeriodDropdown] = useState<boolean>(false);
