@@ -1,6 +1,40 @@
 import { InteriorReportsAnalyticsService } from '../services/interior-reports-analytics.service';
 
 describe('InteriorReportsAnalyticsService', () => {
+  describe('persisted collection amounts', () => {
+    const projectId = '11111111-1111-4111-8111-111111111111';
+    const contractId = '22222222-2222-4222-8222-222222222222';
+    const makeClient = (milestones: Array<Record<string, unknown>>) => ({
+      from(table: string) {
+        const data: Record<string, unknown[]> = {
+          interior_projects: [{ id: projectId, code: 'PRJ-1', name: 'Project', status: 'active' }],
+          interior_contracts: [{ id: contractId, project_id: projectId, current_contract_value: 600000000, baseline_contract_value: 550000000, status: 'signed' }],
+          interior_payment_milestones: milestones,
+          interior_boqs: [], interior_qc_punch_list_items: [], interior_warranty_certificates: [],
+        };
+        return Object.assign(Promise.resolve({ data: data[table], error: null }), {
+          select() { return this; }, eq() { return this; }, order() { return this; },
+        });
+      },
+    });
+
+    it('sums actual paid and partial receipts without replacing zero with the milestone amount', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, makeClient([
+        { id: '1', contract_id: contractId, collected_amount: '275000000', status: 'paid', amount: 275000000 },
+        { id: '2', contract_id: contractId, collected_amount: '25000000', status: 'pending', amount: 275000000 },
+        { id: '3', contract_id: contractId, collected_amount: 0, status: 'paid', amount: 100000000 },
+      ]));
+      expect(overview.projectPerformance[0].collectedFormatted).toBe('300.000.000 đ');
+    });
+
+    it('shows missing collection data as unavailable rather than zero', async () => {
+      const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, makeClient([
+        { id: '1', contract_id: contractId, collected_amount: null },
+      ]));
+      expect(overview.projectPerformance[0].collectedFormatted).toBe('Chưa đủ dữ liệu thu tiền');
+    });
+  });
+
   describe('getReportsOverview() Dossier Structure', () => {
     it('returns a complete ReportsOverviewResponse with valid structure', async () => {
       const response = await InteriorReportsAnalyticsService.getReportsOverview();
