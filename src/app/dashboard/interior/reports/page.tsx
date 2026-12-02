@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -43,7 +43,7 @@ export default function InteriorReportsAnalyticsPage() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(searchParams.get('projectId') ?? '');
   const [selectedPeriod, setSelectedPeriod] = useState<string>('Toàn thời gian');
-  const [selectedScope, setSelectedScope] = useState<string>('Tất cả dự án');
+  const requestGeneration = useRef(0);
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const [showPeriodDropdown, setShowPeriodDropdown] = useState<boolean>(false);
   const [showScopeDropdown, setShowScopeDropdown] = useState<boolean>(false);
@@ -60,6 +60,7 @@ export default function InteriorReportsAnalyticsPage() {
 
   const fetchData = useCallback(
     async (isRefresh: boolean = false) => {
+      const requestId = ++requestGeneration.current;
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
 
@@ -72,8 +73,10 @@ export default function InteriorReportsAnalyticsPage() {
         let res = await fetch(url, { cache: 'no-store' });
         if (res.status === 401) {
           await new Promise((r) => setTimeout(r, 800));
+          if (requestId !== requestGeneration.current) return;
           res = await fetch(url, { cache: 'no-store' });
         }
+        if (requestId !== requestGeneration.current) return;
         // Still 401 after retry → session truly expired, redirect to login
         if (res.status === 401) {
           window.location.href = '/login?redirectTo=/dashboard/interior/reports';
@@ -83,18 +86,22 @@ export default function InteriorReportsAnalyticsPage() {
           throw new Error(`API returned HTTP ${res.status}`);
         }
         const json = await res.json();
+        if (requestId !== requestGeneration.current) return;
         if (json.success && json.data?.overview) {
           setData(json.data.overview);
         } else {
           throw new Error(json.error || 'Invalid API payload');
         }
       } catch (err) {
+        if (requestId !== requestGeneration.current) return;
         setData(null);
         console.error('Failed to fetch reports analytics:', err);
         showToast('Không thể tải dữ liệu báo cáo từ máy chủ.');
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (requestId === requestGeneration.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [selectedProjectId, selectedPeriod, showToast]
@@ -191,7 +198,7 @@ export default function InteriorReportsAnalyticsPage() {
                     className="object-cover w-full h-full"
                   />
                 </div>
-                <span>{data.project.name}</span>
+                <span>{selectedProjectId ? data.project.name : 'Tất cả dự án'}</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400 ml-0.5" />
               </button>
 
@@ -202,6 +209,7 @@ export default function InteriorReportsAnalyticsPage() {
                       key={p.id}
                       type="button"
                       onClick={() => {
+                        if (p.id !== selectedProjectId) { requestGeneration.current += 1; setData(null); }
                         setSelectedProjectId(p.id);
                         setShowProjectDropdown(false);
                       }}
@@ -273,26 +281,27 @@ export default function InteriorReportsAnalyticsPage() {
               }}
               className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-xs hover:border-slate-300 text-xs font-medium text-slate-700 transition"
             >
-              <span>{selectedScope}</span>
+              <span>{selectedProjectId ? data.project.name : 'Tất cả dự án'}</span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
             </button>
 
             {showScopeDropdown && (
               <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 text-xs">
-                {data.filterOptions.availableProjectFilters.map((filter, idx) => (
+                {[{ id: '', name: 'Tất cả dự án', code: '' }, ...data.availableProjects].map((project) => (
                   <button
-                    key={`${filter}-${idx}`}
+                    key={project.id || 'all'}
                     type="button"
                     onClick={() => {
-                      setSelectedScope(filter);
+                      if (project.id !== selectedProjectId) { requestGeneration.current += 1; setData(null); }
+                      setSelectedProjectId(project.id);
                       setShowScopeDropdown(false);
                     }}
                     className={`w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center justify-between ${
-                      filter === selectedScope ? 'bg-emerald-50 text-emerald-800 font-bold' : 'text-slate-700'
+                      project.id === selectedProjectId ? 'bg-emerald-50 text-emerald-800 font-bold' : 'text-slate-700'
                     }`}
                   >
-                    <span className="truncate">{filter}</span>
-                    {filter === selectedScope && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                    <span className="truncate">{project.name}{project.code ? ` (${project.code})` : ''}</span>
+                    {project.id === selectedProjectId && <Check className="w-3.5 h-3.5 text-emerald-600" />}
                   </button>
                 ))}
               </div>
