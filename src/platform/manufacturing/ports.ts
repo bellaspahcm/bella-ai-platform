@@ -44,6 +44,7 @@ export interface ManufacturingAuthorizationPort {
 
 export interface ManufacturingRepository {
   withTransaction<T>(callback: (repository: ManufacturingRepository) => Promise<T>): Promise<T>;
+  reserveProductionMaterials?(params: { tenantId: TenantId; actorId: string; orderId: ManufacturingId; requirements: MaterialRequirement[] }): Promise<void>;
   saveProductionOrder(order: ProductionOrder): Promise<void>;
   getProductionOrder(tenantId: TenantId, id: ManufacturingId): Promise<ProductionOrder | null>;
   listProductionOrders(params: {

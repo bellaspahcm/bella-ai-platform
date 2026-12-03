@@ -58,6 +58,7 @@ export interface RawInteriorPunchListItem {
 }
 
 export interface RawInteriorProductionOrder {
+  manufacturing_order_id?: string;
   id: string;
   tenant_id?: string;
   order_number?: string | null;

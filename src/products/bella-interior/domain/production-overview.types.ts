@@ -105,9 +105,10 @@ export interface ProductionTimelineChart {
 }
 
 export type ProductionOrderStatus = 'order_released' | 'in_production' | 'partially_packed'
-  | 'ready_for_dispatch' | 'dispatched' | 'completed' | 'cancelled' | 'unknown';
+  | 'ready_for_dispatch' | 'dispatched' | 'completed' | 'manufacturing_completed' | 'cancelled' | 'unknown';
 
 export interface ProductionOrderTableRow {
+  sourceKind?: 'manufacturing';
   id: string;
   recordId: string;
   isDelayed: boolean;

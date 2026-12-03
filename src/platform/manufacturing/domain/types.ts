@@ -401,6 +401,12 @@ export interface CreateProductionOrderCommand {
   uom: string;
 }
 
+/** One finished-good order released against its exact approved BOM. */
+export interface CreateAndReleaseProductionOrderCommand extends CreateProductionOrderCommand {
+  bomRevisionId: ManufacturingId;
+  sourceLocationId: LocationId;
+}
+
 export interface CreateProductionPlanCommand {
   idempotencyKey: string;
   planNumber: string;

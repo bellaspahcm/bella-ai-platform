@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { consumeProductionReservation } from './production-reservation';
 
 import type { QueryResult, QueryResultRow } from 'pg';
 
@@ -30,6 +31,7 @@ export interface WarehousePostgresStockOutExecutor {
 
 export interface WarehousePostgresStockOutPortsOptions {
   idFactory?: () => string;
+  requireProductionReservation?: boolean;
 }
 
 interface InventoryRow extends QueryResultRow {
@@ -117,6 +119,23 @@ export function createWarehousePostgresStockOutPorts(
         );
         if (toNumber(current.quantity_on_hand) < mutation.quantity) {
           throw new Error('stock-out source inventory row has insufficient quantity');
+        }
+
+        if (options.requireProductionReservation && mutation.reason === 'production_consumption') {
+          const orderId = readUuid(readOptionalText(mutation.metadata.production_order_id));
+          if (!orderId) throw new Error('production order reference required for reserved stock out');
+          await consumeProductionReservation(db, {
+            tenantId: mutation.tenant_id,
+            actorId: mutation.actor_id,
+            orderId,
+            itemId: mutation.item_id,
+            locationId: mutation.location_id,
+            quantity: mutation.quantity,
+            lotNumber: lotNumber ?? null,
+            serialNumber: serialNumber ?? null,
+          });
+        } else if (toNumber(current.quantity_available) < mutation.quantity) {
+          throw new Error('stock-out source inventory row has insufficient available quantity');
         }
 
         const updated = await db.query<InventoryRow>(

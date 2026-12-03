@@ -217,6 +217,7 @@ export interface ManufacturingOperationalRuntime {
 export async function createManufacturingOperationalRuntime(params: {
   databaseUrl: string;
   actor: ManufacturingActor;
+  requireMaterialReservation?: boolean;
 }): Promise<ManufacturingOperationalRuntime> {
   const manufacturingClient = new Client({ connectionString: params.databaseUrl, ssl: sslConfig() });
   const logisticsClient = new Client({ connectionString: params.databaseUrl, ssl: sslConfig() });
@@ -235,6 +236,7 @@ export async function createManufacturingOperationalRuntime(params: {
   const authorization = new ManufacturingRoleAuthorization(manufacturingSql);
   const stockOutPorts = createWarehousePostgresStockOutPorts(logisticsSql, {
     idFactory: () => randomUUID(),
+    requireProductionReservation: params.requireMaterialReservation,
   });
   const stockInPorts = createWarehousePostgresStockInPorts(logisticsSql, {
     idFactory: () => randomUUID(),
@@ -255,7 +257,8 @@ export async function createManufacturingOperationalRuntime(params: {
     availability,
     new LogisticsEvidenceBindingAdapter(stockOutPorts, stockInPorts),
     { next: () => randomUUID() },
-    { now: () => new Date().toISOString() }
+    { now: () => new Date().toISOString() },
+    params.requireMaterialReservation
   );
 
   return {
@@ -282,13 +285,19 @@ export async function createManufacturingOperationalRuntime(params: {
 }
 
 export function getManufacturingDatabaseUrl(): string | null {
-  return (
-    process.env.E2E_SUPABASE_DB_URL ||
+  if (process.env.NODE_ENV === 'test' && process.env.E2E_SUPABASE_DB_URL) {
+    return process.env.E2E_SUPABASE_DB_URL;
+  }
+
+  const applicationDatabaseUrl =
     process.env.SUPABASE_DB_URL ||
     process.env.SUPABASE_DATABASE_URL ||
-    process.env.DATABASE_URL ||
-    null
-  );
+    process.env.DATABASE_URL;
+  if (applicationDatabaseUrl) return applicationDatabaseUrl;
+
+  // Test databases are a test-only fallback. A production deployment must
+  // never select E2E data simply because that secret is also present.
+  return null;
 }
 
 export function hasManufacturingPermission(

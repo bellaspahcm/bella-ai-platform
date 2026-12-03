@@ -126,6 +126,7 @@ export function useProductionOverview() {
         // Events only invalidate. Rendered facts always come through the authorized API.
         .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_production_orders', filter: `tenant_id=eq.${tenantId}` }, invalidate)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_production_order_items', filter: `tenant_id=eq.${tenantId}` }, invalidate)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_production_invalidations', filter: `tenant_id=eq.${tenantId}` }, invalidate)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_projects', filter: `tenant_id=eq.${tenantId}` }, invalidate)
         .subscribe(status => {
           if (!active) return;

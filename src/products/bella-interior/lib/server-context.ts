@@ -55,6 +55,8 @@ export const INTERIOR_PERMISSIONS = {
   boqUpdate: 'interior:boq:update',
   boqWrite: 'interior:boq:write',
   boqApprove: 'interior:boq:approve',
+  bomCreate: 'interior:bom:create',
+  bomApprove: 'interior:bom:approve',
   contractRead: 'interior:contract:read',
   contractCreate: 'interior:contract:create',
   contractUpdate: 'interior:contract:update',
@@ -248,6 +250,12 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   if (/^\/api\/interior\/design\/revisions\/[^/]+$/.test(pathname) && method === 'GET') {
     return INTERIOR_PERMISSIONS.designRead;
   }
+  if (pathname === '/api/interior/bom') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.boqRead;
+    if (method === 'POST' && (body?.action === 'create' || body?.action === 'register_finished_good')) return INTERIOR_PERMISSIONS.bomCreate;
+    if (method === 'POST' && body?.action === 'approve') return INTERIOR_PERMISSIONS.bomApprove;
+    return null;
+  }
   if (pathname === '/api/interior/boq') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.boqRead;
     if (method === 'POST') {
@@ -304,9 +312,20 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   }
   if (pathname === '/api/interior/installation/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.installationRead;
   if (pathname === '/api/interior/production/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
+  if (pathname === '/api/interior/production/factories') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
+    if (method === 'POST' || method === 'PATCH') return INTERIOR_PERMISSIONS.branchManage;
+  }
+  if (pathname === '/api/interior/production/stock') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
+    if (method === 'POST') return body?.action === 'move' ? INTERIOR_PERMISSIONS.productionUpdate : INTERIOR_PERMISSIONS.branchManage;
+  }
+  if (pathname === '/api/interior/production/materials' && method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
   if (pathname === '/api/interior/production/orders') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
-    if (method === 'POST') return INTERIOR_PERMISSIONS.productionCreate;
+    // This endpoint issues an actual production order; draft preparation must
+    // not be confused with the high-risk workflow release command.
+    if (method === 'POST') return INTERIOR_PERMISSIONS.productionRelease;
   }
   if (pathname === '/api/interior/qc-handover/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.qcRead;
   if (pathname === '/api/interior/delivery/handover') {
@@ -602,6 +621,8 @@ export async function resolveInteriorContext(
       && projectId === undefined;
     const isAuditRead = normalizedPathname === '/api/interior/rbac/audit'
       && request.method.toUpperCase() === 'GET';
+    const isBomRead = normalizedPathname === '/api/interior/bom'
+      && request.method.toUpperCase() === 'GET';
     const isSitePhotoUpload = (
       normalizedPathname === '/api/interior/delivery/site-diary/upload'
       || normalizedPathname === '/api/interior/upload/site-photo'
@@ -639,6 +660,11 @@ export async function resolveInteriorContext(
           ? await authorization_helper.authorizeScheduleList(tenantId)
       : isAuditRead
         ? await authorizeAnyPermission(['interior:audit:read', 'interior:audit:read_limited'], 'AUDIT_READ')
+        : isBomRead
+          ? await authorizeAnyPermission(
+              [INTERIOR_PERMISSIONS.boqRead, INTERIOR_PERMISSIONS.bomCreate, INTERIOR_PERMISSIONS.bomApprove],
+              'BOM_READ',
+            )
         : isSitePhotoUpload
           ? await authorizeAnyPermission(
               [
