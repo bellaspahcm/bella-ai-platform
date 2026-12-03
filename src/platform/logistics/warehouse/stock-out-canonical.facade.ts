@@ -591,6 +591,7 @@ export class WarehouseStockOutCanonicalFacade {
       actor_id: command.actorId,
       reference_id: command.issueDocument.id,
       metadata: {
+        ...line.metadata,
         warehouse_sku_id: line.warehouseSkuId,
         warehouse_bin_id: line.warehouseBinId,
         source_line_id: line.sourceLineId,
@@ -604,7 +605,6 @@ export class WarehouseStockOutCanonicalFacade {
         lot_number: line.lotNumber,
         serial_numbers: line.serialNumbers,
         notes: line.notes,
-        ...line.metadata,
       },
     };
   }

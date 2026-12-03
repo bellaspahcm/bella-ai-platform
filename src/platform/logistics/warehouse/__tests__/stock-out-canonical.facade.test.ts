@@ -257,6 +257,17 @@ describe('WarehouseStockOutCanonicalFacade', () => {
     );
   });
 
+  it('does not allow line metadata to override canonical lot and document references', async () => {
+    const ports = createPorts([]);
+    const command = validCommand();
+    command.lines[0].lotNumber = 'LOT-REAL';
+    command.lines[0].metadata = { lot_number: 'LOT-FORGED', issue_document_type: 'production_consumption' };
+    await new WarehouseStockOutCanonicalFacade(ports).execute(command);
+    expect(ports.balance.applyStockOut).toHaveBeenCalledWith(expect.objectContaining({
+      metadata: expect.objectContaining({ lot_number: 'LOT-REAL', issue_document_type: command.issueDocument.type }),
+    }));
+  });
+
   it('records damage issue with damaged traceability event', async () => {
     const calls: string[] = [];
     const ports = createPorts(calls);

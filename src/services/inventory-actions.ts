@@ -18,6 +18,7 @@ import {
 import { buildInventoryConsumedOutboxEvent } from '@/lib/business-rules/accounting-outbox';
 import { InventoryError } from '@/core/lib/errors';
 import type { Database } from '@/types/database.types';
+import { changeLinkedLegacyStock } from '@/platform/logistics/warehouse/legacy-stock.adapter';
 
 type InventoryItemInsert = Database['public']['Tables']['inventory_items']['Insert'];
 type InventoryItemUpdate = Database['public']['Tables']['inventory_items']['Update'];
@@ -978,6 +979,14 @@ export async function restockItem(
       }
     }
 
+    const linkedMovement = await changeLinkedLegacyStock(supabase, {
+      itemId, change: numericAmount, unitPrice: newUnitPrice, notes, commandKey: crypto.randomUUID(),
+    });
+    if (linkedMovement.handled) {
+      revalidatePath('/dashboard/inventory');
+      return { success: true, newStock: linkedMovement.newStock };
+    }
+
     const { data: item, error: fetchError } = await supabase
       .from('inventory_items')
       .select('stock_level, price_per_unit')
@@ -1081,6 +1090,16 @@ export async function consumeInventory(
 
     const sessionScope = await assertSessionLogBelongsToTenant(supabase, sessionLogId, tenantId);
     if (!sessionScope.success) return { success: false, error: sessionScope.error };
+
+    if (!sessionLogId) {
+      const linkedMovement = await changeLinkedLegacyStock(supabase, {
+        itemId, change: -numericAmount, notes, commandKey: crypto.randomUUID(),
+      });
+      if (linkedMovement.handled) {
+        revalidatePath('/dashboard/inventory');
+        return { success: true, newStock: linkedMovement.newStock };
+      }
+    }
 
     const { data: item, error: fetchError } = await supabase
       .from('inventory_items')

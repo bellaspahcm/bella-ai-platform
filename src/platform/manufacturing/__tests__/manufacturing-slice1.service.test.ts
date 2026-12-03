@@ -39,7 +39,7 @@ function createAvailability(availableByItem: Record<string, number>): MaterialAv
   };
 }
 
-function createService(availability: MaterialAvailabilityPort = createAvailability({ component_a: 100 })) {
+function createService(availability: MaterialAvailabilityPort = createAvailability({ component_a: 100 }), requireReservation = false) {
   const repository = new InMemoryManufacturingRepository();
   const authorization = new StaticManufacturingAuthorization(
     { 'planner-1': 'factory-branch-a' },
@@ -73,9 +73,10 @@ function createService(availability: MaterialAvailabilityPort = createAvailabili
     availability,
     createEvidenceBindingPort(),
     new SequentialManufacturingIdFactory(),
-    new FixedManufacturingClock()
+    new FixedManufacturingClock(),
+    requireReservation
   );
-  return { service, repository };
+  return { service, repository, authorization };
 }
 
 function createEvidenceBindingPort(): LogisticsEvidenceBindingPort {
@@ -235,6 +236,46 @@ async function createApprovedRouting(
 }
 
 describe('Manufacturing Slice 1', () => {
+  it('creates, calculates and reserves a released order with one retry result', async () => {
+    const { service, repository, authorization } = createService();
+    const reserve = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(repository, 'reserveProductionMaterials', { value: reserve });
+    const actor = createActor();
+    const { bom } = await createApprovedBomAndOrder(service, actor);
+    const command = {
+      idempotencyKey: 'atomic-release', orderNumber: 'ATOMIC-001',
+      finishedGoodItemId: bom.finishedGoodItemId, targetQuantity: 10, uom: 'EA',
+      bomRevisionId: bom.id, sourceLocationId: 'warehouse-bin-a',
+    };
+    const first = await service.createAndReleaseProductionOrder(actor, command);
+    expect(first.value.status).toBe('released');
+    expect(reserve).toHaveBeenCalledWith(expect.objectContaining({
+      tenantId: actor.tenantId, actorId: actor.userId, orderId: first.value.id,
+      requirements: expect.arrayContaining([expect.objectContaining({ sourceLocationId: 'warehouse-bin-a', requiredQuantity: 20 })]),
+    }));
+    const retry = await service.createAndReleaseProductionOrder(actor, command);
+    expect(retry.isDuplicate).toBe(true);
+    expect(retry.value.id).toBe(first.value.id);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    jest.spyOn(authorization, 'ensureAllowed').mockRejectedValue(new ManufacturingAuthorizationError());
+    await expect(service.createAndReleaseProductionOrder(actor, command)).rejects.toBeInstanceOf(ManufacturingAuthorizationError);
+    expect(reserve).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not release an order if required reservation support is unavailable', async () => {
+    const { service, repository } = createService(createAvailability({ component_a: 100 }), true);
+    const actor = createActor();
+    const { order, bom } = await createApprovedBomAndOrder(service, actor);
+    await service.calculateMaterialRequirements(actor, {
+      idempotencyKey: 'reservation-required-calc', productionOrderId: order.id,
+      bomRevisionId: bom.id, sourceLocationId: 'warehouse-bin-a',
+    });
+    await expect(service.releaseProductionOrder(actor, {
+      idempotencyKey: 'reservation-required-release', productionOrderId: order.id, bomRevisionId: bom.id,
+    })).rejects.toThrow('Material reservation is unavailable');
+    expect((await repository.getProductionOrder(actor.tenantId, order.id))?.status).toBe('draft');
+  });
+
   it('creates a production order, calculates requirements from an approved BOM, and releases only after availability is proven', async () => {
     const availability = createAvailability({ component_a: 25 });
     const { service } = createService(availability);

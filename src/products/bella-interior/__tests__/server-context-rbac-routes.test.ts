@@ -93,6 +93,23 @@ describe('Interior route action and scope mapping', () => {
     expect(requiredInteriorPermission(request, null)).toBe(INTERIOR_PERMISSIONS.designApprove);
   });
 
+  it('requires distinct BOM creation and approval grants and rejects unknown actions', () => {
+    const url = 'https://bella.example/api/interior/bom';
+    expect(requiredInteriorPermission(new Request(url), null)).toBe(INTERIOR_PERMISSIONS.boqRead);
+    const write = new Request(url, { method: 'POST' });
+    expect(requiredInteriorPermission(write, { action: 'create' })).toBe(INTERIOR_PERMISSIONS.bomCreate);
+    expect(requiredInteriorPermission(write, { action: 'approve' })).toBe(INTERIOR_PERMISSIONS.bomApprove);
+    expect(requiredInteriorPermission(write, { action: 'release' })).toBeNull();
+    expect(requiredInteriorPermission(new Request(url, { method: 'DELETE' }), null)).toBeNull();
+  });
+
+  it('restricts issuing a real production order to the Admin/Owner release permission', () => {
+    const url = 'https://bella.example/api/interior/production/orders';
+    expect(requiredInteriorPermission(new Request(url), null)).toBe(INTERIOR_PERMISSIONS.productionRead);
+    expect(requiredInteriorPermission(new Request(url, { method: 'POST' }), {}))
+      .toBe(INTERIOR_PERMISSIONS.productionRelease);
+  });
+
   it('requires action-specific permissions for contract commands', () => {
     const request = new Request('https://bella.example/api/interior/contracts', { method: 'POST' });
     expect(requiredInteriorPermission(request, { action: 'create-contract' }))

@@ -40,7 +40,7 @@ jobs:
 
   quality-security:
     needs: detect_changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       NEXT_TELEMETRY_DISABLED: "1"

@@ -1,6 +1,7 @@
 import {
   ManufacturingAuthorizationError,
   ManufacturingIdempotencyConflictError,
+  ManufacturingStateError,
 } from './domain/errors';
 import type {
   BOMRevision,
@@ -323,6 +324,25 @@ export class InMemoryManufacturingRepository implements ManufacturingRepository 
   }
 
   async saveBOMRevision(revision: BOMRevision): Promise<void> {
+    const key = this.key(revision.tenantId, revision.id);
+    const existing = this.bomRevisions.get(key);
+    if (revision.status === 'approved') {
+      if (!existing || existing.status !== 'draft') {
+        throw new ManufacturingStateError('Only draft BOM revisions can be approved');
+      }
+      this.bomRevisions.set(key, {
+        ...existing,
+        ...revision,
+        components: existing.components.map((component) => ({ ...component })),
+      });
+      return;
+    }
+    if (revision.status !== 'draft') {
+      throw new ManufacturingStateError('Only draft BOM revisions can be saved');
+    }
+    if (existing && existing.status !== 'draft') {
+      throw new ManufacturingStateError('Approved BOM revisions cannot be modified');
+    }
     this.bomRevisions.set(this.key(revision.tenantId, revision.id), {
       ...revision,
       components: revision.components.map((component) => ({ ...component })),

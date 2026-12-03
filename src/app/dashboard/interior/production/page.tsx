@@ -19,6 +19,10 @@ import type { ProductionOrderTableRow } from '@/products/bella-interior/domain/p
 import OperationalAuditTrailCard from '@/components/interior/OperationalAuditTrailCard';
 import { useProductionOverview } from '@/products/bella-interior/lib/use-production-overview';
 import { PremiumSelect } from '@/components/ui/PremiumSelect';
+import { FactoryManagement } from '@/components/interior/FactoryManagement';
+import { StockSetupPanel } from '@/components/interior/StockSetupPanel';
+import { ProductionReleaseDialog } from '@/components/interior/ProductionReleaseDialog';
+import { ProductionMaterialIssuePanel } from '@/components/interior/ProductionMaterialIssuePanel';
 
 // ─── Icon Components (inline SVG, zero deps) ─────────────────────────────────
 
@@ -250,6 +254,7 @@ function MissingMeasurement({ reason }: { reason?: string }) {
 export default function ProductionDashboardPage() {
   const { data, availableProjects, hasLoaded, error, selectedProjectId, selectProject, refresh, connection, reconnect } = useProductionOverview();
   const [activeTab, setActiveTab] = useState('all');
+  const [releaseOpen,setReleaseOpen] = useState(false);
   const [auditOrderId, setAuditOrderId] = useState<string | null>(null);
   const [showProjectDropdown, setShowProjectDropdown] = useState(false);
   const [projectSearchQuery, setProjectSearchQuery] = useState('');
@@ -285,7 +290,9 @@ export default function ProductionDashboardPage() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-8">
+      <div className="min-h-screen bg-[#F8FAFC] p-8">
+        <FactoryManagement />
+        <StockSetupPanel />
         <div role="alert" className="max-w-lg text-center text-sm text-slate-600 space-y-3">
           <p>Dữ liệu sản xuất chưa khả dụng hoặc bạn chưa được cấp quyền đọc.</p>
           <button type="button" onClick={() => void refresh()} className="px-4 py-2 rounded-lg border border-slate-200">Thử lại</button>
@@ -307,13 +314,16 @@ export default function ProductionDashboardPage() {
 
   const search = orderSearch.trim().toLocaleLowerCase('vi');
   const filteredRows = ordersTable.rows.filter(row =>
-    (activeTab === 'all' || (activeTab === 'delayed' ? row.isDelayed : row.status === activeTab)) &&
+    (activeTab === 'all' || (activeTab === 'delayed' ? row.isDelayed : row.status === activeTab || (activeTab === 'completed' && row.status === 'manufacturing_completed'))) &&
     (statusFilter === 'all' || row.status === statusFilter) &&
     (!search || `${row.id} ${row.project} ${row.roomCategory} ${row.currentStageName}`.toLocaleLowerCase('vi').includes(search))
   );
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
+      <FactoryManagement />
+      <StockSetupPanel />
+      {releaseOpen && data.projectHeader.id && <ProductionReleaseDialog key={data.projectHeader.id} projectId={data.projectHeader.id} onClose={()=>setReleaseOpen(false)} onReleased={()=>void refresh()} />}
       {/* ═══ HEADER ══════════════════════════════════════════════════════════ */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {/* Back button */}
@@ -413,12 +423,12 @@ export default function ProductionDashboardPage() {
         </button>
         <button
           type="button"
-          disabled
-          title="Chưa có giao diện chọn project, approved revision và BOM thực tế"
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-400 text-white rounded-lg text-sm font-medium opacity-70 cursor-not-allowed"
+          disabled={!data.projectHeader.id}
+          onClick={()=>setReleaseOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 text-white rounded-lg text-sm font-medium disabled:opacity-40"
         >
           <IconPlus className="w-4 h-4" />
-          Phát lệnh — chưa khả dụng
+          Phát lệnh
         </button>
         <Link
           href={selectedProjectId ? `/dashboard/interior/installation?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/installation'}
@@ -789,6 +799,7 @@ export default function ProductionDashboardPage() {
               title="Dấu vết thời gian &amp; Lịch sử sản xuất xưởng"
             />
             {!selectedAuditOrder.statusHistory?.length && <p className="text-xs text-slate-500">Chưa có lịch sử chuyển trạng thái được ghi nhận.</p>}
+            {selectedAuditOrder.sourceKind==='manufacturing'&&<ProductionMaterialIssuePanel key={selectedAuditOrder.recordId} projectId={data.projectHeader.id} orderId={selectedAuditOrder.recordId} onChanged={()=>void refresh()}/>}
 
             <div className="pt-2 flex justify-end">
               <button

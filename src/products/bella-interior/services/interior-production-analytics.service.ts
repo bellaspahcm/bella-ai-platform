@@ -7,6 +7,7 @@ import type { ProductionOverviewResponse, ProductionOrderTableRow, ProductionOrd
   ProductionKpiItem, ProductionWorkflowStage } from '../domain/production-overview.types';
 import type { WorkshopOperationStage } from '../domain/manufacturing-install/types';
 import { computeOperationalLeadTime, type OperationalStatusHistoryEntry } from '../lib/operational-audit-trail';
+import { readManufacturingInteriorOrders } from '../lib/manufacturing-order-readback';
 
 const STAGES: ReadonlyArray<{ key: WorkshopOperationStage; label: string; icon: string }> = [
   { key: 'queued', label: 'Chờ xếp lịch', icon: 'clipboard-check' },
@@ -23,6 +24,7 @@ const STATUS_LABELS: Record<ProductionOrderStatus, string> = {
   order_released: 'Đã phát lệnh', in_production: 'Đang sản xuất',
   partially_packed: 'Đóng gói một phần', ready_for_dispatch: 'Sẵn sàng xuất xưởng',
   dispatched: 'Đã xuất xưởng', completed: 'Hoàn thành', cancelled: 'Đã hủy', unknown: 'Chưa xác định',
+  manufacturing_completed: 'Hoàn tất sản xuất',
 };
 const ACTIVE_STATUSES = new Set(['order_released', 'in_production', 'partially_packed', 'ready_for_dispatch']);
 const NO_DATA = 'Chưa có dữ liệu';
@@ -82,7 +84,7 @@ function kpi(value: number, label: string, iconName: string): ProductionKpiItem 
 export class InteriorProductionAnalyticsService {
   public static getArchitectureNotice() {
     return { title: 'Theo dõi sản xuất theo hồ sơ đã lưu',
-      description: 'Công đoạn lấy từ hạng mục của lệnh sản xuất. Chỉ số chưa có dữ liệu đo được hiển thị rõ; chức năng phát lệnh Manufacturing hiện chưa khả dụng.',
+      description: 'Công đoạn lấy từ hồ sơ đã lưu. Phát lệnh yêu cầu BOM và hồ sơ đã duyệt, cùng vật tư khả dụng; hệ thống kiểm tra lại điều kiện khi ghi lệnh.',
       bridgeBadgeLabel: 'Sản xuất xưởng' };
   }
 
@@ -115,6 +117,13 @@ export class InteriorProductionAnalyticsService {
       }
       items.push(...batch);
     }
+    if (activeProject) {
+      const manufacturing = await readManufacturingInteriorOrders(supabaseClient, tenantId, activeProject.id);
+      if (manufacturing.orders.some(order => orders.some(existing => existing.id === order.id))) throw new Error('INTERIOR_PRODUCTION_IDENTITY_CONFLICT');
+      orders.push(...manufacturing.orders);
+      items.push(...manufacturing.items);
+      orders.sort((a,b) => (b.created_at ?? '').localeCompare(a.created_at ?? '') || a.id.localeCompare(b.id));
+    }
     const byOrder = new Map<string, RawInteriorProductionOrderItem[]>();
     for (const item of items) {
       const list = byOrder.get(item.production_order_id) ?? [];
@@ -136,6 +145,7 @@ export class InteriorProductionAnalyticsService {
         `${STAGES.find(s => s.key === key)?.label ?? 'Chưa xác định'} (${count})`).join(', ') || NO_DATA;
       const roomCategory = [...new Set(orderItems.map(item => item.room_zone_name?.trim()).filter(Boolean))].join(', ') || NO_DATA;
       return {
+        ...(order.manufacturing_order_id ? { sourceKind: 'manufacturing' as const } : {}),
         id: order.order_number || order.id, recordId: order.id, project: activeProject?.name ?? NO_DATA,
         roomCategory, currentStageName, progressPercent: null, progressFormatted: NO_DATA, progressBarColor: '#2D7A4F',
         deadlineFormatted: deadline ? deadline.split('-').reverse().join('/') : '—',
@@ -153,7 +163,7 @@ export class InteriorProductionAnalyticsService {
     });
     const delayedRows = rows.filter(r => r.isDelayed);
     const inProductionCount = rows.filter(r => r.status === 'in_production').length;
-    const completedCount = rows.filter(r => r.status === 'completed').length;
+    const completedCount = rows.filter(r => r.status === 'completed' || r.status === 'manufacturing_completed').length;
     const stageCounts = new Map<string, number>();
     for (const item of items) stageCounts.set(item.current_stage || 'unknown', (stageCounts.get(item.current_stage || 'unknown') ?? 0) + 1);
     const unknownCount = items.filter(item => !STAGES.some(s => s.key === item.current_stage)).length;

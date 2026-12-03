@@ -15,6 +15,7 @@ import type {
   CreateBOMRevisionCommand,
   CreateProductionPlanCommand,
   CreateProductionOrderCommand,
+  CreateAndReleaseProductionOrderCommand,
   CreateRoutingRevisionCommand,
   CreateWorkCenterCommand,
   FinishedGoodsReceiptEvidence,
@@ -73,8 +74,65 @@ export class ManufacturingSlice1Service {
     private readonly availability: MaterialAvailabilityPort,
     private readonly logisticsEvidence: LogisticsEvidenceBindingPort,
     private readonly ids: ManufacturingIdFactory,
-    private readonly clock: ManufacturingClock
+    private readonly clock: ManufacturingClock,
+    private readonly requireMaterialReservation = false
   ) {}
+
+  async createAndReleaseProductionOrder(
+    actor: ManufacturingActor,
+    command: CreateAndReleaseProductionOrderCommand,
+  ): Promise<IdempotentCommandResult<ProductionOrder>> {
+    // The nested service uses the transaction-scoped repository: any failure
+    // rolls back the order, requirements, reservations and command records.
+    this.assertRequiredText(command.idempotencyKey, 'idempotencyKey');
+    this.assertRequiredText(command.sourceLocationId, 'sourceLocationId');
+    this.assertRequiredText(command.bomRevisionId, 'bomRevisionId');
+    this.assertRequiredText(command.orderNumber, 'orderNumber');
+    this.assertPositiveQuantity(command.targetQuantity, 'targetQuantity');
+    // Recheck current authority even when returning a completed retry result.
+    return this.repository.withTransaction(async transactionRepository => {
+      for (const permission of [
+        'manufacturing:production_order:write', 'manufacturing:production_order:release',
+        'manufacturing:material_requirement:calculate', 'manufacturing:availability:read',
+      ] as const) {
+        await this.authorization.ensureAllowed({ actor, tenantId: actor.tenantId, factoryOrgUnitId: actor.factoryOrgUnitId, permission });
+      }
+      const transactionService = new ManufacturingSlice1Service(
+        transactionRepository, this.authorization, this.availability,
+        this.logisticsEvidence, this.ids, this.clock, true,
+      );
+      return transactionService.runIdempotent({
+        actor,
+        operation: 'manufacturing.production_order.create_and_release',
+        businessKey: command.idempotencyKey,
+        payload: command,
+        execute: async repository => {
+          if (!repository.reserveProductionMaterials) {
+            throw new ManufacturingStateError('Material reservation is unavailable');
+          }
+          const service = new ManufacturingSlice1Service(
+            repository, this.authorization, this.availability,
+            this.logisticsEvidence, this.ids, this.clock, true,
+          );
+          const created = await service.createProductionOrder(actor, {
+            ...command, idempotencyKey: `${command.idempotencyKey}:create`,
+          });
+          await service.calculateMaterialRequirements(actor, {
+            idempotencyKey: `${command.idempotencyKey}:requirements`,
+            productionOrderId: created.value.id,
+            bomRevisionId: command.bomRevisionId,
+            sourceLocationId: command.sourceLocationId,
+          });
+          const released = await service.releaseProductionOrder(actor, {
+            idempotencyKey: `${command.idempotencyKey}:release`,
+            productionOrderId: created.value.id,
+            bomRevisionId: command.bomRevisionId,
+          });
+          return released.value;
+        },
+      });
+    });
+  }
 
   async getOperationalReadinessSnapshot(
     actor: ManufacturingActor,
@@ -1255,6 +1313,11 @@ export class ManufacturingSlice1Service {
         }
         if (requirements.some((requirement) => requirement.status !== 'available')) {
           throw new ManufacturingStateError('Production order release requires all materials to be available');
+        }
+
+        if (this.requireMaterialReservation) {
+          if (!repository.reserveProductionMaterials) throw new ManufacturingStateError('Material reservation is unavailable');
+          await repository.reserveProductionMaterials({ tenantId: actor.tenantId, actorId: actor.userId, orderId: order.id, requirements });
         }
 
         const released: ProductionOrder = {

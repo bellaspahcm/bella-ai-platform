@@ -21,6 +21,9 @@ jest.mock('next/cache', () => ({
 }));
 
 jest.mock('server-only', () => ({}), { virtual: true });
+jest.mock('../platform/logistics/warehouse/legacy-stock.adapter', () => ({
+  changeLinkedLegacyStock: jest.fn().mockResolvedValue({ handled: false }),
+}));
 
 const mockGetCurrentUser = jest.fn();
 const mockFrom = jest.fn();

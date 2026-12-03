@@ -30,7 +30,7 @@ function database(tables: Record<string, Row[]> = {}, failTable?: string) {
     };
     return chain;
   });
-  return { client: { from } as unknown as SupabaseClient<Database>, calls };
+  return { client: { from, rpc: jest.fn().mockResolvedValue({ data: { orders: [], items: [] }, error: null }) } as unknown as SupabaseClient<Database>, calls };
 }
 
 describe('production analytics persisted read model', () => {

@@ -2,14 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { resolveTenantProject } from '@/products/bella-interior/lib/project-resolver';
-import { validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
-import { ManufacturingInstallationService } from '@/products/bella-interior/services/manufacturing-installation.service';
-import {
-  ApprovedDesignLockViolationError,
-  TenantIsolationViolationError,
-} from '@/products/bella-interior/domain/errors';
-import type { WorkshopMode } from '@/products/bella-interior/domain/manufacturing-install/types';
+import { interiorJsonBody, interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,119 +53,28 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const ctx = await resolveInteriorContext(request);
   if (!ctx.ok) return ctx.response;
-
-  let body: Record<string, unknown>;
+  const headers = { 'Cache-Control': 'no-store, max-age=0' };
+  const body = await interiorJsonBody(request);
+  if (!body || ['projectId','bomRevisionId','contractId','factoryId','warehouseId'].some(key => !validInteriorUuid(body[key]))
+    || typeof body.idempotencyKey !== 'string' || !body.idempotencyKey.trim() || body.idempotencyKey.length > 160) {
+    return NextResponse.json({ success: false, error: 'INTERIOR_PRODUCTION_RELEASE_INPUT_INVALID' }, { status: 400, headers });
+  }
   try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 });
-  }
-
-  const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
-  const designRevisionId = typeof body.designRevisionId === 'string' ? body.designRevisionId.trim() : '';
-  const boqId = typeof body.boqId === 'string' ? body.boqId.trim() : '';
-  const orderNumber = typeof body.orderNumber === 'string' ? body.orderNumber.trim() : '';
-  const rawMode = typeof body.mode === 'string' ? body.mode.trim().toLowerCase() : 'in_house';
-  const workshopManagerName = typeof body.workshopManagerName === 'string' ? body.workshopManagerName.trim() : '';
-  const scheduledStartDate = typeof body.scheduledStartDate === 'string' ? body.scheduledStartDate.trim() : '';
-  const scheduledCompletionDate = typeof body.scheduledCompletionDate === 'string' ? body.scheduledCompletionDate.trim() : '';
-  const subcontractorName = typeof body.subcontractorName === 'string' ? body.subcontractorName.trim() : undefined;
-
-  if (!validInteriorUuid(projectId)) {
-    return NextResponse.json({ success: false, error: 'projectId must be a valid UUID' }, { status: 400 });
-  }
-  if (!validInteriorUuid(designRevisionId)) {
-    return NextResponse.json({ success: false, error: 'designRevisionId must be a valid UUID' }, { status: 400 });
-  }
-  if (!validInteriorUuid(boqId)) {
-    return NextResponse.json({ success: false, error: 'boqId must be a valid UUID' }, { status: 400 });
-  }
-  if (!orderNumber) {
-    return NextResponse.json({ success: false, error: 'orderNumber is required' }, { status: 400 });
-  }
-  if (!workshopManagerName) {
-    return NextResponse.json({ success: false, error: 'workshopManagerName is required' }, { status: 400 });
-  }
-  if (!scheduledStartDate || !scheduledCompletionDate) {
-    return NextResponse.json({ success: false, error: 'scheduledStartDate and scheduledCompletionDate are required' }, { status: 400 });
-  }
-
-  let mode: WorkshopMode = 'in_house';
-  if (rawMode === 'outsourced' || rawMode === 'subcontractor') {
-    mode = 'outsourced';
-  } else if (rawMode === 'in_house') {
-    mode = 'in_house';
-  } else {
-    return NextResponse.json({ success: false, error: 'mode must be either "in_house" or "outsourced"' }, { status: 400 });
-  }
-
-  try {
-    const repo = new SupabaseInteriorRepository(ctx.supabase as unknown as SupabaseClient);
-    const service = new ManufacturingInstallationService(repo);
-
-    const order = await service.issueProductionOrder({
-      tenantId: ctx.tenantId,
-      projectId,
-      designRevisionId,
-      boqId,
-      orderNumber,
-      mode,
-      workshopManagerName,
-      scheduledStartDate,
-      scheduledCompletionDate,
-      subcontractorName,
+    const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('manufacturing_release_interior_item', {
+      p_project_id: body.projectId, p_bom_revision_id: body.bomRevisionId, p_contract_id: body.contractId,
+      p_factory_id: body.factoryId, p_source_location_id: body.warehouseId, p_idempotency_key: body.idempotencyKey,
     });
-
-    return NextResponse.json(
-      {
-        success: true,
-        data: { order },
-      },
-      {
-        status: 201,
-        headers: { 'Cache-Control': 'no-store, max-age=0' },
-      }
-    );
-  } catch (error) {
-    if (error instanceof ApprovedDesignLockViolationError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'INTERIOR_PRODUCTION_APPROVED_DESIGN_LOCK_VIOLATION',
-          message: error.message,
-        },
-        { status: 422 }
-      );
+    if (error) {
+      const status = error.code === '42501' ? 403 : error.code === '23505' ? 409 : error.code === '23514' || error.code === '22023' ? 422 : 503;
+      const reason = status === 403 ? 'INTERIOR_PERMISSION_DENIED' : status === 409 ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
+        : status === 422 ? 'INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID' : 'INTERIOR_MANUFACTURING_UNAVAILABLE';
+      return NextResponse.json({ success: false, error: reason }, { status, headers });
     }
-    if (error instanceof TenantIsolationViolationError) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'INTERIOR_TENANT_ISOLATION_VIOLATION',
-          message: error.message,
-        },
-        { status: 403 }
-      );
+    if (!isInteriorRbacRecord(data) || !validInteriorUuid(data.manufacturingProductionOrderId) || data.status !== 'released') {
+      return NextResponse.json({ success: false, error: 'INTERIOR_PRODUCTION_RELEASE_UNCONFIRMED' }, { status: 503, headers });
     }
-    if (error instanceof Error && error.message.includes('not found')) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'INTERIOR_RESOURCE_NOT_FOUND',
-          message: error.message,
-        },
-        { status: 404 }
-      );
-    }
-
-    const msg = error instanceof Error ? error.message : 'Failed to issue production order';
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'INTERIOR_PRODUCTION_ORDER_CREATION_FAILED',
-        message: msg,
-      },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: true, data }, { headers });
+  } catch {
+    return NextResponse.json({ success: false, error: 'INTERIOR_MANUFACTURING_UNAVAILABLE' }, { status: 503, headers });
   }
 }

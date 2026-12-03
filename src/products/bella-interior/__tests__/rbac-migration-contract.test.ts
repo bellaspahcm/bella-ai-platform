@@ -3,6 +3,10 @@ import { join } from 'node:path';
 
 const migrationPath = join(process.cwd(), 'supabase/migrations/20261109130000_bella_interior_rbac_scopes.sql');
 const migrationSql = readFileSync(migrationPath, 'utf8').replace(/\r\n/g, '\n');
+const bomProductionPermissionSql = readFileSync(
+  join(process.cwd(), 'supabase/migrations/20261202141949_interior_bom_permissions.sql'),
+  'utf8',
+).replace(/\r\n/g, '\n');
 const commercialEngineMigrationPath = join(process.cwd(), 'supabase/migrations/20261113165251_interior_commercial_transaction_engine.sql');
 const commercialEngineMigrationSql = readFileSync(commercialEngineMigrationPath, 'utf8').replace(/\r\n/g, '\n');
 const legacyHandoverHardeningSql = readFileSync(
@@ -48,10 +52,22 @@ function explicitRolePermissions(): Map<string, Set<string>> {
   for (const row of rows) {
     const role = row[1];
     const permission = row[2];
-    if (!role || !permission) continue;
+    if (!role || !permission || role === 'OWNER') continue;
     const permissions = roles.get(role) ?? new Set<string>();
     permissions.add(permission);
     roles.set(role, permissions);
+  }
+
+  for (const row of bomProductionPermissionSql.matchAll(/\('([A-Z_]+)', '(interior:[^']+)'\)/g)) {
+    const role = row[1];
+    const permission = row[2];
+    if (!role || !permission || role === 'OWNER') continue;
+    const permissions = roles.get(role) ?? new Set<string>();
+    permissions.add(permission);
+    roles.set(role, permissions);
+  }
+  for (const [role, permissions] of roles) {
+    if (role !== 'ADMIN' && role !== 'OWNER') permissions.delete('interior:production_order:release');
   }
   return roles;
 }
@@ -80,6 +96,12 @@ describe('Bella Interior RBAC migration contract', () => {
     const supplementalPermissionIds = [...supplementalCatalogBlock.matchAll(/\('(interior:[^']+)'\s*,/g)]
       .map((match) => match[1]);
     for (const permissionId of supplementalPermissionIds) seededPermissionIds.add(permissionId);
+    const bomCatalogStart = bomProductionPermissionSql.indexOf('INSERT INTO public.interior_permissions');
+    const bomCatalogEnd = bomProductionPermissionSql.indexOf('ON CONFLICT (permission_id) DO NOTHING;', bomCatalogStart);
+    const bomCatalogBlock = bomProductionPermissionSql.slice(bomCatalogStart, bomCatalogEnd);
+    for (const match of bomCatalogBlock.matchAll(/\('(interior:[^']+)'\s*,/g)) {
+      seededPermissionIds.add(match[1]);
+    }
     const approvalsCatalogStart = internalApprovalsMigrationSql.indexOf('INSERT INTO public.interior_permissions');
     const approvalsCatalogEnd = internalApprovalsMigrationSql.indexOf('ON CONFLICT (permission_id) DO NOTHING;', approvalsCatalogStart);
     if (approvalsCatalogStart > 0 && approvalsCatalogEnd > 0) {
@@ -122,7 +144,8 @@ describe('Bella Interior RBAC migration contract', () => {
     expect(has('QS', 'contract:create')).toBe(true);
     expect(has('PM', 'boq:approve')).toBe(true);
     expect(has('PM', 'handover:approve')).toBe(true);
-    expect(has('PM', 'production_order:release')).toBe(true);
+    expect(has('PM', 'production_order:release')).toBe(false);
+    expect(has('ADMIN', 'production_order:release')).toBe(true);
     expect(has('PM', 'production:execute')).toBe(false);
     expect(has('SITE_MANAGER', 'installation:update')).toBe(true);
     expect(has('SITE_MANAGER', 'finance:read')).toBe(false);
@@ -141,7 +164,7 @@ describe('Bella Interior RBAC migration contract', () => {
     const forbiddenForAdmin = [
       'design:approve','boq:approve','contract:approve','contract:sign','contract:amend',
       'payment:record','payment:approve','payment:refund','production:execute',
-      'production_order:release','qc:approve','handover:approve','warranty:close',
+      'qc:approve','handover:approve','warranty:close',
     ];
     for (const permission of forbiddenForAdmin) {
       expect(has('ADMIN', permission)).toBe(false);
@@ -151,7 +174,8 @@ describe('Bella Interior RBAC migration contract', () => {
   it('keeps sensitive approval and execution actions separate from ordinary updates', () => {
     expect(roles.get('PM')?.has('interior:boq:approve')).toBe(true);
     expect(roles.get('PM')?.has('interior:handover:approve')).toBe(true);
-    expect(roles.get('PM')?.has('interior:production_order:release')).toBe(true);
+    expect(roles.get('PM')?.has('interior:production_order:release')).toBe(false);
+    expect(roles.get('ADMIN')?.has('interior:production_order:release')).toBe(true);
     expect(roles.get('QC')?.has('interior:qc:approve')).toBe(true);
     expect(roles.get('QC')?.has('interior:production:execute')).toBe(false);
     expect(roles.get('PRODUCTION_MANAGER')?.has('interior:production:execute')).toBe(true);
@@ -161,6 +185,16 @@ describe('Bella Interior RBAC migration contract', () => {
     expect(roles.get('ACCOUNTANT')?.has('interior:payment:refund')).toBe(false);
     expect(roles.get('WARRANTY')?.has('interior:warranty:close')).toBe(true);
     expect(roles.get('WARRANTY')?.has('interior:qc:read')).toBe(true);
+  });
+
+  it('keeps production release role-only and allows delegated BOM permissions', () => {
+    expect(bomProductionPermissionSql).toContain("('ADMIN', 'interior:bom:create')");
+    expect(bomProductionPermissionSql).toContain("('ADMIN', 'interior:bom:approve')");
+    expect(bomProductionPermissionSql).toContain("AND role_key NOT IN ('OWNER', 'ADMIN')");
+    expect(bomProductionPermissionSql).toContain("p_permission_id <> 'interior:production_order:release'");
+    expect(bomProductionPermissionSql).toContain("'interior:production_order:release')");
+    expect(bomProductionPermissionSql).toContain('trg_interior_block_direct_production_release_grant');
+    expect(bomProductionPermissionSql).toContain("MESSAGE='PRODUCTION_RELEASE_ROLE_ONLY'");
   });
 
   it('denies implicit broad access from project/branch/self assignments and filters project lists', () => {

@@ -1,5 +1,7 @@
 import type { QueryResultRow } from 'pg';
 
+import { ManufacturingStateError } from './domain/errors';
+import { reserveProductionMaterial } from '../logistics/warehouse/production-reservation';
 import type {
   BOMComponent,
   BOMRevision,
@@ -284,6 +286,25 @@ export class PostgresManufacturingRepository implements ManufacturingRepository 
     } catch (error) {
       await this.db.query('ROLLBACK').catch(() => undefined);
       throw error;
+    }
+  }
+
+  async reserveProductionMaterials(params: { tenantId: TenantId; actorId: string; orderId: ManufacturingId; requirements: MaterialRequirement[] }): Promise<void> {
+    if (!this.inTransaction) throw new ManufacturingStateError('Material reservations require the order transaction');
+    if (params.requirements.some((requirement) => requirement.tenantId !== params.tenantId || requirement.productionOrderId !== params.orderId)) {
+      throw new ManufacturingStateError('Material requirement does not belong to this order');
+    }
+    const locked = await this.db.query(`SELECT id FROM public.manufacturing_production_orders
+      WHERE tenant_id = $1 AND id = $2 AND status = 'draft' FOR UPDATE`, [params.tenantId, params.orderId]);
+    if (locked.rows.length !== 1) throw new ManufacturingStateError('Only a draft order may reserve material');
+    const ordered = [...params.requirements].sort((a, b) =>
+      a.componentItemId.localeCompare(b.componentItemId) || a.sourceLocationId.localeCompare(b.sourceLocationId));
+    for (const requirement of ordered) {
+      await reserveProductionMaterial(this.db, {
+        tenantId: params.tenantId, actorId: params.actorId, orderId: params.orderId,
+        itemId: requirement.componentItemId, locationId: requirement.sourceLocationId,
+        quantity: requirement.requiredQuantity,
+      });
     }
   }
 
@@ -901,7 +922,28 @@ export class PostgresManufacturingRepository implements ManufacturingRepository 
   }
 
   async saveBOMRevision(revision: BOMRevision): Promise<void> {
-    await this.db.query(
+    if (revision.status === 'approved') {
+      // Approval changes only revision metadata. Rewriting components after
+      // approval would conflict with a DB-level immutable-revision guard.
+      const approved = await this.db.query<{ id: string }>(
+        `
+          UPDATE public.manufacturing_bom_revisions
+          SET status = 'approved', approved_by = $3, approved_at = $4, updated_at = NOW()
+          WHERE tenant_id = $1 AND id = $2 AND status = 'draft'
+          RETURNING id
+        `,
+        [revision.tenantId, revision.id, revision.approvedBy ?? null, revision.approvedAt ?? null]
+      );
+      if (approved.rows.length !== 1) {
+        throw new ManufacturingStateError('Only draft BOM revisions can be approved');
+      }
+      return;
+    }
+    if (revision.status !== 'draft') {
+      throw new ManufacturingStateError('Only draft BOM revisions can be saved');
+    }
+
+    const saved = await this.db.query<{ id: string }>(
       `
         INSERT INTO public.manufacturing_bom_revisions (
           id, tenant_id, finished_good_item_id, revision_code, status,
@@ -914,6 +956,8 @@ export class PostgresManufacturingRepository implements ManufacturingRepository 
           approved_by = EXCLUDED.approved_by,
           approved_at = EXCLUDED.approved_at,
           updated_at = NOW()
+        WHERE public.manufacturing_bom_revisions.status = 'draft'
+        RETURNING id
       `,
       [
         revision.id,
@@ -927,6 +971,9 @@ export class PostgresManufacturingRepository implements ManufacturingRepository 
         revision.approvedAt ?? null,
       ]
     );
+    if (saved.rows.length !== 1) {
+      throw new ManufacturingStateError('Approved BOM revisions cannot be modified');
+    }
 
     await this.db.query(
       'DELETE FROM public.manufacturing_bom_components WHERE tenant_id = $1 AND bom_revision_id = $2',

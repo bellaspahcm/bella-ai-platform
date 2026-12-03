@@ -18,6 +18,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
+import InteriorBOMWorkspace from '@/components/interior/InteriorBOMWorkspace';
 import {
   Home,
   Search,
@@ -1461,46 +1462,7 @@ export default function InteriorBOQPage() {
             )}
           </div>
         ) : (
-          /* Production BOM Materials Table */
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs min-w-[1000px]">
-              <thead className="whitespace-nowrap">
-                <tr className="border-b border-slate-200/70 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-800/60 text-[11px] font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                  <th className="py-3 px-4 whitespace-nowrap">Mã vật tư</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tên vật tư &amp; Phân loại</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Quy cách kỹ thuật</th>
-                  <th className="py-3 px-3 text-center whitespace-nowrap">ĐVT</th>
-                  <th className="py-3 px-3 text-center whitespace-nowrap">Định mức cần</th>
-                  <th className="py-3 px-3 text-center whitespace-nowrap">Hao hụt (%)</th>
-                  <th className="py-3 px-3 text-center whitespace-nowrap">Tổng xuất kho</th>
-                  <th className="py-3 px-4 text-center whitespace-nowrap">Trạng thái kho</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                {data.bomMaterials.map((mat) => (
-                  <tr key={mat.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white text-[11px]">
-                      {mat.materialCode}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900 dark:text-white">{mat.materialName}</div>
-                      <div className="text-[10px] text-slate-400">{mat.categoryLabel}</div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-500 text-[11px]">{mat.spec}</td>
-                    <td className="py-3 px-3 text-center text-slate-500">{mat.unit}</td>
-                    <td className="py-3 px-3 text-center font-mono font-bold">{mat.requiredQuantity}</td>
-                    <td className="py-3 px-3 text-center font-mono text-amber-600 font-bold">{mat.wasteFactorPercent}%</td>
-                    <td className="py-3 px-3 text-center font-mono font-extrabold text-blue-600">{mat.totalAllocated}</td>
-                    <td className="py-3 px-4 text-center">
-                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${mat.stockStatusBadgeClass}`}>
-                        {mat.stockStatusLabel}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <InteriorBOMWorkspace key={selectedProjectId} projectId={selectedProjectId} />
         )}
       </div>
 
