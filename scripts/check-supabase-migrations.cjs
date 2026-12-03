@@ -32,6 +32,11 @@ const MIGRATION_VERSION_ALIASES = new Map([
   // Production applied the PR #642 migration via Supabase MCP and assigned this ledger version.
   // The SQL was supplied from the exact local migration and its function/ACL were read back.
   ['20261201222033', '20261201163412'],
+  // Production SQL readback exactly matches these canonical Interior migrations;
+  // only their recorded timestamps differ from the repository filenames.
+  ['20261203000917', '20261203130000'],
+  ['20261203001323', '20261203131000'],
+  ['20261203022503', '20261203132000'],
 ]);
 
 function normalizeMigrationVersion(version) {
