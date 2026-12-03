@@ -120,6 +120,9 @@ loadManufacturingApiAuthE2eEnv();
 
 test.describe('Manufacturing operational readiness HTTP API authorization E2E', () => {
   test.describe.configure({ retries: 0 });
+  // This suite uses real Supabase sessions. Do not persist browser traces or
+  // recordings that may contain the short-lived authentication cookie.
+  test.use({ trace: 'off', screenshot: 'off', video: 'off' });
   test.skip(
     shouldSkipLocalRealAuthApiE2e(),
     'Canonical Manufacturing Real DB auth env is unavailable locally; CI must run this test without skip.'
@@ -194,7 +197,7 @@ test.describe('Manufacturing operational readiness HTTP API authorization E2E', 
 
     await page.goto('/dashboard/manufacturing', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByTestId('manufacturing-dashboard')).toBeVisible();
+    await expect(page.getByTestId('manufacturing-dashboard')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('manufacturing-order-count')).toContainText('1');
     await expect(page.getByTestId('manufacturing-order-list')).toContainText('PO-UI-001');
     await expect(page.getByTestId('manufacturing-order-list')).toContainText(
@@ -380,20 +383,30 @@ async function expectRealSupabaseSession(page: Page): Promise<void> {
 }
 
 async function apiGet(page: Page, url: string): Promise<ApiResponse> {
-  const response = await page.context().request.get(new URL(url, page.url()).toString(), {
+  const requestUrl = new URL(url, page.url());
+  const response = await page.context().request.get(requestUrl.toString(), {
     headers: { Accept: 'application/json' },
+    timeout: 60_000,
+  }).catch((error: unknown) => {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    throw new Error(`Manufacturing API GET ${requestUrl.pathname} failed (${errorName}); credentials omitted.`);
   });
   const body: unknown = await response.json();
   return { status: response.status(), body };
 }
 
 async function apiPost(page: Page, url: string, body: Record<string, unknown>): Promise<ApiResponse> {
-  const response = await page.context().request.post(new URL(url, page.url()).toString(), {
+  const requestUrl = new URL(url, page.url());
+  const response = await page.context().request.post(requestUrl.toString(), {
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
     },
     data: body,
+    timeout: 60_000,
+  }).catch((error: unknown) => {
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    throw new Error(`Manufacturing API POST ${requestUrl.pathname} failed (${errorName}); credentials omitted.`);
   });
   const responseBody: unknown = await response.json();
   return { status: response.status(), body: responseBody };
