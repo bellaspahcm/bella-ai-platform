@@ -281,10 +281,10 @@ export default function InteriorBOMWorkspace({ projectId }: { projectId: string 
           <>
             {data.boqs.length === 0 && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Chưa có BOQ gắn với revision thiết kế đã duyệt. Hãy hoàn tất và duyệt BOQ trước khi lập định mức.</div>}
             {data.factories.length === 0 && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Chưa có xưởng được đăng ký hoặc tài khoản chưa được cấp quyền vào xưởng. Không thể lưu BOM.</div>}
-            {data.finishedGoods.length === 0 && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Danh mục Logistics chưa có mã hàng category “finished_good”. Không thể gắn BOM với hàng thành phẩm thật.</div>}
+            {data.finishedGoods.length === 0 && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Chưa có thành phẩm. Chọn hạng mục BOQ đã duyệt và đăng ký thành phẩm từ hạng mục đó.</div>}
             {data.materials.length === 0 && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">Danh mục Logistics chưa có vật tư category raw_material, component, packaging hoặc consumable. Không thể tạo BOM thực từ hàng chưa phân loại.</div>}
             {data.warehouses.length === 0 && <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs leading-5 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200">Chưa có kho Logistics hoạt động. Đây là điều kiện còn thiếu để kiểm tra và xuất vật tư khi phát lệnh.</div>}
-            {data.finishedGoods.length > 0 && data.materials.length > 0 && data.factories.length > 0 && data.boqs.length > 0 && data.permissions.canCreate && (
+            {data.materials.length > 0 && data.factories.length > 0 && data.boqs.length > 0 && data.permissions.canCreate && (
               <form onSubmit={createDraft} className="mt-5 space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="space-y-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -403,3 +403,4 @@ export default function InteriorBOMWorkspace({ projectId }: { projectId: string 
     </div>
   );
 }
+
