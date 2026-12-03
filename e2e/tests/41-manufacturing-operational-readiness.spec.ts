@@ -69,81 +69,6 @@ const snapshot = {
   bomRevisions: [],
 };
 
-async function enableLocalDashboardBypass(page: Page) {
-  await page.context().addCookies([
-    {
-      name: 'mock_user_email',
-      value: 'admin@medical.vn',
-      url: process.env.E2E_BASE_URL || 'http://localhost:3000',
-      sameSite: 'Lax',
-    },
-  ]);
-}
-
-test.describe('Manufacturing operational readiness browser surface', () => {
-  test('renders the operational snapshot and sends a planner command through the public API route', async ({
-    page,
-  }) => {
-    await enableLocalDashboardBypass(page);
-
-    await page.route('**/api/manufacturing/operational-readiness?**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          productKey: 'bella_manufacturing',
-          tenantName: 'Bella Manufacturing E2E',
-          snapshot,
-        }),
-      });
-    });
-
-    await page.route('**/api/manufacturing/operational-readiness', async (route) => {
-      const requestBody = JSON.parse(route.request().postData() ?? '{}') as {
-        action?: string;
-        payload?: { orderNumber?: string; targetQuantity?: number };
-      };
-      expect(requestBody.action).toBe('createProductionOrder');
-      expect(requestBody.payload?.orderNumber).toBe('PO-UI-002');
-      expect(requestBody.payload?.targetQuantity).toBe(12);
-
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          action: requestBody.action,
-          result: {
-            value: {
-              id: 'po-2',
-              orderNumber: requestBody.payload?.orderNumber,
-            },
-            isDuplicate: false,
-          },
-          snapshot,
-        }),
-      });
-    });
-
-    await page.goto('/dashboard/manufacturing', { waitUntil: 'domcontentloaded' });
-
-    await expect(page.getByTestId('manufacturing-dashboard')).toBeVisible();
-    await expect(page.getByTestId('manufacturing-order-count')).toContainText('1');
-    await expect(page.getByTestId('manufacturing-order-list')).toContainText('PO-UI-001');
-    await expect(page.getByTestId('manufacturing-order-list')).toContainText(
-      'pending_routing_completion'
-    );
-
-    const productionOrderForm = page.getByTestId('manufacturing-production-order-form');
-    await productionOrderForm.getByLabel('Order number').fill('PO-UI-002');
-    await productionOrderForm.getByLabel('Finished good').fill('fg-2');
-    await productionOrderForm.getByLabel('Quantity').fill('12');
-    await productionOrderForm.getByLabel('UOM').fill('EA');
-    await productionOrderForm.getByRole('button', { name: 'Create' }).click();
-
-    await expect(page.getByTestId('manufacturing-command-result')).toContainText('PO-UI-002');
-  });
-});
-
 const EXPECTED_E2E_PROJECT_REF = 'bmnbqbcdbuklhopfbopv';
 const EXPECTED_E2E_SUPABASE_HOST = `${EXPECTED_E2E_PROJECT_REF}.supabase.co`;
 const REAL_AUTH_MARKER_PREFIX = 'mfg-api-auth';
@@ -221,6 +146,69 @@ test.describe('Manufacturing operational readiness HTTP API authorization E2E', 
     if (db) {
       await db.end();
     }
+  });
+
+  test('renders the operational snapshot and sends a planner command through the public API route', async ({
+    page,
+  }) => {
+    await loginWithSupabasePassword(page, fixtures.plannerAdmin);
+    await expectRealSupabaseSession(page);
+
+    await page.route('**/api/manufacturing/operational-readiness?**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          productKey: 'bella_manufacturing',
+          tenantName: 'Bella Manufacturing E2E',
+          snapshot,
+        }),
+      });
+    });
+
+    await page.route('**/api/manufacturing/operational-readiness', async (route) => {
+      const requestBody = JSON.parse(route.request().postData() ?? '{}') as {
+        action?: string;
+        payload?: { orderNumber?: string; targetQuantity?: number };
+      };
+      expect(requestBody.action).toBe('createProductionOrder');
+      expect(requestBody.payload?.orderNumber).toBe('PO-UI-002');
+      expect(requestBody.payload?.targetQuantity).toBe(12);
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          action: requestBody.action,
+          result: {
+            value: {
+              id: 'po-2',
+              orderNumber: requestBody.payload?.orderNumber,
+            },
+            isDuplicate: false,
+          },
+          snapshot,
+        }),
+      });
+    });
+
+    await page.goto('/dashboard/manufacturing', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByTestId('manufacturing-dashboard')).toBeVisible();
+    await expect(page.getByTestId('manufacturing-order-count')).toContainText('1');
+    await expect(page.getByTestId('manufacturing-order-list')).toContainText('PO-UI-001');
+    await expect(page.getByTestId('manufacturing-order-list')).toContainText(
+      'pending_routing_completion'
+    );
+
+    const productionOrderForm = page.getByTestId('manufacturing-production-order-form');
+    await productionOrderForm.getByLabel('Order number').fill('PO-UI-002');
+    await productionOrderForm.getByLabel('Finished good').fill('fg-2');
+    await productionOrderForm.getByLabel('Quantity').fill('12');
+    await productionOrderForm.getByLabel('UOM').fill('EA');
+    await productionOrderForm.getByRole('button', { name: 'Create' }).click();
+
+    await expect(page.getByTestId('manufacturing-command-result')).toContainText('PO-UI-002');
   });
 
   test('allows real authenticated Manufacturing tenant user to read snapshot and run a safe command', async ({
@@ -392,32 +380,23 @@ async function expectRealSupabaseSession(page: Page): Promise<void> {
 }
 
 async function apiGet(page: Page, url: string): Promise<ApiResponse> {
-  return page.evaluate(async (pathName) => {
-    const response = await fetch(pathName, {
-      method: 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    });
-    return { status: response.status, body: await response.json() };
-  }, url);
+  const response = await page.context().request.get(new URL(url, page.url()).toString(), {
+    headers: { Accept: 'application/json' },
+  });
+  const body: unknown = await response.json();
+  return { status: response.status(), body };
 }
 
 async function apiPost(page: Page, url: string, body: Record<string, unknown>): Promise<ApiResponse> {
-  return page.evaluate(
-    async ({ pathName, requestBody }) => {
-      const response = await fetch(pathName, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-      });
-      return { status: response.status, body: await response.json() };
+  const response = await page.context().request.post(new URL(url, page.url()).toString(), {
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
     },
-    { pathName: url, requestBody: body }
-  );
+    data: body,
+  });
+  const responseBody: unknown = await response.json();
+  return { status: response.status(), body: responseBody };
 }
 
 async function seedApiAuthFixtures(
