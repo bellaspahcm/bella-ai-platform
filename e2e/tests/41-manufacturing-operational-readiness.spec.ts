@@ -118,11 +118,12 @@ interface ApiAuthFixtures {
 
 loadManufacturingApiAuthE2eEnv();
 
+// This file uses real Supabase sessions. Do not persist browser traces or
+// recordings that may contain the short-lived authentication cookie.
+test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+
 test.describe('Manufacturing operational readiness HTTP API authorization E2E', () => {
   test.describe.configure({ retries: 0 });
-  // This suite uses real Supabase sessions. Do not persist browser traces or
-  // recordings that may contain the short-lived authentication cookie.
-  test.use({ trace: 'off', screenshot: 'off', video: 'off' });
   test.skip(
     shouldSkipLocalRealAuthApiE2e(),
     'Canonical Manufacturing Real DB auth env is unavailable locally; CI must run this test without skip.'
