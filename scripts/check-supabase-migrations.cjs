@@ -37,6 +37,9 @@ const MIGRATION_VERSION_ALIASES = new Map([
   ['20261203000917', '20261203130000'],
   ['20261203001323', '20261203131000'],
   ['20261203022503', '20261203132000'],
+  // Production Supabase MCP recorded the Interior CRM lead-history migration
+  // under this version. Recorded SQL matches the local file after normalization.
+  ['20261204220316', '20261204154824'],
 ]);
 
 function normalizeMigrationVersion(version) {
