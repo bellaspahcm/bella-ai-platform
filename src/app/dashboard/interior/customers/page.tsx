@@ -46,6 +46,7 @@ import type {
   CustomerStatus,
   CustomerSource,
 } from '@/products/bella-interior/domain/customer-overview.types';
+import { stripLeadStageTags } from '@/products/bella-interior/domain/crm/lead-stage-tag';
 import { supabase } from '@/lib/supabase-client';
 import { Customer360Modal } from './customer-360-modal';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
@@ -153,6 +154,52 @@ const INITIAL_CUSTOMER_OVERVIEW: CustomerOverviewResponse = {
   },
 };
 
+interface DuplicateCandidatePreview {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string;
+  readonly matchScore: number;
+  readonly matchedCriteria: readonly string[];
+}
+
+const LEAD_STAGE_ORDER: readonly CustomerStatus[] = ['lead', 'survey', 'quotation', 'negotiating', 'transacting'];
+const LEAD_STAGE_LABELS: Readonly<Record<CustomerStatus, string>> = {
+  lead: 'Khách hàng tiềm năng',
+  survey: 'Khảo sát & tư vấn',
+  quotation: 'Báo giá & dự toán',
+  negotiating: 'Đàm phán',
+  transacting: 'Đang theo dự án',
+  re_engagement: 'Chăm sóc lại',
+  completed: 'Đã hoàn thành',
+  vip: 'VIP',
+  inactive: 'Tạm dừng',
+  merged: 'Đã gộp',
+};
+
+function isBackwardLeadStage(current: CustomerStatus, next: CustomerStatus): boolean {
+  if (current === 'completed' && LEAD_STAGE_ORDER.includes(next)) return true;
+  const currentIndex = LEAD_STAGE_ORDER.indexOf(current);
+  const nextIndex = LEAD_STAGE_ORDER.indexOf(next);
+  return currentIndex >= 0 && nextIndex >= 0 && nextIndex < currentIndex;
+}
+
+function formatCustomerEntryTime(value?: string): string {
+  if (!value) return 'Chưa ghi nhận';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Chưa ghi nhận' : date.toLocaleString('vi-VN');
+}
+
+function isDuplicateCandidatePreview(value: unknown): value is DuplicateCandidatePreview {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.id === 'string'
+    && typeof candidate.name === 'string'
+    && typeof candidate.code === 'string'
+    && typeof candidate.matchScore === 'number'
+    && Array.isArray(candidate.matchedCriteria)
+    && candidate.matchedCriteria.every((criterion) => typeof criterion === 'string');
+}
+
 export default function CustomersPage() {
   const [data, setData] = useState<CustomerOverviewResponse>(INITIAL_CUSTOMER_OVERVIEW);
   const [isLoading, setIsLoading] = useState(true);
@@ -190,6 +237,10 @@ export default function CustomersPage() {
   const [customerError, setCustomerError] = useState<string | null>(null);
   const [customerLoadError, setCustomerLoadError] = useState<string | null>(null);
   const [customerSuccessNotice, setCustomerSuccessNotice] = useState<string | null>(null);
+  const [canOverrideLeadStage, setCanOverrideLeadStage] = useState(false);
+  const [duplicateCandidates, setDuplicateCandidates] = useState<readonly DuplicateCandidatePreview[]>([]);
+  const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
+  const [duplicateCheckError, setDuplicateCheckError] = useState<string | null>(null);
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [selectedCustomerName, setSelectedCustomerName] = useState<string | undefined>(undefined);
@@ -218,11 +269,14 @@ export default function CustomersPage() {
     setNewCustomerStatus('lead');
     setNewCustomerNotes('');
     setCustomerError(null);
+    setDuplicateCandidates([]);
+    setDuplicateCheckError(null);
   };
 
   const refreshCustomers = useCallback(async () => {
     setIsLoading(true);
     setCustomerLoadError(null);
+    setCanOverrideLeadStage(false);
     try {
       // Use the canonical CRM overview route which includes all customers (including lead-only, no project)
       const token = await getAuthToken();
@@ -248,6 +302,7 @@ export default function CustomersPage() {
         setData((prev) => ({ ...prev, customers: [] }));
         return;
       }
+      setCanOverrideLeadStage(json.permissions?.canOverrideLeadStage === true);
 
       setData((prev) => {
         const mappedCustomers: CustomerItem[] = incomingCustomers.map(
@@ -302,6 +357,8 @@ export default function CustomersPage() {
               hasDebt: c.hasDebt ?? false,
               lastInteractionDate: c.lastInteractionDate || 'Chưa có dữ liệu',
               status: c.status || 'lead',
+              leadStage: c.leadStage || c.status || 'lead',
+              profileStatus: c.profileStatus,
               statusLabel: c.statusLabel || 'Khách hàng tiềm năng',
               statusBadgeClass: c.statusBadgeClass || 'bg-blue-50 text-blue-700 border-blue-200',
               tier: c.tier || 'standard',
@@ -334,8 +391,78 @@ export default function CustomersPage() {
     void refreshCustomers();
   }, [refreshCustomers]);
 
+  useEffect(() => {
+    if (!isAddCustomerOpen) {
+      setIsCheckingDuplicates(false);
+      setDuplicateCandidates([]);
+      setDuplicateCheckError(null);
+      return;
+    }
+
+    const name = newCustomerName.trim();
+    const phone = newCustomerPhone.trim();
+    const phoneDigits = phone.replace(/\D/g, '');
+    if (name.length < 2 && phoneDigits.length < 8) {
+      setIsCheckingDuplicates(false);
+      setDuplicateCandidates([]);
+      setDuplicateCheckError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsCheckingDuplicates(true);
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setIsCheckingDuplicates(true);
+        setDuplicateCheckError(null);
+        try {
+          const token = sharedAuthToken ?? await getAuthToken();
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (token) headers.Authorization = `Bearer ${token}`;
+          const response = await fetch('/api/interior/crm/customers/duplicate-check', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ name, phone }),
+            signal: controller.signal,
+          });
+          const payload: unknown = await response.json();
+          if (!response.ok || typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+            throw new Error('Không thể kiểm tra trùng trên dữ liệu khách hàng hiện có.');
+          }
+          const root = payload as Record<string, unknown>;
+          const dataValue = root.data;
+          if (root.success !== true || typeof dataValue !== 'object' || dataValue === null || Array.isArray(dataValue)) {
+            throw new Error('Không thể kiểm tra trùng trên dữ liệu khách hàng hiện có.');
+          }
+          const candidatesValue = (dataValue as Record<string, unknown>).candidates;
+          if (!Array.isArray(candidatesValue) || !candidatesValue.every(isDuplicateCandidatePreview)) {
+            throw new Error('Phản hồi kiểm tra trùng không hợp lệ.');
+          }
+          const candidates = candidatesValue as DuplicateCandidatePreview[];
+          if (!controller.signal.aborted) setDuplicateCandidates(candidates);
+        } catch (error: unknown) {
+          if (!controller.signal.aborted) {
+            setDuplicateCandidates([]);
+            setDuplicateCheckError(error instanceof Error ? error.message : 'Không thể kiểm tra trùng.');
+          }
+        } finally {
+          if (!controller.signal.aborted) setIsCheckingDuplicates(false);
+        }
+      })();
+    }, 400);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isAddCustomerOpen, newCustomerName, newCustomerPhone, sharedAuthToken]);
+
   const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isCheckingDuplicates) {
+      setCustomerError('Đang kiểm tra trùng dữ liệu. Vui lòng đợi kết quả rồi lưu lại.');
+      return;
+    }
     if (!newCustomerName.trim()) {
       setCustomerError('Vui lòng nhập họ và tên khách hàng.');
       return;
@@ -432,6 +559,7 @@ export default function CustomersPage() {
         hasDebt: false,
         lastInteractionDate: 'Vừa xong',
         status: newCustomerStatus || 'lead',
+        leadStage: newCustomerStatus || 'lead',
         statusLabel:
           newCustomerStatus === 'transacting' ? 'Đang theo dự án'
           : newCustomerStatus === 'negotiating' ? 'Đang đàm phán'
@@ -449,6 +577,7 @@ export default function CustomersPage() {
           : newCustomerStatus === 'inactive' ? 'bg-stone-100 text-stone-600 border-stone-300'
           : 'bg-blue-50 text-blue-700 border-blue-200',
         tier: createdCustomer.tier || newCustomerTier || 'standard',
+        createdAt: typeof createdCustomer.createdAt === 'string' ? createdCustomer.createdAt : undefined,
         notes: finalNotes,
       };
 
@@ -478,7 +607,7 @@ export default function CustomersPage() {
   const handleUpdateCustomerStatus = async (customerId: string, newStatus: CustomerStatus) => {
     try {
       const targetCustomer = data.customers.find((customer) => customer.id === customerId);
-      const cleanedNotes = (targetCustomer?.notes || '').replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+      const cleanedNotes = stripLeadStageTags(targetCustomer?.notes || '');
       const updatedNotes = cleanedNotes ? `${cleanedNotes} | [Lead stage: ${newStatus}]` : `[Lead stage: ${newStatus}]`;
       const token = await getAuthToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -1327,6 +1456,9 @@ export default function CustomersPage() {
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5 whitespace-nowrap">
                           {cust.code}
                         </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5 whitespace-nowrap">
+                          Nhập lúc: {formatCustomerEntryTime(cust.createdAt)}
+                        </div>
                       </div>
                     </td>
 
@@ -1403,26 +1535,29 @@ export default function CustomersPage() {
                       <div className="relative group">
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer select-none ${cust.statusBadgeClass}`}
-                          title="Nhấn để đổi trạng thái lead"
+                          title="Nhấn để đổi trạng thái Lead"
                         >
                           <span className="w-1.5 h-1.5 rounded-full bg-current inline-block" />
-                          {cust.statusLabel}
+                          {LEAD_STAGE_LABELS[(cust.leadStage ?? cust.status) as CustomerStatus] ?? cust.statusLabel}
                           <ChevronDown className="w-2.5 h-2.5 ml-0.5 opacity-60" />
                         </span>
                         <select
-                          value={cust.status}
+                          value={cust.leadStage ?? cust.status}
                           onChange={(e) => void handleUpdateCustomerStatus(cust.id, e.target.value as CustomerStatus)}
-                          className="absolute inset-0 w-full opacity-0 cursor-pointer"
+                          disabled={cust.profileStatus === 'merged'}
+                          className="absolute inset-0 w-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
                           aria-label={`Đổi trạng thái của ${cust.name}`}
                         >
-                          <option value="lead">1. Khách hàng tiềm năng</option>
-                          <option value="survey">2. Khảo sát &amp; tư vấn</option>
-                          <option value="quotation">3. Báo giá đề xuất</option>
-                          <option value="negotiating">4. Đang đàm phán</option>
-                          <option value="transacting">5. Đang theo dự án</option>
+                          <option value="lead" disabled={!canOverrideLeadStage && isBackwardLeadStage(cust.leadStage ?? cust.status, 'lead')}>1. Khách hàng tiềm năng</option>
+                          <option value="survey" disabled={!canOverrideLeadStage && isBackwardLeadStage(cust.leadStage ?? cust.status, 'survey')}>2. Khảo sát &amp; tư vấn</option>
+                          <option value="quotation" disabled={!canOverrideLeadStage && isBackwardLeadStage(cust.leadStage ?? cust.status, 'quotation')}>3. Báo giá đề xuất</option>
+                          <option value="negotiating" disabled={!canOverrideLeadStage && isBackwardLeadStage(cust.leadStage ?? cust.status, 'negotiating')}>4. Đang đàm phán</option>
+                          <option value="transacting" disabled={!canOverrideLeadStage && isBackwardLeadStage(cust.leadStage ?? cust.status, 'transacting')}>5. Đang theo dự án</option>
                           <option value="completed">Đã hoàn thành</option>
                           <option value="re_engagement">Chăm sóc lại</option>
+                          <option value="vip">VIP</option>
                           <option value="inactive">Tạm dừng</option>
+                          <option value="merged" disabled>Đã gộp</option>
                         </select>
                       </div>
                     </td>
@@ -1491,6 +1626,7 @@ export default function CustomersPage() {
                   <div>
                     <div className="font-bold text-sm text-slate-900 dark:text-white">{cust.name}</div>
                     <div className="text-[10px] font-mono text-slate-400">{cust.code}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">Nhập lúc: {formatCustomerEntryTime(cust.createdAt)}</div>
                   </div>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${cust.statusBadgeClass}`}>
                     {cust.statusLabel}
@@ -1999,6 +2135,40 @@ export default function CustomersPage() {
                     <div className="font-bold">Không thể lưu khách hàng</div>
                     <div className="text-[11px] mt-0.5">{customerError}</div>
                   </div>
+                </div>
+              )}
+
+              {isCheckingDuplicates && (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Đang đối chiếu tên và số điện thoại với khách hàng cùng đơn vị...
+                </div>
+              )}
+
+              {duplicateCheckError && !isCheckingDuplicates && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
+                  <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  <span>{duplicateCheckError} Vẫn có thể lưu, nhưng hãy kiểm tra hồ sơ hiện có trước.</span>
+                </div>
+              )}
+
+              {duplicateCandidates.length > 0 && !isCheckingDuplicates && (
+                <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-900/60 text-amber-900 dark:text-amber-200">
+                  <div className="font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    Có hồ sơ có khả năng trùng tên và/hoặc số điện thoại
+                  </div>
+                  <p className="text-[11px] mt-1">Hãy đối chiếu trước khi tạo. Hệ thống chỉ cảnh báo, không tự gộp hoặc chặn lưu.</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {duplicateCandidates.map((candidate) => (
+                      <li key={candidate.id} className="text-[11px] flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 dark:bg-slate-900/50 px-2.5 py-1.5">
+                        <span className="font-semibold">{candidate.name} <span className="font-mono text-slate-500">{candidate.code}</span></span>
+                        <span className="text-amber-700 dark:text-amber-300">
+                          {candidate.matchedCriteria.some((criterion) => criterion === 'exact_primary_phone') ? 'Trùng số điện thoại' : 'Tên gần giống'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 

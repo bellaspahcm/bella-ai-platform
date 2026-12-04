@@ -172,7 +172,10 @@ export type TimelineEventType =
   | 'warranty_ticket_opened'
   | 'warranty_ticket_resolved'
   | 'contact_added'
-  | 'profile_updated';
+  | 'profile_updated'
+  | 'lead_stage_created'
+  | 'lead_stage_transition'
+  | 'lead_stage_baseline';
 
 export interface CustomerTimelineEvent {
   readonly id: string;
@@ -253,6 +256,7 @@ export interface CustomerOverviewItem {
   readonly status: string;
   readonly statusLabel: string;
   readonly statusBadgeClass: string;
+  readonly leadStage?: string;
   readonly profileStatus?: 'active' | 'inactive' | 'merged';
   readonly primaryPhone?: string;
   readonly primaryEmail?: string;

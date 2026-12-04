@@ -99,6 +99,21 @@ function getEventBadge(type: string): { label: string; className: string } | nul
         label: 'Kiểm soát QC',
         className: 'bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-300 border-orange-200 dark:border-orange-900',
       };
+    case 'lead_stage_created':
+      return {
+        label: 'Nhập Lead',
+        className: 'bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300 border-blue-200 dark:border-blue-900',
+      };
+    case 'lead_stage_transition':
+      return {
+        label: 'Đổi trạng thái',
+        className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900',
+      };
+    case 'lead_stage_baseline':
+      return {
+        label: 'Mốc dữ liệu cũ',
+        className: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border-amber-200 dark:border-amber-900',
+      };
     default:
       return null;
   }
@@ -379,6 +394,22 @@ export function Customer360Modal({
               {/* Tab 1: Overview & Projects */}
               {activeTab === 'overview' && (
                 <div className="space-y-6">
+                  <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/40 flex items-start gap-3">
+                    <Calendar className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
+                    <div>
+                      <div className="text-xs font-semibold text-blue-800 dark:text-blue-300">Thời điểm nhập khách hàng</div>
+                      <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
+                        {profile?.createdAt ? new Date(profile.createdAt).toLocaleString('vi-VN') : 'Chưa có dữ liệu thời gian'}
+                      </div>
+                      {(() => {
+                        const createdEvent = data.timeline.find((event) => event.eventType === 'lead_stage_created');
+                        return createdEvent?.actorName ? (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Người nhập: {createdEvent.actorName}</div>
+                        ) : null;
+                      })()}
+                    </div>
+                  </div>
+
                   {/* Financial KPI Cards */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800">
@@ -1022,6 +1053,12 @@ export function Customer360Modal({
                             <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                               {evt.description}
                             </p>
+
+                            {evt.actorName && (
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">
+                                Thực hiện bởi: {evt.actorName}
+                              </div>
+                            )}
 
                             {evt.projectName && (
                               <div className="mt-2 text-[10px] font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">

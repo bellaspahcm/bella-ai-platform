@@ -46,6 +46,13 @@ import {
 
 jest.mock('../lib/server-context', () => ({
   resolveInteriorContext: jest.fn(),
+  INTERIOR_PERMISSIONS: { customerStageOverride: 'interior:customer:stage:override' },
+}));
+
+jest.mock('../lib/role-authorization', () => ({
+  SupabaseInteriorRoleAuthorization: jest.fn().mockImplementation(() => ({
+    authorize: jest.fn().mockResolvedValue({ status: 'DENY' }),
+  })),
 }));
 
 jest.mock('../repositories/crm/supabase-customer.repository');
@@ -62,10 +69,16 @@ describe('Interior CRM Customer API Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    const historyQuery = {
+      eq: jest.fn().mockReturnThis(),
+      order: jest.fn().mockResolvedValue({ data: [], error: null }),
+    };
     resolveContextMock.mockResolvedValue({
       ok: true,
       tenantId: TENANT_ID,
-      supabase: {} as any,
+      supabase: {
+        from: jest.fn().mockReturnValue({ select: jest.fn().mockReturnValue(historyQuery) }),
+      },
     } as any);
   });
 

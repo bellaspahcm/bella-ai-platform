@@ -136,6 +136,7 @@ export class InMemoryCustomerRepository implements ICustomerRepository {
       primaryEmail: input.primaryEmail?.trim(),
       notes: input.notes?.trim(),
       assignedStaffId: input.assignedStaffId,
+      leadStage: input.leadStage ?? 'lead',
       createdAt: now,
       updatedAt: now,
     };
@@ -169,6 +170,7 @@ export class InMemoryCustomerRepository implements ICustomerRepository {
       primaryEmail: input.primaryEmail !== undefined ? input.primaryEmail.trim() : existing.primaryEmail,
       notes: input.notes !== undefined ? input.notes.trim() : existing.notes,
       assignedStaffId: input.assignedStaffId !== undefined ? input.assignedStaffId : existing.assignedStaffId,
+      leadStage: input.leadStage ?? existing.leadStage,
       updatedAt: now,
     };
 

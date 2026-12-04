@@ -17,6 +17,16 @@
 export type CustomerType = 'individual' | 'enterprise' | 'organization';
 export type CustomerTier = 'standard' | 'silver' | 'gold' | 'vip';
 export type CustomerProfileStatus = 'active' | 'inactive' | 'merged';
+export type CustomerLeadStage =
+  | 'lead'
+  | 'survey'
+  | 'quotation'
+  | 'negotiating'
+  | 'transacting'
+  | 're_engagement'
+  | 'completed'
+  | 'vip'
+  | 'inactive';
 
 export type ContactRole = 
   | 'primary_contact' 
@@ -53,6 +63,8 @@ export interface CustomerProfile {
   readonly primaryEmail?: string;
   readonly notes?: string;
   readonly assignedStaffId?: string;
+  readonly leadStage?: CustomerLeadStage;
+  readonly createdByUserId?: string;
   readonly createdAt: string; // ISO-8601
   readonly updatedAt: string; // ISO-8601
 }
@@ -160,6 +172,7 @@ export interface CreateCustomerInput {
   readonly primaryEmail?: string;
   readonly notes?: string;
   readonly assignedStaffId?: string;
+  readonly leadStage?: CustomerLeadStage;
 }
 
 /**
@@ -177,4 +190,5 @@ export interface UpdateCustomerInput {
   readonly primaryEmail?: string;
   readonly notes?: string;
   readonly assignedStaffId?: string;
+  readonly leadStage?: CustomerLeadStage;
 }

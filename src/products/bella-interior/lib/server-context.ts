@@ -34,6 +34,7 @@ export const INTERIOR_PERMISSIONS = {
   customerRead: 'interior:customer:read',
   customerCreate: 'interior:customer:create',
   customerUpdate: 'interior:customer:update',
+  customerStageOverride: 'interior:customer:stage:override',
   customerArchive: 'interior:customer:update',
   customerMerge: 'interior:customer:merge',
   customerContactRead: 'interior:customer_contact:read',
@@ -166,6 +167,9 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   if (pathname === '/api/interior/crm/customers') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.customerRead;
     if (method === 'POST') return INTERIOR_PERMISSIONS.customerCreate;
+  }
+  if (pathname === '/api/interior/crm/customers/duplicate-check' && method === 'POST') {
+    return INTERIOR_PERMISSIONS.customerRead;
   }
   if (pathname === '/api/interior/crm/customers/merge' && method === 'POST') {
     return INTERIOR_PERMISSIONS.customerMerge;
