@@ -92,9 +92,15 @@ function assetTypeToTab(assetType: string, fileUrl: string): 'visuals' | 'techni
   return null;
 }
 
-function displayActorName(value: string | null | undefined): string {
-  if (!value || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
-    return 'Chưa ghi nhận';
+function displayActorName(
+  value: string | null | undefined,
+  currentActorId: string,
+  currentActorName: string | null,
+): string {
+  if (!value) return 'Chưa ghi nhận';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+    if (value.toLowerCase() === currentActorId.toLowerCase()) return currentActorName?.trim() || 'Đã ghi nhận';
+    return 'Đã ghi nhận (người dùng nội bộ)';
   }
   return value;
 }
@@ -155,8 +161,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       if (!tab) return;
       const dateFormatted = formatDate(row.created_at);
       const authorName = latestRev.status === 'approved'
-        ? displayActorName(latestRev.approved_by)
-        : displayActorName(latestRev.submitted_by);
+        ? displayActorName(latestRev.approved_by, ctx.actor.id, ctx.actor.full_name)
+        : displayActorName(latestRev.submitted_by, ctx.actor.id, ctx.actor.full_name);
 
       if (tab === 'visuals') {
         visuals.push({
@@ -180,7 +186,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         technicalDrawings.push({
           id: row.id,
           revisionId: latestRev.id,
-          approvedBy: latestRev.status === 'approved' ? displayActorName(latestRev.approved_by) : undefined,
+          approvedBy: latestRev.status === 'approved'
+            ? displayActorName(latestRev.approved_by, ctx.actor.id, ctx.actor.full_name)
+            : undefined,
           title: row.title,
           drawingCode,
           fileType: fType,
@@ -238,7 +246,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       revisionStatus: latestRev.status,
       revisionTitle: latestRev.title,
       revisionIsActive: activeApprovedRevision?.id === latestRev.id,
-      approvedBy: latestRev.status === 'approved' ? displayActorName(latestRev.approved_by) : null,
+      approvedBy: latestRev.status === 'approved'
+        ? displayActorName(latestRev.approved_by, ctx.actor.id, ctx.actor.full_name)
+        : null,
       approvedAt: latestRev.status === 'approved' && latestRev.approved_at ? formatDate(latestRev.approved_at) : null,
     });
   } catch (err) {

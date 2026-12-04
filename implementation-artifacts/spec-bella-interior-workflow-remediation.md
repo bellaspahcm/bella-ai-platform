@@ -3,7 +3,7 @@ title: 'Bella Interior: hoàn thiện độ tin cậy workflow đầu-cuối'
 type: 'bugfix'
 created: '2026-12-01'
 status: 'in-progress'
-baseline_commit: '534265817b247191f0a57468f8d38ae6342467fd'
+baseline_commit: 'aa189a0731b7fc246314fa58f4e662e1d7971618'
 context:
   - '{project-root}/implementation-artifacts/investigations/bella-interior-full-workflow-audit-20261201.md'
   - '{project-root}/docs/governance/BELLA_AI_CODING_CONSTITUTION.md'
@@ -58,6 +58,7 @@ context:
 - [x] Fix project/customer/schedule write handlers to require successful HTTP and application responses before updating persisted UI state; namespace/clear customer cache by authenticated tenant.
 - [x] Replace hard-coded schedule project/assignee choices with authorized persisted choices and stable IDs using existing identity contracts.
 - [x] Preserve project ID in Production → Installation/QC and other relevant route links; remove seed-default project selection when an explicit project is present.
+- [x] Map a persisted revision approver UUID to the validated current actor's profile name for self-approval; show recorded-but-unresolved state for another approver instead of reporting “Chưa ghi nhận” or substituting a guessed name.
 - [ ] Keep empty or unloaded QC data from implying completion. A clean project may legitimately have zero punch items; the current schema has no separate persisted “inspection passed with zero findings” record. Do not use `total_punch_list_items > 0` as a proxy or deploy a constraint that would reject clean handovers. Keep independent inspection-evidence semantics on hold for a business owner decision.
 - [x] Normalize Warranty RPC field names at its adapter so real certificates and tickets display by project and tenant.
 - [ ] Replace hard-coded Finance/Reports chart, cashflow, COGS/margin, and compliance conclusions with available source data; label missing or inconsistent inputs. Preserve contract and milestone values without automatic reconciliation.
