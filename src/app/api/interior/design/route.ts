@@ -242,7 +242,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
               ? 'Revision này đã được thay thế bởi revision khác.'
               : status === 'unknown'
               ? 'Trạng thái revision chưa được nhận diện; không thể phê duyệt từ màn hình này.'
-              : 'Revision mới nhất chưa được phê duyệt.',
+              : 'Revision này chưa được phê duyệt.',
             canUnlock: false,
           },
         };
@@ -569,6 +569,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           : reason === 'INVALID_APPROVAL_INPUT' || reason === 'TECHNICAL_DRAWING_REQUIRED' ? 422 : 403;
         const message = reason === 'TECHNICAL_DRAWING_REQUIRED'
           ? 'Cần tải lên ít nhất một bản vẽ kỹ thuật cho revision trước khi duyệt.'
+          : reason === 'DESIGNER_CANNOT_APPROVE_OWN_REVISION'
+            ? 'Tài khoản này không thể tự duyệt revision đã tạo. Hãy nhờ người khác có quyền duyệt thiết kế của dự án.'
           : undefined;
         return NextResponse.json({
           success: false,
@@ -626,7 +628,26 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
   if (!ctx.ok) return ctx.response;
   let payload: unknown;
   try { payload = await request.json(); } catch { return commandFailure('INVALID_JSON', 400); }
-  if (!isInteriorRbacRecord(payload) || !validInteriorUuid(payload.projectId) || !validInteriorUuid(payload.revisionId) || !validInteriorUuid(payload.id)) return commandFailure('INVALID_DESIGN_ASSET_SCOPE', 422);
+  if (!isInteriorRbacRecord(payload) || !validInteriorUuid(payload.projectId) || !validInteriorUuid(payload.revisionId)) return commandFailure('INVALID_DESIGN_ASSET_SCOPE', 422);
+  if (payload.action === 'delete_empty_revision') {
+    try {
+      const project = await resolveTenantProject(ctx.supabase, ctx.tenantId, payload.projectId);
+      if (!project.ok) return commandFailure('INTERIOR_PROJECT_NOT_FOUND', 404);
+      const saved = await interiorRbacRpcClient(ctx.supabase).rpc('interior_delete_empty_design_revision', {
+        p_project_id: project.projectId, p_revision_id: payload.revisionId,
+      });
+      if (saved.error) return commandDatabaseFailure(saved.error);
+      const outcome = interiorMutationRow(saved.data);
+      if (outcome?.status === 'COMMITTED' && outcome.revision_id === payload.revisionId) {
+        return NextResponse.json({ success: true, data: { deleted: true, id: payload.revisionId } }, { headers: { 'Cache-Control': 'private, no-store' } });
+      }
+      if (!outcome || outcome.status !== 'DENIED') return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503);
+      const reason = typeof outcome?.reason === 'string' ? outcome.reason : 'REVISION_DELETE_FAILED';
+      const status = reason === 'REVISION_NOT_FOUND' ? 404 : reason === 'REVISION_HAS_CONTENT_OR_LINKS' || reason === 'REVISION_NOT_DRAFT' ? 409 : 403;
+      return NextResponse.json({ success: false, error: reason }, { status, headers: { 'Cache-Control': 'private, no-store' } });
+    } catch { return commandFailure('INTERIOR_DESIGN_PERSISTENCE_UNAVAILABLE', 503); }
+  }
+  if (!validInteriorUuid(payload.id)) return commandFailure('INVALID_DESIGN_ASSET_SCOPE', 422);
   if (!['delete_visual', 'delete_drawing', 'delete_document'].includes(String(payload.action))) return commandFailure('UNRECOGNIZED_ACTION', 422);
   try {
     const project = await resolveTenantProject(ctx.supabase, ctx.tenantId, payload.projectId);

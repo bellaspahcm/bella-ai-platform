@@ -55,6 +55,16 @@ describe('Design asset command persistence', () => {
     setup({ data: null, error: { code: '23514' } });
     expect((await DELETE(request(body, 'DELETE'))).status).toBe(409);
   });
+  it('deletes only after the project-scoped draft command confirms the same revision', async () => {
+    const { rpc } = setup({ data: [{ status: 'COMMITTED', revision_id: revision }], error: null });
+    const body = { action: 'delete_empty_revision', projectId: project, revisionId: revision };
+    expect((await DELETE(request(body, 'DELETE'))).status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('interior_delete_empty_design_revision', { p_project_id: project, p_revision_id: revision });
+    setup({ data: [{ status: 'DENIED', reason: 'REVISION_HAS_CONTENT_OR_LINKS', revision_id: revision }], error: null });
+    expect((await DELETE(request(body, 'DELETE'))).status).toBe(409);
+    setup({ data: [{ status: 'COMMITTED', revision_id: asset }], error: null });
+    expect((await DELETE(request(body, 'DELETE'))).status).toBe(503);
+  });
   it('does not approve a revision bound to another supplied project', async () => {
     const { rpc } = setup();
     rpc.mockResolvedValue({ data: [{ id: revision, projectId: asset }], error: null });

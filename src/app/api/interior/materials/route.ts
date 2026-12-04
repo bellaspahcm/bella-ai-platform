@@ -105,6 +105,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       if (!outcome) return fail('MATERIAL_SERVICE_UNAVAILABLE', 503);
       if (outcome.status !== 'COMMITTED') {
         if (outcome.reason === 'TECHNICAL_DRAWING_REQUIRED') return fail('TECHNICAL_DRAWING_REQUIRED', 422, 'Cần tải lên ít nhất một bản vẽ kỹ thuật cho revision trước khi duyệt.');
+        if (outcome.reason === 'DESIGNER_CANNOT_APPROVE_OWN_REVISION') return fail('DESIGNER_CANNOT_APPROVE_OWN_REVISION', 403, 'Tài khoản này không thể tự duyệt revision đã tạo. Hãy nhờ người khác có quyền duyệt thiết kế của dự án.');
         if (outcome.reason === 'REVISION_ALREADY_APPROVED' || outcome.reason === 'REVISION_STATE_NOT_APPROVABLE') return fail('MATERIAL_REVISION_CONFLICT', 409);
         if (outcome.reason === 'REVISION_NOT_FOUND' || outcome.reason === 'PROJECT_NOT_FOUND') return fail('REVISION_NOT_FOUND', 404);
         if (outcome.reason === 'INVALID_APPROVAL_INPUT') return fail('INVALID_APPROVAL_INPUT', 422);

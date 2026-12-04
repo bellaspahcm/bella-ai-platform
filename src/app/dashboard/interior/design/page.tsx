@@ -583,14 +583,45 @@ function InteriorDesignStudioContent() {
     finally { setIsTogglingLock(false); }
   };
 
+  const handleDeleteDraft = async (revisionId: string, label: string) => {
+    if (isUploading || isTogglingLock || !window.confirm(`Xóa ${label}? Chỉ bản nháp trống và chưa liên kết mới có thể xóa.`)) return;
+    const projectId = data.project.id;
+    const scope = currentDetailScope;
+    setIsTogglingLock(true);
+    try {
+      const response = await fetch('/api/interior/design', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_empty_revision', projectId, revisionId }),
+      });
+      const result: unknown = await response.json();
+      if (currentScopeRef.current !== scope) return;
+      if (!response.ok || !result || typeof result !== 'object' || !('success' in result) || result.success !== true) {
+        const code = result && typeof result === 'object' && 'error' in result ? result.error : '';
+        throw new Error(code === 'REVISION_HAS_CONTENT_OR_LINKS'
+          ? 'Revision có tệp, vật liệu hoặc dữ liệu liên kết; không thể xóa.'
+          : code === 'REVISION_NOT_DRAFT' ? 'Chỉ có thể xóa revision nháp.'
+            : 'Không thể xóa revision. Kiểm tra quyền và thử lại.');
+      }
+      setShowHistoryModal(false);
+      setShowCompareModal(false);
+      setToastMessage('Đã xóa revision nháp.');
+      router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(projectId)}`, { scroll: false });
+      router.refresh();
+      void catalogue.refresh();
+    } catch (error) {
+      if (currentScopeRef.current === scope) setToastMessage(error instanceof Error ? error.message : 'Không thể xóa revision.');
+    } finally { setIsTogglingLock(false); }
+  };
+
   const revisionChoices = <div className="space-y-2">
     {data.availableVersions.length === 0 && <p>Chưa có revision đã lưu.</p>}
-    {data.availableVersions.map(version => <button key={version.id ?? version.versionNumber} type="button" disabled={!version.id || isUploading || isTogglingLock} onClick={() => {
+    {data.availableVersions.map(version => <div key={version.id ?? version.versionNumber} className="flex items-center gap-2"><button type="button" disabled={!version.id || isUploading || isTogglingLock} onClick={() => {
       setShowHistoryModal(false); setShowCompareModal(false);
       router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(data.project.id)}&revisionId=${encodeURIComponent(version.id ?? '')}`, { scroll: false });
     }} className="w-full rounded-xl border border-slate-200 p-3 text-left text-xs">
       {version.versionNumber} · {designRevisionLabel(version.status)}{version.isLatest ? ' · Mới nhất' : ''}{version.isCurrent ? ' · Hồ sơ đang xem' : ''}
-    </button>)}
+    </button>{version.status === 'draft' && version.id && <button type="button" disabled={isUploading || isTogglingLock} onClick={() => void handleDeleteDraft(version.id!, version.versionNumber)} className="shrink-0 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 disabled:opacity-50">Xóa nháp</button>}</div>)}
     <button type="button" onClick={() => { setShowHistoryModal(false); setShowCompareModal(false); router.push(`/dashboard/interior/design?projectId=${encodeURIComponent(data.project.id)}`, { scroll: false }); }} className="text-xs underline">Xem hồ sơ vận hành</button>
   </div>;
 

@@ -66,6 +66,8 @@ export async function POST(
         : reason === 'INVALID_APPROVAL_INPUT' || reason === 'TECHNICAL_DRAWING_REQUIRED' ? 422 : 403;
     const message = reason === 'TECHNICAL_DRAWING_REQUIRED'
       ? 'Cần tải lên ít nhất một bản vẽ kỹ thuật cho revision trước khi duyệt.'
+      : reason === 'DESIGNER_CANNOT_APPROVE_OWN_REVISION'
+        ? 'Tài khoản này không thể tự duyệt revision đã tạo. Hãy nhờ người khác có quyền duyệt thiết kế của dự án.'
       : undefined;
     return NextResponse.json({
       success: false,

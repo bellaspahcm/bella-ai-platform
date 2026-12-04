@@ -63,7 +63,15 @@ export async function POST(request: Request, context: RouteContext): Promise<Nex
         message: 'Tải ảnh tổng thể, chi tiết hoặc sản phẩm hoàn thiện lên trước khi duyệt kết quả QC sạch.',
       }, { status: 409 });
     }
-    const status = message.includes('interior:acceptance:approve') ? 403 : 500;
+    if (message.includes('ACCEPTANCE_CREATOR_CANNOT_SELF_APPROVE')) {
+      return NextResponse.json({
+        success: false,
+        error: 'ACCEPTANCE_CREATOR_CANNOT_SELF_APPROVE',
+        message: 'Chỉ Owner/Admin được tự duyệt. Người lập hồ sơ cần người duyệt khác.',
+      }, { status: 403 });
+    }
+    const status = message.includes('interior:acceptance:approve')
+      || message.includes('ACCEPTANCE_APPROVAL_DENIED') ? 403 : 500;
     return NextResponse.json({ success: false, error: message }, { status });
   }
 }
