@@ -247,6 +247,8 @@ $migration$;
 GRANT EXECUTE ON FUNCTION public.interior_actor_is_scoped_owner_admin(uuid,uuid) TO authenticated;
 
 -- Preserve the installed QC function and its ACL; only correct its audit action.
+-- Some deployed schema lineages already use the valid UPDATE action while
+-- retaining APPROVE in business_action; accept only those known-safe forms.
 DO $migration$
 DECLARE
   v_definition text := pg_get_functiondef('public.interior_update_qc_item(uuid,text,text)'::regprocedure);
@@ -254,15 +256,27 @@ DECLARE
   v_new_action text := $new$v_action:='UPDATE';$new$;
   v_old_payload text := $old$to_jsonb(v_item),v_actor,statement_timestamp());$old$;
   v_new_payload text := $new$to_jsonb(v_item) || jsonb_build_object('business_action',CASE WHEN p_status='verified' THEN 'APPROVE' ELSE 'UPDATE' END),v_actor,statement_timestamp());$new$;
+  v_already_safe boolean :=
+    position('v_old_item public.interior_qc_punch_list_items%ROWTYPE;' IN v_definition)>0
+    AND position('jsonb_build_object(''business_action''' IN v_definition)>0
+    AND position('''APPROVE''' IN v_definition)>0
+    AND position('''UPDATE''' IN v_definition)>0
+    AND (
+      (position($safe$v_action:='UPDATE';$safe$ IN v_definition)>0
+        AND position($safe$VALUES(v_tenant,'interior_qc_punch_list_items',v_item.id,v_action,to_jsonb(v_old_item),$safe$ IN v_definition)>0)
+      OR position($safe$VALUES(v_tenant,'interior_qc_punch_list_items',v_item.id,'UPDATE',to_jsonb(v_old_item),$safe$ IN v_definition)>0
+    );
 BEGIN
-  IF position(v_old_action IN v_definition)=0
-     OR position(v_old_payload IN v_definition)=0
-     OR position('jsonb_build_object(''business_action''' IN v_definition)>0 THEN
-    RAISE EXCEPTION 'Unexpected QC update definition; refusing to modify';
+  IF NOT v_already_safe THEN
+    IF position(v_old_action IN v_definition)=0
+       OR position(v_old_payload IN v_definition)=0
+       OR position('jsonb_build_object(''business_action''' IN v_definition)>0 THEN
+      RAISE EXCEPTION 'Unexpected QC update definition; refusing to modify';
+    END IF;
+    v_definition:=replace(v_definition,v_old_action,v_new_action);
+    v_definition:=replace(v_definition,v_old_payload,v_new_payload);
+    EXECUTE v_definition;
   END IF;
-  v_definition:=replace(v_definition,v_old_action,v_new_action);
-  v_definition:=replace(v_definition,v_old_payload,v_new_payload);
-  EXECUTE v_definition;
 END;
 $migration$;
 
