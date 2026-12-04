@@ -92,6 +92,30 @@ describe('Bella Interior CRM — Customer Domain Foundation (Phase B)', () => {
     expect(duplicates.length).toBe(0); // Score 40 < 80 threshold
   });
 
+  it('cảnh báo khi trùng số hoặc gần tên trong cùng tenant mà không biến cảnh báo thành tự gộp', async () => {
+    const target = await repo.create(TENANT_A, {
+      name: 'Nguyễn Văn Anh', primaryPhone: '0901 234 567',
+    });
+    const samePhone = await repo.create(TENANT_A, {
+      name: 'Lê Thị Hoa', primaryPhone: '0901234567',
+    });
+    const sameName = await repo.create(TENANT_A, {
+      name: 'Nguyen Van Anh', primaryPhone: '0888888888',
+    });
+    const otherTenant = await repo.create(TENANT_B, {
+      name: 'Nguyễn Văn Anh', primaryPhone: '0901234567',
+    });
+
+    const warnings = CustomerDuplicateDetectionService.findPotentialMatches(
+      target, [samePhone, sameName, otherTenant]
+    );
+    expect(warnings.map((item) => item.candidateCustomerId)).toEqual(
+      expect.arrayContaining([samePhone.id, sameName.id])
+    );
+    expect(warnings).toHaveLength(2);
+    expect(CustomerDuplicateDetectionService.findDuplicates(target, [samePhone])).toHaveLength(0);
+  });
+
   it('3. Hai tenant có cùng Customer code: Hoàn toàn độc lập', async () => {
     const customCode = 'KH-VIP-001';
 

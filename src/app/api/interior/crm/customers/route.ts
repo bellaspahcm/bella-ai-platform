@@ -8,13 +8,23 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
+import { INTERIOR_PERMISSIONS, resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
+import { SupabaseInteriorRoleAuthorization } from '@/products/bella-interior/lib/role-authorization';
 import { SupabaseCustomerRepository } from '@/products/bella-interior/repositories/crm/supabase-customer.repository';
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { Customer360AggregatorService } from '@/products/bella-interior/services/crm/customer-360-aggregator.service';
-import type { CustomerType, CustomerTier, CustomerProfileStatus } from '@/products/bella-interior/domain/crm/customer.types';
+import type { CustomerLeadStage, CustomerType, CustomerTier, CustomerProfileStatus } from '@/products/bella-interior/domain/crm/customer.types';
 
 export const dynamic = 'force-dynamic';
+
+const CUSTOMER_LEAD_STAGES: readonly CustomerLeadStage[] = [
+  'lead', 'survey', 'quotation', 'negotiating', 'transacting',
+  're_engagement', 'completed', 'vip', 'inactive',
+];
+
+function isCustomerLeadStage(value: unknown): value is CustomerLeadStage {
+  return typeof value === 'string' && CUSTOMER_LEAD_STAGES.includes(value as CustomerLeadStage);
+}
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
@@ -45,9 +55,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       hasDebt,
       sortOrder,
     });
+    const stageOverride = await new SupabaseInteriorRoleAuthorization(ctx.supabase).authorize({
+      permissionId: INTERIOR_PERMISSIONS.customerStageOverride,
+      tenantId: ctx.tenantId,
+    });
 
     return NextResponse.json(
-      { success: true, data: result },
+      { success: true, data: result, permissions: { canOverrideLeadStage: stageOverride.status === 'ALLOW' } },
       {
         status: 200,
         headers: { 'Cache-Control': 'no-store, max-age=0' },
@@ -71,6 +85,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: 400 }
       );
     }
+    const requestedStage: unknown = body.status;
+    if (requestedStage !== undefined && !isCustomerLeadStage(requestedStage)) {
+      return NextResponse.json(
+        { success: false, error: 'INVALID_CUSTOMER_LEAD_STAGE' },
+        { status: 400 }
+      );
+    }
+    const leadStage: CustomerLeadStage = isCustomerLeadStage(requestedStage) ? requestedStage : 'lead';
 
     const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const rawStaff = typeof body.assignedStaffId === 'string' ? body.assignedStaffId.trim() : undefined;
@@ -79,12 +101,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (rawStaff && !assignedStaffId) {
       notes = notes ? `${notes} | Phụ trách: ${rawStaff}` : `Phụ trách: ${rawStaff}`;
     }
-    if (body.status && typeof body.status === 'string') {
-      const stageTag = `[Lead stage: ${body.status.trim()}]`;
-      if (!notes || !notes.includes(stageTag)) {
-        notes = notes ? `${notes} | ${stageTag}` : stageTag;
-      }
-    }
+    const stageTag = `[Lead stage: ${leadStage}]`;
+    const notesWithoutStage = notes?.replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+    notes = notesWithoutStage ? `${notesWithoutStage} | ${stageTag}` : stageTag;
 
     const customerRepo = new SupabaseCustomerRepository(ctx.supabase);
     const customer = await customerRepo.create(ctx.tenantId, {
@@ -97,6 +116,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       primaryPhone: (body.primaryPhone || body.phone)?.trim() || undefined,
       primaryEmail: (body.primaryEmail || body.email)?.trim() || undefined,
       notes,
+      leadStage,
       assignedStaffId,
     });
 

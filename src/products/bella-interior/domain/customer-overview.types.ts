@@ -88,6 +88,8 @@ export interface CustomerItem {
   readonly status: CustomerStatus;
   readonly statusLabel: string;
   readonly statusBadgeClass: string;
+  /** Persisted CRM lead stage, separate from project-derived relationship status. */
+  readonly leadStage?: CustomerStatus;
   readonly profileStatus?: 'active' | 'inactive' | 'merged';
   readonly tier?: string;
   readonly notes?: string;

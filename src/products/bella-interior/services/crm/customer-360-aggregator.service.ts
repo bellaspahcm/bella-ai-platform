@@ -771,8 +771,8 @@ export class Customer360AggregatorService {
       if (query.hasDebt !== undefined && hasDebt !== query.hasDebt) continue;
 
       // Extract explicit lead stage from notes if stored
-      let explicitLeadStage: string | null = null;
-      if (profile.notes) {
+      let explicitLeadStage: string | null = profile.leadStage ?? null;
+      if (!explicitLeadStage && profile.notes) {
         const m = profile.notes.match(/\[Lead stage:\s*([a-z_]+)\]/i) || profile.notes.match(/\[Lead stage updated\]\s*([a-z_]+)/i);
         if (m) explicitLeadStage = m[1].toLowerCase();
       }
@@ -958,6 +958,7 @@ export class Customer360AggregatorService {
         status,
         statusLabel,
         statusBadgeClass,
+        leadStage: (profile.leadStage ?? explicitLeadStage ?? 'lead') as CustomerStatus,
         profileStatus: profile.profileStatus,
         primaryPhone: profile.primaryPhone,
         primaryEmail: profile.primaryEmail,

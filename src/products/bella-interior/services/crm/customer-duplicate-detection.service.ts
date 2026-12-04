@@ -18,6 +18,33 @@ export class CustomerDuplicateDetectionService {
   public static readonly DUPLICATE_SCORE_THRESHOLD = 80;
 
   /**
+   * Return advisory matches for customer intake. An exact phone or a close name
+   * is enough to show a warning; this does not merge or reject either profile.
+   */
+  public static findPotentialMatches(
+    target: CustomerProfile,
+    pool: readonly CustomerProfile[]
+  ): readonly DuplicateCandidate[] {
+    const results: DuplicateCandidate[] = [];
+    for (const candidate of pool) {
+      if (candidate.id === target.id || candidate.tenantId !== target.tenantId || candidate.profileStatus === 'merged') {
+        continue;
+      }
+      const evaluation = this.evaluateSimilarity(target, candidate);
+      const matchesIntakeIdentity = evaluation.criteria.includes('exact_primary_phone')
+        || evaluation.criteria.some((criterion) => criterion.startsWith('name_similarity_'));
+      if (matchesIntakeIdentity) {
+        results.push({
+          candidateCustomerId: candidate.id,
+          matchScore: evaluation.score,
+          matchedCriteria: evaluation.criteria,
+        });
+      }
+    }
+    return results.sort((left, right) => right.matchScore - left.matchScore);
+  }
+
+  /**
    * Find potential duplicate candidates for a target customer against an existing pool.
    * Only compares within the same tenant.
    */

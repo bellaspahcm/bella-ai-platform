@@ -20,6 +20,7 @@ import type {
   CreateCustomerInput,
   UpdateCustomerInput,
   CustomerProfileStatus,
+  CustomerLeadStage,
   CustomerTier,
   CustomerType,
   ContactRole,
@@ -55,6 +56,8 @@ interface CustomerRow {
   primary_email: string | null;
   notes: string | null;
   assigned_staff_id: string | null;
+  lead_stage?: string;
+  created_by_user_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,6 +132,12 @@ export class SupabaseCustomerRepository implements ICustomerRepository {
   // ─── Row Mappers ─────────────────────────────────────────────────────────────
 
   private mapCustomer(row: CustomerRow): CustomerProfile {
+    const notedStage = row.notes?.match(/\[Lead stage:\s*([a-z_]+)\]/i)?.[1]?.toLowerCase();
+    const leadStageValue = row.lead_stage ?? notedStage;
+    const leadStageValues: readonly CustomerLeadStage[] = [
+      'lead', 'survey', 'quotation', 'negotiating', 'transacting',
+      're_engagement', 'completed', 'vip', 'inactive',
+    ];
     return {
       id: row.id,
       tenantId: row.tenant_id,
@@ -144,6 +153,10 @@ export class SupabaseCustomerRepository implements ICustomerRepository {
       primaryEmail: row.primary_email ?? undefined,
       notes: row.notes ?? undefined,
       assignedStaffId: row.assigned_staff_id ?? undefined,
+      leadStage: leadStageValues.includes(leadStageValue as CustomerLeadStage)
+        ? leadStageValue as CustomerLeadStage
+        : undefined,
+      createdByUserId: row.created_by_user_id ?? undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -266,6 +279,39 @@ export class SupabaseCustomerRepository implements ICustomerRepository {
     return (data as CustomerRow[]).map((r) => this.mapCustomer(r));
   }
 
+  /** Read every same-tenant identity for intake warnings; PostgREST caps a single page. */
+  async listForDuplicateCheck(tenantId: string): Promise<readonly CustomerProfile[]> {
+    this.assertTenant(tenantId);
+    const pageSize = 500;
+    const profiles: CustomerProfile[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await this.client
+        .from('interior_customers')
+        .select('id,tenant_id,code,name,primary_phone,profile_status,created_at,updated_at')
+        .eq('tenant_id', tenantId)
+        .neq('profile_status', 'merged')
+        .order('id', { ascending: true })
+        .range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      const rows = (data ?? []) as Pick<CustomerRow,
+        'id' | 'tenant_id' | 'code' | 'name' | 'primary_phone' | 'profile_status' | 'created_at' | 'updated_at'>[];
+      profiles.push(...rows.map((row): CustomerProfile => ({
+        id: row.id,
+        tenantId: row.tenant_id,
+        code: row.code,
+        name: row.name,
+        type: 'individual',
+        tier: 'standard',
+        profileStatus: row.profile_status,
+        primaryPhone: row.primary_phone ?? undefined,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      })));
+      if (rows.length < pageSize) break;
+    }
+    return profiles;
+  }
+
   async create(tenantId: string, input: CreateCustomerInput): Promise<CustomerProfile> {
     this.assertTenant(tenantId);
 
@@ -302,7 +348,13 @@ export class SupabaseCustomerRepository implements ICustomerRepository {
       tier: input.tier ?? 'standard',
       primary_phone: input.primaryPhone ?? null,
       primary_email: input.primaryEmail ?? null,
-      notes: input.notes ?? null,
+      notes: (() => {
+        const stage = input.leadStage ?? 'lead';
+        const stageTag = `[Lead stage: ${stage}]`;
+        const baseNotes = input.notes ?? '';
+        const withoutStageTag = baseNotes.replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+        return withoutStageTag ? `${withoutStageTag} | ${stageTag}` : stageTag;
+      })(),
       assigned_staff_id: safeStaffId,
     };
 
@@ -345,6 +397,7 @@ export class SupabaseCustomerRepository implements ICustomerRepository {
     if (input.primaryPhone !== undefined) updatePayload.primary_phone = input.primaryPhone;
     if (input.primaryEmail !== undefined) updatePayload.primary_email = input.primaryEmail;
     if (input.notes !== undefined) updatePayload.notes = input.notes;
+    if (input.leadStage !== undefined) updatePayload.lead_stage = input.leadStage;
     if (input.assignedStaffId !== undefined) {
       updatePayload.assigned_staff_id = input.assignedStaffId && UUID_PATTERN.test(input.assignedStaffId.trim())
         ? input.assignedStaffId.trim()
