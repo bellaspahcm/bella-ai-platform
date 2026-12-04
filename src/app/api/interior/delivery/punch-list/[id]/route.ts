@@ -56,6 +56,13 @@ export async function PATCH(
     p_rectification_note: payload.rectificationNote ?? null,
   });
   if (error) {
+    if (error.code === '42501') {
+      return NextResponse.json({
+        success: false,
+        error: 'INTERIOR_QC_APPROVAL_DENIED',
+        message: 'Kiểm tra quyền duyệt. Chỉ Owner/Admin được tự duyệt; các vai trò khác cần người duyệt khác người lập.',
+      }, { status: 403 });
+    }
     return NextResponse.json({ success: false, error: 'INTERIOR_QC_PERSISTENCE_FAILED' }, { status: 503 });
   }
   const outcome = interiorMutationRow(data);
