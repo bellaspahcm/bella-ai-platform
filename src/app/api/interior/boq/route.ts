@@ -39,9 +39,13 @@ export async function GET(request: Request): Promise<NextResponse> {
         headers: { 'Cache-Control': 'no-store, max-age=0' },
       });
     }
-    const roomZones = !zoneError && Array.isArray(zoneData)
-      ? zoneData.filter(isInteriorRbacRecord)
-      : [];
+    if (zoneError || !Array.isArray(zoneData)) {
+      return NextResponse.json({ success: false, error: 'BOQ_ROOM_ZONE_LOOKUP_FAILED' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store, max-age=0' },
+      });
+    }
+    const roomZones = zoneData.filter(isInteriorRbacRecord);
     return NextResponse.json({ success: true, data: { ...data, roomZones, hasBoq: data.boqs.length > 0 } }, {
       status: 200,
       headers: { 'Cache-Control': 'no-store, max-age=0' },

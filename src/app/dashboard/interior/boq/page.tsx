@@ -444,13 +444,14 @@ export default function InteriorBOQPage() {
       showNotification('Vui lòng nhập tên khu vực', 'error');
       return;
     }
-    await executeBOQAction(
+    const result = await executeBOQAction(
       {
         action: 'add_zone',
         zoneName: newZoneName.trim(),
       },
       `Đã thêm khu vực "${newZoneName.trim()}"`
     );
+    if (typeof result?.zoneId === 'string') setFormZoneId(result.zoneId);
     setNewZoneName('');
     setShowAddZoneModal(false);
   };
@@ -620,7 +621,12 @@ export default function InteriorBOQPage() {
         });
       } catch (error) {
         if (isMounted) {
-          setBoqLoadError(error instanceof Error ? error.message : 'Không thể tải dữ liệu BOQ.');
+          const errorMessage = error instanceof Error ? error.message : '';
+          setBoqLoadError(errorMessage === 'BOQ_ROOM_ZONE_LOOKUP_FAILED'
+            ? 'Không thể tải danh sách khu vực của dự án. Hãy tải lại trước khi tiếp tục.'
+            : errorMessage === 'INTERIOR_BOQ_LOOKUP_FAILED'
+              ? 'Không thể tải dữ liệu dự toán của dự án. Hãy tải lại trước khi tiếp tục.'
+              : errorMessage || 'Không thể tải dữ liệu BOQ.');
           setData(INITIAL_BOQ_OVERVIEW);
         }
       } finally {
@@ -1782,6 +1788,20 @@ export default function InteriorBOQPage() {
                     </option>
                   ))}
                 </select>
+                {!isLoadingBoq && !boqLoadError && data.zoneGroups.length === 0 && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                    <span>Dự án chưa có khu vực. Tạo phòng/khu vực trước khi thêm cấu kiện.</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddZoneModal(true)}
+                      disabled={isSubmitting}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Tạo khu vực
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Tên cấu kiện */}
