@@ -178,16 +178,12 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
       ) VALUES ($1::uuid,$2::uuid,'technical_2d','E2E technical drawing',$3)`,
       [tenantId, designRevisionId, `https://e2e.invalid/${marker}-drawing.pdf`],
     );
-    await db.query(
-      `UPDATE public.interior_design_revisions
-       SET status='approved', approved_by=$3::text, approved_at=clock_timestamp(), approved_by_user_id=$3::uuid
-       WHERE id=$1::uuid AND tenant_id=$2::uuid`,
-      [designRevisionId, tenantId, staffApproverId],
+    await assumeDatabaseRole('authenticated', staffApproverId);
+    const designApproval = await db.query(
+      'SELECT status, reason FROM public.interior_approve_design_revision($1::uuid,NULL)',
+      [designRevisionId],
     );
-    await db.query(
-      'UPDATE public.interior_projects SET active_approved_revision_id = $1::uuid WHERE id = $2::uuid AND tenant_id = $3::uuid',
-      [designRevisionId, projectId, tenantId],
-    );
+    expect(designApproval.rows[0]).toEqual({ status: 'COMMITTED', reason: 'DESIGN_REVISION_APPROVED' });
 
     await assumeAdminRole();
     await db.query(
