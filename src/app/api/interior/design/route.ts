@@ -183,8 +183,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         let approver = 'Chưa ghi nhận';
         const rawApprovedBy = latestRev.approvedBy ?? latestRev.approved_by;
 
-        if (rawApprovedBy && typeof rawApprovedBy === 'string' && !isUuid(rawApprovedBy)) {
-          approver = rawApprovedBy;
+        if (typeof rawApprovedBy === 'string' && rawApprovedBy.trim()) {
+          if (!isUuid(rawApprovedBy)) {
+            approver = rawApprovedBy;
+          } else if (rawApprovedBy.toLowerCase() === ctx.actor.id.toLowerCase()) {
+            approver = ctx.actor.full_name?.trim() || 'Đã ghi nhận';
+          } else {
+            approver = 'Đã ghi nhận (người dùng nội bộ)';
+          }
         }
         const desc = String(
           latestRev.changeSummary ??
