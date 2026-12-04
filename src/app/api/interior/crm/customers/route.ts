@@ -14,6 +14,7 @@ import { SupabaseCustomerRepository } from '@/products/bella-interior/repositori
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { Customer360AggregatorService } from '@/products/bella-interior/services/crm/customer-360-aggregator.service';
 import type { CustomerLeadStage, CustomerType, CustomerTier, CustomerProfileStatus } from '@/products/bella-interior/domain/crm/customer.types';
+import { stripLeadStageTags } from '@/products/bella-interior/domain/crm/lead-stage-tag';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,7 +103,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       notes = notes ? `${notes} | Phụ trách: ${rawStaff}` : `Phụ trách: ${rawStaff}`;
     }
     const stageTag = `[Lead stage: ${leadStage}]`;
-    const notesWithoutStage = notes?.replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+    const notesWithoutStage = notes ? stripLeadStageTags(notes) : '';
     notes = notesWithoutStage ? `${notesWithoutStage} | ${stageTag}` : stageTag;
 
     const customerRepo = new SupabaseCustomerRepository(ctx.supabase);

@@ -10,6 +10,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { stripLeadStageTags } from '../../domain/crm/lead-stage-tag';
 import type {
   CustomerProfile,
   CustomerContact,
@@ -352,7 +353,7 @@ export class SupabaseCustomerRepository implements ICustomerRepository {
         const stage = input.leadStage ?? 'lead';
         const stageTag = `[Lead stage: ${stage}]`;
         const baseNotes = input.notes ?? '';
-        const withoutStageTag = baseNotes.replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+        const withoutStageTag = stripLeadStageTags(baseNotes);
         return withoutStageTag ? `${withoutStageTag} | ${stageTag}` : stageTag;
       })(),
       assigned_staff_id: safeStaffId,

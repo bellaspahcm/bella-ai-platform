@@ -46,6 +46,7 @@ import type {
   CustomerStatus,
   CustomerSource,
 } from '@/products/bella-interior/domain/customer-overview.types';
+import { stripLeadStageTags } from '@/products/bella-interior/domain/crm/lead-stage-tag';
 import { supabase } from '@/lib/supabase-client';
 import { Customer360Modal } from './customer-360-modal';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
@@ -606,7 +607,7 @@ export default function CustomersPage() {
   const handleUpdateCustomerStatus = async (customerId: string, newStatus: CustomerStatus) => {
     try {
       const targetCustomer = data.customers.find((customer) => customer.id === customerId);
-      const cleanedNotes = (targetCustomer?.notes || '').replace(/\[Lead stage[^\]]*\]/gi, '').trim();
+      const cleanedNotes = stripLeadStageTags(targetCustomer?.notes || '');
       const updatedNotes = cleanedNotes ? `${cleanedNotes} | [Lead stage: ${newStatus}]` : `[Lead stage: ${newStatus}]`;
       const token = await getAuthToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };

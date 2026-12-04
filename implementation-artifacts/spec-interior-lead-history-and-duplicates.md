@@ -82,12 +82,13 @@ context: []
 ## Source Evidence
 
 - `npm run typecheck:changed`: PASS, zero diagnostics after the local history schema mapping.
-- `npx jest ...crm-customer-routes.test.ts ...crm-customer-domain.test.ts --runInBand --silent`: PASS, 36 tests across 2 suites.
+- `npx jest ...crm-customer-routes.test.ts ...crm-customer-domain.test.ts --runInBand --silent`: PASS, 37 tests across 2 suites after the CodeQL review fix.
 - Targeted ESLint, `npm run arch:guard`, `npm run db:migration:zero-downtime`, and `git diff --check`: PASS.
 - Production migration applied by Supabase MCP as `20261204220316`; its recorded SQL exactly matches local `20261204154824` after the repository's normalization. Readback: 24 customer baselines for 24 customers; history RLS and FORCE RLS enabled; authenticated history SELECT only; guard and history triggers enabled; stage override assigned only to ADMIN and OWNER.
 - The remote ledger still contains historical pending-local drift. The current migration has a verified version alias; the historical drift must remain visible rather than be silently marked applied.
 - `MIGRATION_BASE_REF=origin/main npm run db:migration:check`: PASS with no new drift; 183 older pending-local versions remain grandfathered at the baseline.
 - Production authenticated user flows and UI deployment remain to be verified separately.
+- PR review: replaced the polynomial note-tag replacement regex with a shared linear scan; targeted TypeScript, ESLint, and CRM tests passed again.
 
 ## Suggested Review Order
 

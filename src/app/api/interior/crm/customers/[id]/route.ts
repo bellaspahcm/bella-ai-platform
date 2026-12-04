@@ -21,6 +21,7 @@ import { SupabaseCustomerRepository } from '@/products/bella-interior/repositori
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { Customer360AggregatorService } from '@/products/bella-interior/services/crm/customer-360-aggregator.service';
 import type { CustomerLeadStage } from '@/products/bella-interior/domain/crm/customer.types';
+import { stripLeadStageTags } from '@/products/bella-interior/domain/crm/lead-stage-tag';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const dynamic = 'force-dynamic';
@@ -163,14 +164,6 @@ export async function GET(
   }
 }
 
-function stripLeadStageTag(text: string): string {
-  return text
-    .split('|')
-    .map((s) => s.trim())
-    .filter((s) => !s.toLowerCase().startsWith('[lead stage:'))
-    .join(' | ');
-}
-
 function stripStaffTag(text: string): string {
   return text
     .split('|')
@@ -222,12 +215,12 @@ export async function PATCH(
     if (isCustomerLeadStage(requestedStage)) {
       const stageTag = `[Lead stage: ${requestedStage}]`;
       if (typeof finalNotes === 'string') {
-        const cleaned = stripLeadStageTag(finalNotes);
+        const cleaned = stripLeadStageTags(finalNotes);
         finalNotes = cleaned ? `${cleaned} | ${stageTag}` : stageTag;
       } else {
         const existing = await customerRepo.findById(ctx.tenantId, customerId.trim());
         const existingNotes = existing?.notes || '';
-        const cleaned = stripLeadStageTag(existingNotes);
+        const cleaned = stripLeadStageTags(existingNotes);
         finalNotes = cleaned ? `${cleaned} | ${stageTag}` : stageTag;
       }
     }

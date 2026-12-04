@@ -12,6 +12,7 @@
 import { InMemoryCustomerRepository } from '../repositories/crm/in-memory-customer.repository';
 import { CustomerValidationService } from '../services/crm/customer-validation.service';
 import { CustomerDuplicateDetectionService } from '../services/crm/customer-duplicate-detection.service';
+import { stripLeadStageTags } from '../domain/crm/lead-stage-tag';
 import { CustomerMergeService } from '../services/crm/customer-merge.service';
 import {
   TenantIsolationViolationError,
@@ -114,6 +115,13 @@ describe('Bella Interior CRM — Customer Domain Foundation (Phase B)', () => {
     );
     expect(warnings).toHaveLength(2);
     expect(CustomerDuplicateDetectionService.findDuplicates(target, [samePhone])).toHaveLength(0);
+  });
+
+  it('xóa nhiều thẻ trạng thái trong ghi chú dài mà giữ nội dung khác', () => {
+    expect(stripLeadStageTags('Nguồn: website | [Lead stage: lead] | Ghi chú | [LEAD STAGE updated] survey'))
+      .toBe('Nguồn: website | Ghi chú | survey');
+    const unfinishedTags = '[Lead stage'.repeat(5000);
+    expect(stripLeadStageTags(unfinishedTags)).toBe(unfinishedTags);
   });
 
   it('3. Hai tenant có cùng Customer code: Hoàn toàn độc lập', async () => {
