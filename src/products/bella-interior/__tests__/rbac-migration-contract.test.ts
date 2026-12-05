@@ -37,8 +37,12 @@ const internalApprovalsMigrationSql = readFileSync(
   join(process.cwd(), 'supabase/migrations/20261115130000_interior_internal_approvals.sql'),
   'utf8',
 ).replace(/\r\n/g, '\n');
-const evidenceDeletionDraftSql = readFileSync(
-  join(process.cwd(), 'supabase/production-pending/P4-evidence-deletion.request.sql.draft'),
+const evidenceDeletionMigrationSql = readFileSync(
+  join(process.cwd(), 'supabase/migrations/20261205083518_interior_p4_evidence_deletion.sql'),
+  'utf8',
+).replace(/\r\n/g, '\n');
+const crmLeadStageHistoryMigrationSql = readFileSync(
+  join(process.cwd(), 'supabase/migrations/20261204154824_interior_crm_lead_stage_history.sql'),
   'utf8',
 ).replace(/\r\n/g, '\n');
 
@@ -110,11 +114,19 @@ describe('Bella Interior RBAC migration contract', () => {
         seededPermissionIds.add(match[1]);
       }
     }
-    const p4CatalogStart = evidenceDeletionDraftSql.indexOf('INSERT INTO public.interior_permissions');
-    const p4CatalogEnd = evidenceDeletionDraftSql.indexOf('INSERT INTO public.interior_role_permissions', p4CatalogStart);
+    const p4CatalogStart = evidenceDeletionMigrationSql.indexOf('INSERT INTO public.interior_permissions');
+    const p4CatalogEnd = evidenceDeletionMigrationSql.indexOf('INSERT INTO public.interior_role_permissions', p4CatalogStart);
     if (p4CatalogStart > 0 && p4CatalogEnd > 0) {
-      const p4CatalogBlock = evidenceDeletionDraftSql.slice(p4CatalogStart, p4CatalogEnd);
+      const p4CatalogBlock = evidenceDeletionMigrationSql.slice(p4CatalogStart, p4CatalogEnd);
       for (const match of p4CatalogBlock.matchAll(/\('(interior:[^']+)'\s*,/g)) {
+        seededPermissionIds.add(match[1]);
+      }
+    }
+    const leadHistoryCatalogStart = crmLeadStageHistoryMigrationSql.indexOf('INSERT INTO public.interior_permissions');
+    const leadHistoryCatalogEnd = crmLeadStageHistoryMigrationSql.indexOf('INSERT INTO public.interior_role_permissions', leadHistoryCatalogStart);
+    if (leadHistoryCatalogStart > 0 && leadHistoryCatalogEnd > 0) {
+      const leadHistoryBlock = crmLeadStageHistoryMigrationSql.slice(leadHistoryCatalogStart, leadHistoryCatalogEnd);
+      for (const match of leadHistoryBlock.matchAll(/\('(interior:[^']+)'\s*,/g)) {
         seededPermissionIds.add(match[1]);
       }
     }

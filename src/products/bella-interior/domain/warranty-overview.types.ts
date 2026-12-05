@@ -8,6 +8,8 @@
 export type WarrantyCertificateStatus = 'pending_issuance' | 'active' | 'expiring_soon' | 'expired';
 
 export interface WarrantyCertificateRow {
+  id?: string;
+  projectId?: string;
   index: number;
   certificateNo: string;
   project: string;

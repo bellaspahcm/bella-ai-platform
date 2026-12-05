@@ -854,8 +854,8 @@ function InteriorDesignStudioContent() {
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Bản vẽ CAD</span>
                           <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.drawingCount === null ? 'Không có quyền xem' : `${p.design.drawingCount} tệp`}</span>
                         </div>
-                        <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
-                          <span className="block text-[10px] uppercase font-bold text-slate-400">Dự toán</span>
+                        <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl" title="Ngân sách dự kiến của khách hàng">
+                          <span className="block text-[10px] uppercase font-bold text-slate-400">Ngân sách KH</span>
                           <span className="text-xs font-black text-amber-600 dark:text-amber-400">{budgetStr}</span>
                         </div>
                       </div>
@@ -890,7 +890,7 @@ function InteriorDesignStudioContent() {
                       <th className="py-3 px-4">Khách hàng &amp; Địa điểm</th>
                       <th className="py-3 px-4">Revision thiết kế</th>
                       <th className="py-3 px-4">KTS Chủ trì</th>
-                      <th className="py-3 px-4">Dự toán</th>
+                      <th className="py-3 px-4">Ngân sách dự kiến</th>
                       <th className="py-3 px-4 text-right">Thao tác</th>
                     </tr>
                   </thead>

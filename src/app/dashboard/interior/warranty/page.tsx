@@ -48,6 +48,35 @@ interface TicketFormState {
   reportedByClientContact: string;
 }
 
+interface WarrantyTicketItem {
+  id: string;
+  tenantId: string;
+  warrantyId: string;
+  projectId: string;
+  ticketNumber: string;
+  roomZoneName: string;
+  itemName: string;
+  issueCategory: 'structural' | 'finishing' | 'mechanical' | 'electrical';
+  description: string;
+  priority: 'urgent' | 'high' | 'medium' | 'low';
+  status: 'open' | 'submitted' | 'assigned' | 'in_progress' | 'resolved' | 'closed';
+  assignedTechnician: string | null;
+  scheduledFixDate: string | null;
+  resolvedDate: string | null;
+  resolutionDetails: string | null;
+  supplierChargebackEligible: boolean;
+  reportedByClientContact: string;
+  createdAt: string;
+}
+
+interface TicketUpdateFormState {
+  status: 'submitted' | 'assigned' | 'in_progress' | 'resolved' | 'closed';
+  assignedTechnician: string;
+  scheduledFixDate: string;
+  resolutionDetails: string;
+  supplierChargebackEligible: boolean;
+}
+
 const DEFAULT_TICKET_FORM: TicketFormState = {
   certificateId: '',
   issueCategory: 'finishing',
@@ -71,6 +100,17 @@ export default function WarrantyDashboardPage() {
 
   // Modals
   const [selectedCertificate, setSelectedCertificate] = useState<WarrantyCertificateRow | null>(null);
+  const [tickets, setTickets] = useState<WarrantyTicketItem[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState<boolean>(false);
+  const [editingTicket, setEditingTicket] = useState<WarrantyTicketItem | null>(null);
+  const [ticketUpdateForm, setTicketUpdateForm] = useState<TicketUpdateFormState>({
+    status: 'assigned',
+    assignedTechnician: '',
+    scheduledFixDate: '',
+    resolutionDetails: '',
+    supplierChargebackEligible: false,
+  });
+  const [ticketUpdateSubmitting, setTicketUpdateSubmitting] = useState<boolean>(false);
   const [isNewTicketModalOpen, setIsNewTicketModalOpen] = useState<boolean>(false);
   const [ticketForm, setTicketForm] = useState<TicketFormState>(DEFAULT_TICKET_FORM);
   const [ticketSubmitting, setTicketSubmitting] = useState<boolean>(false);
@@ -120,13 +160,37 @@ export default function WarrantyDashboardPage() {
     }
   }, []);
 
+  const fetchTickets = useCallback(async (projectId?: string) => {
+    try {
+      setTicketsLoading(true);
+      const query = projectId && projectId !== 'all'
+        ? `&projectId=${encodeURIComponent(projectId)}`
+        : '';
+      const res = await fetch(`/api/interior/delivery/warranty?type=tickets${query}`, { cache: 'no-store' });
+      if (!res.ok) {
+        setTickets([]);
+        return;
+      }
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: { tickets?: WarrantyTicketItem[] };
+      };
+      setTickets(json.success && Array.isArray(json.data?.tickets) ? json.data.tickets : []);
+    } catch {
+      setTickets([]);
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void fetchProjects();
   }, [fetchProjects]);
 
   useEffect(() => {
     void fetchOverview(selectedProjectId);
-  }, [fetchOverview, selectedProjectId]);
+    void fetchTickets(selectedProjectId);
+  }, [fetchOverview, fetchTickets, selectedProjectId]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -134,12 +198,20 @@ export default function WarrantyDashboardPage() {
   };
 
   const handleSubmitWarrantyTicket = useCallback(async () => {
-    const matchedCert = data?.certificates.find((c) => c.certificateNo === ticketForm.certificateId);
+    const matchedCert = data?.certificates.find(
+      (c) => (c.id && c.id === ticketForm.certificateId) || c.certificateNo === ticketForm.certificateId,
+    );
     const matchedProject = matchedCert
-      ? projects.find((p) => p.name === matchedCert.project || `${p.name} (${p.code})` === matchedCert.project)
+      ? projects.find(
+        (p) => p.id === matchedCert.projectId
+          || p.name === matchedCert.project
+          || `${p.name} (${p.code})` === matchedCert.project,
+      )
       : undefined;
-    const targetProjectId = selectedProjectId !== 'all' ? selectedProjectId : (matchedProject?.id ?? '');
-    if (!targetProjectId || !ticketForm.certificateId || !ticketForm.description.trim()) {
+    const warrantyUuid = matchedCert?.id ?? '';
+    const targetProjectId = matchedCert?.projectId
+      ?? (selectedProjectId !== 'all' ? selectedProjectId : (matchedProject?.id ?? ''));
+    if (!targetProjectId || !warrantyUuid || !ticketForm.description.trim()) {
       showToast('Vui lòng chọn dự án và chứng thư bảo hành hợp lệ trước khi tạo phiếu.');
       return;
     }
@@ -149,7 +221,7 @@ export default function WarrantyDashboardPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          warrantyId: ticketForm.certificateId,
+          warrantyId: warrantyUuid,
           projectId: targetProjectId,
           issueCategory: ticketForm.issueCategory,
           priority: ticketForm.priority,
@@ -161,8 +233,10 @@ export default function WarrantyDashboardPage() {
       if (json.success) {
         setIsNewTicketModalOpen(false);
         setTicketForm(DEFAULT_TICKET_FORM);
+        setActiveTab('tickets');
         showToast(`Phiếu dịch vụ ${json.data?.ticketNumber ?? ''} đã được tạo thành công.`);
         void fetchOverview(selectedProjectId);
+        void fetchTickets(selectedProjectId);
       } else {
         showToast('Không thể tạo phiếu. Vui lòng kiểm tra chứng thư và thử lại.');
       }
@@ -171,7 +245,47 @@ export default function WarrantyDashboardPage() {
     } finally {
       setTicketSubmitting(false);
     }
-  }, [selectedProjectId, ticketForm, fetchOverview, data, projects]);
+  }, [selectedProjectId, ticketForm, fetchOverview, fetchTickets, data, projects]);
+
+  const handleUpdateWarrantyTicket = useCallback(async () => {
+    if (!editingTicket) return;
+    if ((ticketUpdateForm.status === 'resolved' || ticketUpdateForm.status === 'closed')
+      && !ticketUpdateForm.resolutionDetails.trim()) {
+      showToast('Vui lòng nhập nội dung xử lý trước khi hoàn tất hoặc đóng phiếu.');
+      return;
+    }
+    setTicketUpdateSubmitting(true);
+    try {
+      const res = await fetch('/api/interior/delivery/warranty', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ticketId: editingTicket.id,
+          projectId: editingTicket.projectId,
+          status: ticketUpdateForm.status,
+          assignedTechnician: ticketUpdateForm.assignedTechnician.trim() || null,
+          scheduledFixDate: ticketUpdateForm.scheduledFixDate || null,
+          resolutionDetails: ticketUpdateForm.resolutionDetails.trim() || null,
+          supplierChargebackEligible: ticketUpdateForm.supplierChargebackEligible,
+        }),
+      });
+      const json = (await res.json()) as { success?: boolean; error?: string; reason?: string };
+      if (res.ok && json.success) {
+        setEditingTicket(null);
+        showToast(`Đã cập nhật trạng thái phiếu ${editingTicket.ticketNumber || editingTicket.id}.`);
+        void fetchOverview(selectedProjectId);
+        void fetchTickets(selectedProjectId);
+      } else {
+        showToast(json.reason === 'WARRANTY_CLOSE_PERMISSION_REQUIRED'
+          ? 'Tài khoản chưa có quyền đóng phiếu bảo hành (interior:warranty:close).'
+          : 'Không thể cập nhật phiếu bảo hành. Vui lòng kiểm tra quyền và dữ liệu.');
+      }
+    } catch {
+      showToast('Lỗi kết nối khi cập nhật phiếu bảo hành.');
+    } finally {
+      setTicketUpdateSubmitting(false);
+    }
+  }, [editingTicket, ticketUpdateForm, fetchOverview, fetchTickets, selectedProjectId]);
 
   if (loading && !data) {
     return (
@@ -455,32 +569,42 @@ export default function WarrantyDashboardPage() {
       </div>
 
       {/* ─── TABS & CONTROLS ───────────────────────────────────────────── */}
-      <div className="flex items-center space-x-2">
-        <button
-          onClick={() => setActiveTab('certificates')}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition ${
-            activeTab === 'certificates'
-              ? 'bg-[#064E3B] text-white shadow-sm'
-              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Chứng Thư Bảo Hành</span>
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center space-x-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('certificates')}
+            className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition ${
+              activeTab === 'certificates'
+                ? 'bg-[#064E3B] text-white shadow-sm'
+                : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Chứng Thư Bảo Hành</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('tickets')}
+            className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition ${
+              activeTab === 'tickets'
+                ? 'bg-[#064E3B] text-white shadow-sm'
+                : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+            }`}
+          >
+            <Headset className={`w-4 h-4 ${activeTab === 'tickets' ? 'text-white' : 'text-slate-500'}`} />
+            <span>Phiếu Dịch Vụ ({tickets.length})</span>
+          </button>
+        </div>
 
         <button
-          onClick={() => {
-            setActiveTab('tickets');
-            setIsNewTicketModalOpen(true);
-          }}
-          className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition ${
-            activeTab === 'tickets'
-              ? 'bg-[#064E3B] text-white shadow-sm'
-              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
-          }`}
+          type="button"
+          onClick={() => setIsNewTicketModalOpen(true)}
+          className="flex items-center space-x-1.5 px-4 py-2.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white shadow-xs transition"
         >
-          <Headset className="w-4 h-4 text-slate-500" />
-          <span>Phiếu Dịch Vụ</span>
+          <Headset className="w-3.5 h-3.5" />
+          <span>+ Tạo Phiếu Dịch Vụ</span>
         </button>
       </div>
 
@@ -542,9 +666,79 @@ export default function WarrantyDashboardPage() {
 
       {/* ─── MAIN CONTENT: TABLE (2/3) + RIGHT COLUMN (1/3) ────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* LEFT 2 COLS: CERTIFICATES TABLE */}
+        {/* LEFT 2 COLS: CERTIFICATES OR TICKETS TABLE */}
         <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
-          <div className="overflow-x-auto">
+          {activeTab === 'tickets' ? (
+            <div className="overflow-x-auto">
+              {ticketsLoading ? (
+                <div className="p-8 text-center text-xs text-slate-500">Đang tải danh sách phiếu dịch vụ bảo hành...</div>
+              ) : tickets.length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <p className="text-sm font-medium text-slate-600">Chưa có phiếu dịch vụ bảo hành nào.</p>
+                  <button
+                    type="button"
+                    onClick={() => setIsNewTicketModalOpen(true)}
+                    className="inline-flex items-center px-3.5 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700"
+                  >
+                    Tạo phiếu dịch vụ đầu tiên
+                  </button>
+                </div>
+              ) : (
+                <table className="w-full text-left text-xs border-collapse min-w-[960px]">
+                  <thead className="whitespace-nowrap">
+                    <tr className="bg-slate-50/75 border-b border-slate-200 text-slate-500 font-semibold tracking-wider uppercase text-[11px]">
+                      <th className="py-3 px-3">Mã Phiếu</th>
+                      <th className="py-3 px-3">Nội Dung Sự Cố</th>
+                      <th className="py-3 px-3">Ưu Tiên</th>
+                      <th className="py-3 px-3">Kỹ Thuật Viên</th>
+                      <th className="py-3 px-3">Lịch Hẹn</th>
+                      <th className="py-3 px-3">Trạng Thái</th>
+                      <th className="py-3 px-3 text-center">Xử Lý</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {tickets.map((t) => (
+                      <tr key={t.id} className="hover:bg-slate-50/60 transition">
+                        <td className="py-3 px-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                          {t.ticketNumber || t.id.slice(0, 8)}
+                        </td>
+                        <td className="py-3 px-3 text-slate-700 max-w-[280px] truncate" title={t.description}>
+                          {t.description}
+                        </td>
+                        <td className="py-3 px-3 uppercase font-semibold text-slate-600 whitespace-nowrap">{t.priority}</td>
+                        <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{t.assignedTechnician || 'Chưa phân công'}</td>
+                        <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{t.scheduledFixDate || '—'}</td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700">
+                            {t.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTicket(t);
+                              setTicketUpdateForm({
+                                status: t.status === 'open' ? 'assigned' : t.status,
+                                assignedTechnician: t.assignedTechnician || '',
+                                scheduledFixDate: t.scheduledFixDate || '',
+                                resolutionDetails: t.resolutionDetails || '',
+                                supplierChargebackEligible: t.supplierChargebackEligible,
+                              });
+                            }}
+                            className="px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-semibold"
+                          >
+                            Cập nhật
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse min-w-[1100px]">
               <thead className="whitespace-nowrap">
                 <tr className="bg-slate-50/75 border-b border-slate-200 text-slate-500 font-semibold tracking-wider uppercase text-[11px] whitespace-nowrap">
@@ -597,6 +791,7 @@ export default function WarrantyDashboardPage() {
               </tbody>
             </table>
           </div>
+          )}
 
           {/* Table Footer with Pagination */}
           <div className="p-3.5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
@@ -955,7 +1150,7 @@ export default function WarrantyDashboardPage() {
                   >
                     <option value="">— Chọn chứng thư —</option>
                     {data.certificates.map((c) => (
-                      <option key={c.certificateNo} value={c.certificateNo}>
+                      <option key={c.id ?? c.certificateNo} value={c.id ?? ''} disabled={!c.id}>
                         {c.certificateNo} — {c.client} ({c.status === 'active' ? 'Hiệu lực' : c.status === 'expiring_soon' ? 'Sắp hết hạn' : 'Hết hạn'})
                       </option>
                     ))}
@@ -1033,6 +1228,111 @@ export default function WarrantyDashboardPage() {
                 className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-lg text-xs font-semibold shadow-xs transition"
               >
                 {ticketSubmitting ? 'Đang gửi…' : 'Tạo Phiếu Dịch Vụ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── MODAL: UPDATE WARRANTY TICKET ─────────────────────────────── */}
+      {editingTicket && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Cập nhật Phiếu Bảo Hành {editingTicket.ticketNumber || ''}
+                </h3>
+                <p className="text-xs text-slate-500 truncate max-w-[380px]">{editingTicket.description}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTicket(null)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">Trạng thái xử lý:</label>
+                <select
+                  value={ticketUpdateForm.status}
+                  onChange={(e) => setTicketUpdateForm((f) => ({
+                    ...f,
+                    status: e.target.value as TicketUpdateFormState['status'],
+                  }))}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800"
+                >
+                  <option value="submitted">Tiếp nhận (submitted)</option>
+                  <option value="assigned">Đã phân công (assigned)</option>
+                  <option value="in_progress">Đang sửa chữa (in_progress)</option>
+                  <option value="resolved">Đã khắc phục (resolved)</option>
+                  <option value="closed">Đóng phiếu (closed)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Kỹ thuật viên phụ trách:</label>
+                  <input
+                    type="text"
+                    value={ticketUpdateForm.assignedTechnician}
+                    onChange={(e) => setTicketUpdateForm((f) => ({ ...f, assignedTechnician: e.target.value }))}
+                    placeholder="Tên kỹ thuật viên"
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Ngày hẹn sửa chữa:</label>
+                  <input
+                    type="date"
+                    value={ticketUpdateForm.scheduledFixDate}
+                    onChange={(e) => setTicketUpdateForm((f) => ({ ...f, scheduledFixDate: e.target.value }))}
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-semibold mb-1">
+                  Kết quả / Ghi chú xử lý {(ticketUpdateForm.status === 'resolved' || ticketUpdateForm.status === 'closed') && <span className="text-red-500">*</span>}:
+                </label>
+                <textarea
+                  rows={3}
+                  value={ticketUpdateForm.resolutionDetails}
+                  onChange={(e) => setTicketUpdateForm((f) => ({ ...f, resolutionDetails: e.target.value }))}
+                  placeholder="Mô tả phương án xử lý, vật tư thay thế, nghiệm thu với khách..."
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-slate-800"
+                />
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ticketUpdateForm.supplierChargebackEligible}
+                  onChange={(e) => setTicketUpdateForm((f) => ({ ...f, supplierChargebackEligible: e.target.checked }))}
+                />
+                <span>Đủ điều kiện truy thu / bảo hành từ nhà cung cấp</span>
+              </label>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingTicket(null)}
+                className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-lg text-xs font-semibold"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleUpdateWarrantyTicket()}
+                disabled={ticketUpdateSubmitting}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white rounded-lg text-xs font-semibold"
+              >
+                {ticketUpdateSubmitting ? 'Đang lưu…' : 'Lưu cập nhật'}
               </button>
             </div>
           </div>

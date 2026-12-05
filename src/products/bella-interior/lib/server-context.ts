@@ -315,6 +315,11 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
     if (method === 'DELETE') return INTERIOR_PERMISSIONS.scheduleUpdate;
   }
   if (pathname === '/api/interior/installation/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.installationRead;
+  if (pathname === '/api/interior/installation/plans') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.installationRead;
+    if (method === 'POST') return INTERIOR_PERMISSIONS.installationCreate;
+    if (method === 'PATCH') return INTERIOR_PERMISSIONS.installationUpdate;
+  }
   if (pathname === '/api/interior/production/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
   if (pathname === '/api/interior/production/factories') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
@@ -363,6 +368,11 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   if (pathname === '/api/interior/delivery/warranty') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.warrantyRead;
     if (method === 'POST') return INTERIOR_PERMISSIONS.warrantyCreate;
+    if (method === 'PATCH') {
+      return body?.status === 'closed'
+        ? INTERIOR_PERMISSIONS.warrantyClose
+        : INTERIOR_PERMISSIONS.warrantyUpdate;
+    }
   }
   if (pathname === '/api/interior/warranty/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.warrantyRead;
   if (pathname === '/api/interior/warranty/issue' && method === 'POST') return INTERIOR_PERMISSIONS.warrantyIssue;

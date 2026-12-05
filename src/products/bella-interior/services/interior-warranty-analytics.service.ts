@@ -123,6 +123,8 @@ export class InteriorWarrantyAnalyticsService {
         const s = termsStatus === 'CONFIRMED' && typeof issuedAt === 'string' && issuedAt.length > 0
           ? computeCertStatus(expiry) : 'pending_issuance';
         return [{
+          id: typeof c.id === 'string' ? c.id : undefined,
+          projectId: typeof c.project_id === 'string' ? c.project_id : typeof c.projectId === 'string' ? c.projectId : undefined,
           index: i + 1,
           certificateNo: certificateNumber,
           project: typeof c.project_id === 'string' ? c.project_id : typeof c.projectId === 'string' ? c.projectId : '—',

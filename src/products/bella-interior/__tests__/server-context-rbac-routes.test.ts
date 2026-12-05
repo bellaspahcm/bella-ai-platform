@@ -152,5 +152,19 @@ describe('Interior route action and scope mapping', () => {
     ));
     expect(result).toEqual({ status: 'INVALID' });
   });
+
+  it('requires warranty:close when closing a ticket and warranty:update otherwise', () => {
+    const request = new Request('https://bella.example/api/interior/delivery/warranty', { method: 'PATCH' });
+    expect(requiredInteriorPermission(request, { status: 'closed' })).toBe(INTERIOR_PERMISSIONS.warrantyClose);
+    expect(requiredInteriorPermission(request, { status: 'resolved' })).toBe(INTERIOR_PERMISSIONS.warrantyUpdate);
+    expect(requiredInteriorPermission(request, { status: 'in_progress' })).toBe(INTERIOR_PERMISSIONS.warrantyUpdate);
+  });
+
+  it('requires installation permissions for installation plans endpoints', () => {
+    const url = 'https://bella.example/api/interior/installation/plans';
+    expect(requiredInteriorPermission(new Request(url), null)).toBe(INTERIOR_PERMISSIONS.installationRead);
+    expect(requiredInteriorPermission(new Request(url, { method: 'POST' }), {})).toBe(INTERIOR_PERMISSIONS.installationCreate);
+    expect(requiredInteriorPermission(new Request(url, { method: 'PATCH' }), {})).toBe(INTERIOR_PERMISSIONS.installationUpdate);
+  });
 });
 

@@ -1,5 +1,9 @@
 import { POST as createHandover } from '@/app/api/interior/delivery/handover/route';
-import { GET as readWarranty, POST as createWarrantyTicket } from '@/app/api/interior/delivery/warranty/route';
+import {
+  GET as readWarranty,
+  POST as createWarrantyTicket,
+  PATCH as updateWarrantyTicket,
+} from '@/app/api/interior/delivery/warranty/route';
 import { resolveInteriorContext } from '../lib/server-context';
 import { interiorRbacRpcClient } from '../lib/rbac-api';
 
@@ -108,5 +112,64 @@ describe('Interior handover and warranty RBAC routes', () => {
       p_customer_report: 'Cabinet door is misaligned',
       p_priority: 'high',
     });
+  });
+
+  it('updates warranty ticket lifecycle through the scoped RPC and fails closed on denial', async () => {
+    const ticketId = '123e4567-e89b-42d3-a456-426614174099';
+    const rpc = jest.fn()
+      .mockResolvedValueOnce({
+        data: [{
+          status: 'COMMITTED',
+          reason: 'WARRANTY_TICKET_UPDATED',
+          ticket: {
+            id: ticketId, tenantId: 'tenant-a', warrantyId: certificateId, projectId,
+            ticketNumber: 'WTK-001', status: 'resolved', assignedTechnician: 'Tech A',
+            scheduledFixDate: '2026-12-06', resolvedDate: '2026-12-06T10:00:00.000Z',
+            resolutionDetails: 'Adjusted hinge and replaced soft-close damper',
+            supplierChargebackEligible: false, updatedAt: '2026-12-06T10:00:00.000Z',
+          },
+        }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ status: 'DENIED', reason: 'WARRANTY_CLOSE_PERMISSION_REQUIRED', ticket: null }],
+        error: null,
+      });
+    rpcClientFactoryMock.mockReturnValue({ rpc } as unknown as ReturnType<typeof interiorRbacRpcClient>);
+
+    const okResponse = await updateWarrantyTicket(new Request('https://bella.example/api/interior/delivery/warranty', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ticketId,
+        projectId,
+        status: 'resolved',
+        assignedTechnician: 'Tech A',
+        scheduledFixDate: '2026-12-06',
+        resolutionDetails: 'Adjusted hinge and replaced soft-close damper',
+        supplierChargebackEligible: false,
+      }),
+    }));
+    expect(okResponse.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('interior_update_warranty_ticket', {
+      p_ticket_id: ticketId,
+      p_status: 'resolved',
+      p_assigned_technician: 'Tech A',
+      p_scheduled_fix_date: '2026-12-06',
+      p_resolution_details: 'Adjusted hinge and replaced soft-close damper',
+      p_supplier_chargeback_eligible: false,
+    });
+
+    const deniedResponse = await updateWarrantyTicket(new Request('https://bella.example/api/interior/delivery/warranty', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ticketId,
+        projectId,
+        status: 'closed',
+        resolutionDetails: 'Attempting close without close permission',
+      }),
+    }));
+    expect(deniedResponse.status).toBe(403);
   });
 });
