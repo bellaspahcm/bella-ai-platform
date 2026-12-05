@@ -9,7 +9,7 @@
  */
 
 export type ProjectStage = 'design' | 'production' | 'installation' | 'handover';
-export type ScheduleHealth = 'on_track' | 'ahead' | 'delayed';
+export type ScheduleHealth = 'on_track' | 'ahead' | 'delayed' | 'unknown';
 export type AlertSeverity = 'critical' | 'warning' | 'info' | 'success';
 
 export interface PortfolioKPIItem {
@@ -34,25 +34,27 @@ export interface PortfolioProjectItem {
   readonly customerName: string;
   readonly customerSegment: string;
   readonly leadArchitect: string;
-  readonly leadArchitectAvatar: string;
   readonly stage: ProjectStage;
   readonly stageLabel: string;
   readonly stageBadgeClass: string;
-  readonly progressPercent: number;
+  readonly progressPercent: number | null;
   readonly scheduleStatus: ScheduleHealth;
   readonly scheduleStatusLabel: string;
   readonly scheduleStatusClass: string;
   readonly deadlineDate: string;
-  readonly daysRemaining: number;
+  readonly daysRemaining: number | null;
   readonly daysRemainingLabel: string;
   readonly isDeadlineUrgent: boolean;
   readonly daysRemainingClass: string;
-  readonly contractValue: number;
+  readonly contractValue: number | null;
   readonly contractValueFormatted: string;
-  readonly grossMarginPercent: number;
+  readonly estimatedBudget?: number | null;
+  readonly estimatedBudgetFormatted?: string;
+  readonly grossMarginPercent: number | null;
   readonly grossMarginFormatted: string;
   readonly nextAction: string;
-  readonly imageUrl: string;
+  readonly imageUrl: string | null;
+  readonly leadArchitectAvatar?: string | null;
   readonly approvedRevisionNumber?: number | null;
   readonly approvedRevisionIsActive?: boolean | null;
   readonly designRevisionDataStatus?: 'available' | 'none' | 'unavailable';
@@ -60,28 +62,28 @@ export interface PortfolioProjectItem {
 }
 
 export interface ProgressOverviewSummary {
-  readonly overallProgressPercent: number;
-  readonly onTrackPercent: number;
-  readonly delayedPercent: number;
-  readonly completedPercent: number;
+  readonly overallProgressPercent: number | null;
+  readonly onTrackPercent: number | null;
+  readonly delayedPercent: number | null;
+  readonly completedPercent: number | null;
   readonly specialAttentionCount: number;
   readonly specialAttentionNote: string;
 }
 
 export interface FinancialOverviewSummary {
   readonly period: string;
-  readonly totalContractValue: number;
+  readonly totalContractValue: number | null;
   readonly totalContractFormatted: string;
-  readonly contractGrowthPercent: number;
-  readonly collectedAmount: number;
+  readonly contractGrowthPercent: number | null;
+  readonly collectedAmount: number | null;
   readonly collectedFormatted: string;
-  readonly collectedGrowthPercent: number;
-  readonly receivableAmount: number;
+  readonly collectedGrowthPercent: number | null;
+  readonly receivableAmount: number | null;
   readonly receivableFormatted: string;
-  readonly actualProfit: number;
+  readonly actualProfit: number | null;
   readonly actualProfitFormatted: string;
-  readonly profitGrowthPercent: number;
-  readonly averageMarginPercent: number;
+  readonly profitGrowthPercent: number | null;
+  readonly averageMarginPercent: number | null;
   readonly averageMarginFormatted: string;
   readonly averageMarginNote: string;
   readonly costDataReliable?: boolean;
@@ -94,8 +96,8 @@ export interface CommercialAnalyticsSummary {
   readonly totalQuotationValue: number;
   readonly totalContractValue: number;
   readonly collectedAmount: number;
-  readonly receivableAmount: number;
-  readonly collectionRate: number;
+  readonly receivableAmount: number | null;
+  readonly collectionRate: number | null;
 }
 
 export interface DeliveryQualityAnalyticsSummary {
@@ -105,15 +107,15 @@ export interface DeliveryQualityAnalyticsSummary {
   readonly siteDiaryEntriesCount: number;
   readonly handoverDossiersCount: number;
   readonly clientAcceptedHandoversCount: number;
-  readonly qualityPassRate: number;
+  readonly qualityPassRate: number | null;
 }
 
 export interface WarrantyAnalyticsSummary {
-  readonly activeCertificatesCount: number;
+  readonly activeCertificatesCount: number | null;
   readonly totalTicketsCount: number;
   readonly openTicketsCount: number;
   readonly resolvedTicketsCount: number;
-  readonly resolutionRate: number;
+  readonly resolutionRate: number | null;
 }
 
 export interface ActionAlertItem {
@@ -130,14 +132,14 @@ export type BusinessChainPeriodKey = 'this_month' | 'last_month' | 'this_quarter
 export interface BusinessChainStageItem {
   readonly key: 'design' | 'commercial' | 'production' | 'handover';
   readonly label: string;
-  readonly percent: number;
+  readonly percent: number | null;
 }
 
 export interface BusinessChainPeriodData {
   readonly periodKey: BusinessChainPeriodKey;
   readonly periodLabel: string;
   readonly stages: BusinessChainStageItem[];
-  readonly overallPercent: number;
+  readonly overallPercent: number | null;
   readonly statusLabel: string;
 }
 

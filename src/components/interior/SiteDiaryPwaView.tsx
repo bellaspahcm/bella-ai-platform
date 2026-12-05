@@ -562,7 +562,9 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
 
         setProjects(mapped);
         if (mapped.length > 0) {
-          setSelectedProjectId((prev) => (prev && mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
+          const requestedId = new URLSearchParams(window.location.search).get('projectId');
+          setSelectedProjectId((prev) => requestedId && mapped.some((p) => p.id === requestedId)
+            ? requestedId : prev && mapped.some((p) => p.id === prev) ? prev : '');
         } else {
           setSelectedProjectId('');
         }
@@ -1179,6 +1181,7 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
               onChange={(e) => setSelectedProjectId(e.target.value)}
               className="w-full min-w-0 max-w-full min-h-[44px] bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             >
+              <option value="">Chọn dự án</option>
               {projects.map((p) => {
                 const isAssigned = selfAccess?.assignedProjectIds.includes(p.id);
                 return (

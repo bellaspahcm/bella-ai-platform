@@ -117,22 +117,22 @@ describe('InteriorPortfolioAnalyticsService', () => {
     const production = thisMonth?.stages.find((s) => s.key === 'production');
     const handover = thisMonth?.stages.find((s) => s.key === 'handover');
 
-    expect(design?.percent).toBe(92);
-    expect(commercial?.percent).toBe(85);
-    expect(production?.percent).toBe(70);
-    expect(handover?.percent).toBe(45);
-    expect(thisMonth?.overallPercent).toBe(65);
-    expect(thisMonth?.statusLabel).toBe('Đúng tiến độ');
+    expect(design?.percent).toBeNull();
+    expect(commercial?.percent).toBeNull();
+    expect(production?.percent).toBeNull();
+    expect(handover?.percent).toBeNull();
+    expect(thisMonth?.overallPercent).toBeNull();
+    expect(thisMonth?.statusLabel).toContain('Chưa');
 
     const lastMonth = result.businessChainProgress?.periods.last_month;
     expect(lastMonth).toBeDefined();
     expect(lastMonth?.periodLabel).toBe('Tháng trước');
-    expect(lastMonth?.overallPercent).toBe(58);
+    expect(lastMonth?.overallPercent).toBeNull();
 
     const thisQuarter = result.businessChainProgress?.periods.this_quarter;
     expect(thisQuarter).toBeDefined();
-    expect(thisQuarter?.statusLabel).toBe('Vượt tiến độ +3%');
-    expect(thisQuarter?.overallPercent).toBe(72);
+    expect(thisQuarter?.statusLabel).toContain('Chưa');
+    expect(thisQuarter?.overallPercent).toBeNull();
   });
 
   describe('Real Repository Analytics & 5 Capabilities (Hạng mục 5)', () => {
@@ -154,11 +154,11 @@ describe('InteriorPortfolioAnalyticsService', () => {
       expect(result.kpis.inProgress.value).toBe(0);
       expect(result.kpis.delayedRisk.value).toBe(0);
       expect(result.projects).toHaveLength(0);
-      expect(result.financialSummary.totalContractValue).toBe(0);
-      expect(result.financialSummary.collectedAmount).toBe(0);
-      expect(result.financialSummary.receivableAmount).toBe(0);
+      expect(result.financialSummary.totalContractValue).toBeNull();
+      expect(result.financialSummary.collectedAmount).toBeNull();
+      expect(result.financialSummary.receivableAmount).toBeNull();
       expect(result.financialSummary.costDataReliable).toBe(false);
-      expect(result.financialSummary.actualProfit).toBe(0);
+      expect(result.financialSummary.actualProfit).toBeNull();
       expect(result.commercialAnalytics?.quotationCount).toBe(0);
       expect(result.deliveryQualityAnalytics?.totalPunchListItems).toBe(0);
       expect(result.warrantyAnalytics?.totalTicketsCount).toBe(0);
@@ -390,11 +390,11 @@ describe('InteriorPortfolioAnalyticsService', () => {
       expect(overview.kpis.delayedRisk.value).toBe(1); // proj2 is overdue & critical punch
       expect(overview.financialSummary.totalContractValue).toBe(2_970_000_000);
       expect(overview.financialSummary.collectedAmount).toBe(1_500_000_000);
-      expect(overview.financialSummary.receivableAmount).toBe(1_470_000_000);
+      expect(overview.financialSummary.receivableAmount).toBeNull();
 
       // Cost & Profit Reliability Rule:
       expect(overview.financialSummary.costDataReliable).toBe(false);
-      expect(overview.financialSummary.actualProfit).toBe(0);
+      expect(overview.financialSummary.actualProfit).toBeNull();
       expect(overview.financialSummary.actualProfitFormatted).toContain('Chờ hạch toán');
       expect(overview.financialSummary.averageMarginNote).toContain('Chưa đủ dữ liệu chi phí');
 
@@ -404,7 +404,7 @@ describe('InteriorPortfolioAnalyticsService', () => {
       const p1 = overview.projects.find((p) => p.id === proj1Id);
       expect(p1).toBeDefined();
       expect(p1?.stage).toBe('production');
-      expect(p1?.scheduleStatus).toBe('ahead');
+      expect(p1?.scheduleStatus).toBe('unknown');
       expect(p1?.contractValue).toBe(2_970_000_000);
 
       const p2 = overview.projects.find((p) => p.id === proj2Id);
@@ -416,14 +416,14 @@ describe('InteriorPortfolioAnalyticsService', () => {
       const p3 = overview.projects.find((p) => p.id === proj3Id);
       expect(p3).toBeDefined();
       expect(p3?.stage).toBe('handover');
-      expect(p3?.progressPercent).toBe(100);
+      expect(p3?.progressPercent).toBeNull();
 
       // ─── 3. Commercial Analytics Verification ─────────────────────────
       expect(overview.commercialAnalytics).toBeDefined();
       expect(overview.commercialAnalytics?.quotationCount).toBe(1);
       expect(overview.commercialAnalytics?.acceptedQuotationCount).toBe(1);
       expect(overview.commercialAnalytics?.quotationConversionRate).toBe(100);
-      expect(overview.commercialAnalytics?.collectionRate).toBe(51); // 1.5B / 2.97B ≈ 51%
+      expect(overview.commercialAnalytics?.collectionRate).toBeNull();
 
       // ─── 4. Delivery & Quality Analytics Verification ─────────────────
       expect(overview.deliveryQualityAnalytics).toBeDefined();
@@ -436,7 +436,7 @@ describe('InteriorPortfolioAnalyticsService', () => {
 
       // ─── 5. Warranty Analytics Verification ───────────────────────────
       expect(overview.warrantyAnalytics).toBeDefined();
-      expect(overview.warrantyAnalytics?.activeCertificatesCount).toBe(1);
+      expect(overview.warrantyAnalytics?.activeCertificatesCount).toBeNull();
       expect(overview.warrantyAnalytics?.totalTicketsCount).toBe(1);
       expect(overview.warrantyAnalytics?.openTicketsCount).toBe(0);
       expect(overview.warrantyAnalytics?.resolvedTicketsCount).toBe(1);
@@ -448,9 +448,8 @@ describe('InteriorPortfolioAnalyticsService', () => {
       expect(delayAlert).toBeDefined();
       expect(delayAlert?.type).toBe('critical');
 
-      const debtAlert = overview.actionAlerts.find((a) => a.relatedProjectId === proj1Id);
-      expect(debtAlert).toBeDefined();
-      expect(debtAlert?.type).toBe('warning');
+      const debtAlert = overview.actionAlerts.find((a) => a.id.startsWith('alert-debt-'));
+      expect(debtAlert).toBeUndefined();
     });
 
     it('strictly enforces multi-tenant isolation (Gate 0 / P0)', async () => {

@@ -120,10 +120,19 @@ export async function POST(request: Request): Promise<NextResponse> {
       { status: 422 }
     );
   }
-  if (typeof parsed.estimatedBudget !== 'number' || parsed.estimatedBudget < 0) {
+  if (typeof parsed.estimatedBudget !== 'number' || !Number.isFinite(parsed.estimatedBudget) || parsed.estimatedBudget < 0) {
     return NextResponse.json(
       { success: false, error: 'Field "estimatedBudget" is required and must be a non-negative number' },
       { status: 422 }
+    );
+  }
+  if (typeof parsed.targetCompletionDate !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}$/.test(parsed.targetCompletionDate)
+    || !Number.isFinite(new Date(parsed.targetCompletionDate).getTime())
+    || new Date(parsed.targetCompletionDate).toISOString().slice(0, 10) !== parsed.targetCompletionDate) {
+    return NextResponse.json(
+      { success: false, error: 'Field "targetCompletionDate" must be a valid date' },
+      { status: 422 },
     );
   }
   const branchId = parsed.branchId ?? parsed.branch_id ?? null;
@@ -136,9 +145,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const targetCustomerPhone = parsed.customerPhone ?? '';
   const targetSiteAddress = parsed.siteAddress ?? parsed.description ?? '';
   const targetProjectType = parsed.projectType ?? 'residential_villa';
-  const targetCompletionDate = parsed.targetCompletionDate
-    ? new Date(parsed.targetCompletionDate).toISOString().slice(0, 10)
-    : new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+  const targetCompletionDate = parsed.targetCompletionDate;
 
   const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('interior_create_project', {
     p_code: parsed.code,

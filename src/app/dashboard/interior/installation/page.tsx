@@ -280,7 +280,7 @@ export default function InteriorInstallationPage() {
               setFeedback({ type: 'error', message: 'Dự án được chuyển vào trang này không còn trong phạm vi truy cập. Hãy chọn lại dự án.' });
               return;
             }
-            const routeProjectId = requestedId || (mapped.length === 1 ? mapped[0].id : '');
+            const routeProjectId = requestedId || '';
             setSelectedProjectId((prev) => prev && mapped.some((project) => project.id === prev)
               ? prev
               : routeProjectId);
@@ -360,7 +360,9 @@ export default function InteriorInstallationPage() {
       void fetchAnalyticsOverview(selectedProjectId, timelineRange);
       void fetchSiteDiaries(selectedProjectId);
     } else {
-      void fetchAnalyticsOverview(undefined, timelineRange);
+      setData(null);
+      setSiteDiaries([]);
+      setHasLoaded(true);
     }
   }, [selectedProjectId, timelineRange, fetchAnalyticsOverview, fetchSiteDiaries]);
 
@@ -467,10 +469,14 @@ export default function InteriorInstallationPage() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-8">
-        <p role="alert" className="max-w-lg text-center text-sm text-slate-600">
-          Dữ liệu lắp đặt chưa khả dụng hoặc bạn chưa được cấp quyền đọc.
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F8FAFC] p-8">
+        <p role="status" className="max-w-lg text-center text-sm text-slate-600">
+          {selectedProjectId ? 'Dữ liệu lắp đặt chưa khả dụng hoặc bạn chưa được cấp quyền đọc.' : 'Chọn dự án để xem tiến độ lắp đặt.'}
         </p>
+        {!selectedProjectId && <select aria-label="Chọn dự án thi công" value="" onChange={(event) => setSelectedProjectId(event.target.value)} className="rounded-xl border border-slate-300 bg-white px-4 py-2">
+          <option value="">Chọn dự án</option>
+          {projects.map((project) => <option key={project.id} value={project.id}>{project.code} — {project.name}</option>)}
+        </select>}
       </div>
     );
   }

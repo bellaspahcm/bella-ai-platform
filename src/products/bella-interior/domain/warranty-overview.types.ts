@@ -5,7 +5,7 @@
  * dates, calendar highlights, and roadmap steps are pre-computed server-side.
  */
 
-export type WarrantyCertificateStatus = 'active' | 'expiring_soon' | 'expired';
+export type WarrantyCertificateStatus = 'pending_issuance' | 'active' | 'expiring_soon' | 'expired';
 
 export interface WarrantyCertificateRow {
   index: number;
