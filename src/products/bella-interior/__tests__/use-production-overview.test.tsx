@@ -30,6 +30,7 @@ describe('production refresh lifecycle', () => {
   let fetchMock: jest.Mock;
   beforeEach(() => {
     jest.useFakeTimers();
+    window.history.replaceState(null, '', '/');
     invalidations = [];
     channel = { on: jest.fn(), subscribe: jest.fn() };
     channel.on.mockImplementation((_event: string, _filter: object, callback: () => void) => { invalidations.push(callback); return channel; });

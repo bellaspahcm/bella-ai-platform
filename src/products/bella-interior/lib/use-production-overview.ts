@@ -25,6 +25,7 @@ export function useProductionOverview() {
   const controller = useRef<AbortController | null>(null);
   const running = useRef(false);
   const queued = useRef(false);
+  const previousActor = useRef({ id: actorId, tenantId: actorTenantId });
   const cancelRequests = useCallback(() => {
     ++sequence.current;
     controller.current?.abort();
@@ -39,6 +40,14 @@ export function useProductionOverview() {
   }, []);
 
   useEffect(() => {
+    const previous = previousActor.current;
+    if (previous.id && (previous.id !== actorId || previous.tenantId !== actorTenantId)) {
+      setSelectedProjectId('');
+      const url = new URL(window.location.href);
+      url.searchParams.delete('projectId');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    previousActor.current = { id: actorId, tenantId: actorTenantId };
     cancelRequests();
     setData(null);
     setAvailableProjects([]);
