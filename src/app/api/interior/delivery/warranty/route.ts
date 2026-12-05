@@ -59,7 +59,16 @@ export async function GET(request: Request): Promise<NextResponse> {
         id: item.id, tenantId: item.tenantId, warrantyId: item.warrantyId, projectId: item.projectId,
         reportedByUserId: typeof item.reportedByUserId === 'string' ? item.reportedByUserId : null,
         reportedByClientContact: typeof item.reportedByContact === 'string' ? item.reportedByContact : '',
+        ticketNumber: typeof item.ticketNumber === 'string' ? item.ticketNumber : '',
+        roomZoneName: typeof item.roomZoneName === 'string' ? item.roomZoneName : '',
+        itemName: typeof item.itemName === 'string' ? item.itemName : '',
         issueCategory: category, description: item.customerReport, priority, status,
+        assignedTechnician: typeof item.assignedTechnician === 'string' ? item.assignedTechnician : null,
+        scheduledFixDate: typeof item.scheduledFixDate === 'string' ? item.scheduledFixDate : null,
+        resolvedDate: typeof item.resolvedDate === 'string' ? item.resolvedDate : null,
+        resolutionDetails: typeof item.resolutionDetails === 'string' ? item.resolutionDetails : null,
+        supplierChargebackEligible: item.supplierChargebackEligible === true,
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : null,
         createdAt: item.reportedDate,
       }];
     });
@@ -153,4 +162,107 @@ export async function POST(request: Request): Promise<NextResponse> {
     priority: item.priority,
     status: 'open',
   } }, { status: 201 });
+}
+
+interface UpdateWarrantyTicketBody {
+  ticketId: string;
+  projectId: string;
+  status: 'submitted' | 'assigned' | 'in_progress' | 'resolved' | 'closed';
+  assignedTechnician?: string | null;
+  scheduledFixDate?: string | null;
+  resolutionDetails?: string | null;
+  supplierChargebackEligible?: boolean;
+}
+
+const VALID_WARRANTY_TICKET_STATUSES = new Set<UpdateWarrantyTicketBody['status']>([
+  'submitted',
+  'assigned',
+  'in_progress',
+  'resolved',
+  'closed',
+]);
+
+function isIsoDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+}
+
+export async function PATCH(request: Request): Promise<NextResponse> {
+  const ctx = await resolveInteriorContext(request);
+  if (!ctx.ok) return ctx.response;
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 });
+  }
+  if (!isInteriorRbacRecord(body)) {
+    return NextResponse.json({ success: false, error: 'Request body must be an object' }, { status: 400 });
+  }
+
+  const payload = body as Partial<UpdateWarrantyTicketBody>;
+  if (
+    !validInteriorUuid(payload.ticketId) ||
+    !validInteriorUuid(payload.projectId) ||
+    typeof payload.status !== 'string' ||
+    !VALID_WARRANTY_TICKET_STATUSES.has(payload.status as UpdateWarrantyTicketBody['status']) ||
+    (payload.assignedTechnician !== undefined && payload.assignedTechnician !== null
+      && (typeof payload.assignedTechnician !== 'string' || payload.assignedTechnician.trim().length > 200)) ||
+    (payload.scheduledFixDate !== undefined && payload.scheduledFixDate !== null && !isIsoDate(payload.scheduledFixDate)) ||
+    (payload.resolutionDetails !== undefined && payload.resolutionDetails !== null
+      && (typeof payload.resolutionDetails !== 'string' || payload.resolutionDetails.trim().length > 4000)) ||
+    (payload.supplierChargebackEligible !== undefined && typeof payload.supplierChargebackEligible !== 'boolean')
+  ) {
+    return NextResponse.json({ success: false, error: 'Invalid warranty ticket update fields' }, { status: 400 });
+  }
+
+  const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('interior_update_warranty_ticket', {
+    p_ticket_id: payload.ticketId,
+    p_status: payload.status,
+    p_assigned_technician: typeof payload.assignedTechnician === 'string' ? payload.assignedTechnician.trim() : null,
+    p_scheduled_fix_date: payload.scheduledFixDate ?? null,
+    p_resolution_details: typeof payload.resolutionDetails === 'string' ? payload.resolutionDetails.trim() : null,
+    p_supplier_chargeback_eligible: payload.supplierChargebackEligible ?? null,
+  });
+  if (error) {
+    return NextResponse.json(
+      { success: false, error: 'INTERIOR_WARRANTY_TICKET_UPDATE_FAILED' },
+      { status: 503, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+    );
+  }
+
+  const outcome = interiorMutationRow(data);
+  if (!outcome || outcome.status !== 'COMMITTED' || !isInteriorRbacRecord(outcome.ticket)) {
+    const reason = outcome?.reason;
+    const status = reason === 'WARRANTY_TICKET_NOT_FOUND' ? 404
+      : reason === 'WARRANTY_TICKET_ALREADY_CLOSED' ? 409
+      : reason === 'INVALID_WARRANTY_TICKET_UPDATE_INPUT' || reason === 'WARRANTY_RESOLUTION_DETAILS_REQUIRED' ? 422
+      : 403;
+    return NextResponse.json(
+      { success: false, error: 'INTERIOR_WARRANTY_TICKET_UPDATE_DENIED', reason },
+      { status, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+    );
+  }
+
+  const item = outcome.ticket;
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        id: item.id,
+        tenantId: item.tenantId,
+        warrantyId: item.warrantyId,
+        projectId: item.projectId,
+        ticketNumber: item.ticketNumber,
+        status: item.status === 'submitted' ? 'open' : item.status,
+        assignedTechnician: typeof item.assignedTechnician === 'string' ? item.assignedTechnician : null,
+        scheduledFixDate: typeof item.scheduledFixDate === 'string' ? item.scheduledFixDate : null,
+        resolvedDate: typeof item.resolvedDate === 'string' ? item.resolvedDate : null,
+        resolutionDetails: typeof item.resolutionDetails === 'string' ? item.resolutionDetails : null,
+        supplierChargebackEligible: item.supplierChargebackEligible === true,
+        updatedAt: item.updatedAt,
+      },
+    },
+    { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+  );
 }

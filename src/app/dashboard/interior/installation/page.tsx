@@ -238,6 +238,22 @@ export default function InteriorInstallationPage() {
   // Modal States
   const [showNewDiaryModal, setShowNewDiaryModal] = useState<boolean>(false);
   const [editingDiary, setEditingDiary] = useState<InstallationSiteDiary | null>(null);
+  const [showCreatePlanModal, setShowCreatePlanModal] = useState<boolean>(false);
+  const [planSubmitting, setPlanSubmitting] = useState<boolean>(false);
+  const [planNumber, setPlanNumber] = useState<string>('');
+  const [planSupervisor, setPlanSupervisor] = useState<string>('');
+  const [planStartDate, setPlanStartDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [planEndDate, setPlanEndDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [planRoomName, setPlanRoomName] = useState<string>('');
+  const [planTeamLeader, setPlanTeamLeader] = useState<string>('');
+  const [planTargetDate, setPlanTargetDate] = useState<string>(new Date().toISOString().slice(0, 10));
+
+  const [editingRoom, setEditingRoom] = useState<RoomInstallationCard | null>(null);
+  const [roomUpdating, setRoomUpdating] = useState<boolean>(false);
+  const [roomStatus, setRoomStatus] = useState<'not_delivered' | 'pending' | 'installing' | 'in_progress' | 'punch_listed' | 'completed'>('installing');
+  const [roomProgress, setRoomProgress] = useState<string>('50');
+  const [roomLeader, setRoomLeader] = useState<string>('');
+  const [roomTargetDate, setRoomTargetDate] = useState<string>('');
 
   // Diary Create Form State
   const [diaryDate, setDiaryDate] = useState(new Date().toISOString().slice(0, 10));
@@ -467,6 +483,98 @@ export default function InteriorInstallationPage() {
     );
   }
 
+  const handleCreateInstallationPlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProjectId || !planNumber.trim() || !planSupervisor.trim() || !planRoomName.trim() || !planTeamLeader.trim()) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập đầy đủ thông tin kế hoạch lắp đặt và khu vực đầu tiên.' });
+      return;
+    }
+    setPlanSubmitting(true);
+    try {
+      const res = await fetch('/api/interior/installation/plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: selectedProjectId,
+          planNumber: planNumber.trim(),
+          siteSupervisorName: planSupervisor.trim(),
+          scheduledStartDate: planStartDate,
+          scheduledEndDate: planEndDate,
+          rooms: [
+            {
+              roomZoneName: planRoomName.trim(),
+              installerTeamLeader: planTeamLeader.trim(),
+              targetInstallDate: planTargetDate,
+            },
+          ],
+        }),
+      });
+      const json = (await res.json()) as { success?: boolean; error?: string; reason?: string };
+      if (!res.ok || !json.success) {
+        setFeedback({
+          type: 'error',
+          message: res.status === 403
+            ? 'Tài khoản chưa có quyền tạo kế hoạch lắp đặt (interior:installation:create).'
+            : `Không thể tạo kế hoạch lắp đặt (${json.error || json.reason || res.status}).`,
+        });
+        return;
+      }
+      setShowCreatePlanModal(false);
+      setPlanNumber('');
+      setPlanSupervisor('');
+      setPlanRoomName('');
+      setPlanTeamLeader('');
+      setFeedback({ type: 'success', message: 'Đã tạo kế hoạch lắp đặt thành công.' });
+      await fetchAnalyticsOverview(selectedProjectId, timelineRange);
+    } catch {
+      setFeedback({ type: 'error', message: 'Lỗi kết nối khi tạo kế hoạch lắp đặt.' });
+    } finally {
+      setPlanSubmitting(false);
+    }
+  };
+
+  const handleUpdateRoomInstallation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedProjectId || !editingRoom) return;
+    const parsedProgress = Number(roomProgress);
+    if (!Number.isInteger(parsedProgress) || parsedProgress < 0 || parsedProgress > 100) {
+      setFeedback({ type: 'error', message: 'Tiến độ hoàn thiện phải là số nguyên từ 0 đến 100.' });
+      return;
+    }
+    setRoomUpdating(true);
+    try {
+      const res = await fetch('/api/interior/installation/plans', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: selectedProjectId,
+          roomId: editingRoom.id,
+          status: roomStatus,
+          progressPercent: parsedProgress,
+          ...(roomLeader.trim() ? { installerTeamLeader: roomLeader.trim() } : {}),
+          ...(roomTargetDate ? { targetInstallDate: roomTargetDate } : {}),
+        }),
+      });
+      const json = (await res.json()) as { success?: boolean; error?: string; reason?: string };
+      if (!res.ok || !json.success) {
+        setFeedback({
+          type: 'error',
+          message: res.status === 403
+            ? 'Tài khoản chưa có quyền cập nhật tiến độ lắp đặt (interior:installation:update).'
+            : `Không thể cập nhật tiến độ phòng (${json.error || json.reason || res.status}).`,
+        });
+        return;
+      }
+      setEditingRoom(null);
+      setFeedback({ type: 'success', message: 'Đã cập nhật tiến độ lắp đặt phòng.' });
+      await fetchAnalyticsOverview(selectedProjectId, timelineRange);
+    } catch {
+      setFeedback({ type: 'error', message: 'Lỗi kết nối khi cập nhật tiến độ phòng.' });
+    } finally {
+      setRoomUpdating(false);
+    }
+  };
+
   if (!data) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F8FAFC] p-8">
@@ -567,6 +675,14 @@ export default function InteriorInstallationPage() {
           >
             <IconRefresh className="w-3.5 h-3.5 text-slate-500" />
             Làm mới
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreatePlanModal(true)}
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+          >
+            <IconPlus className="w-3.5 h-3.5" />
+            Lập Kế Hoạch Lắp Đặt
           </button>
           <button
             onClick={() => setShowNewDiaryModal(true)}
@@ -754,7 +870,15 @@ export default function InteriorInstallationPage() {
                 <p className="text-xs text-slate-400">
                   Hãy thiết lập lịch thi công hoặc phân chia khu vực lắp đặt để theo dõi tiến độ từng phòng tại đây.
                 </p>
-                <div className="pt-1">
+                <div className="pt-1 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatePlanModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
+                  >
+                    <IconPlus className="w-3.5 h-3.5" />
+                    Tạo Kế Hoạch Lắp Đặt
+                  </button>
                   <Link
                     href="/dashboard/interior/schedule"
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold hover:bg-emerald-100 transition-colors"
@@ -828,6 +952,19 @@ export default function InteriorInstallationPage() {
                           <span>{room.deadlineFormatted}</span>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingRoom(room);
+                          setRoomStatus(room.status);
+                          setRoomProgress(String(room.progressPercent));
+                          setRoomLeader(room.assignee.replace(/^Đội trưởng:\s*/i, '').replace(/^Chưa phân công$/i, ''));
+                          setRoomTargetDate('');
+                        }}
+                        className="w-full py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors"
+                      >
+                        Cập nhật tiến độ
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1430,6 +1567,206 @@ export default function InteriorInstallationPage() {
                   className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs"
                 >
                   Cập Nhật Nhật Ký
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ MODAL: CREATE INSTALLATION PLAN ═════════════════════════════════ */}
+      {showCreatePlanModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <h3 className="text-sm font-bold text-slate-900">Lập Kế Hoạch Lắp Đặt Hiện Trường</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreatePlanModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <IconX className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleCreateInstallationPlan(e)} className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Mã kế hoạch *</label>
+                  <input
+                    type="text"
+                    value={planNumber}
+                    onChange={(e) => setPlanNumber(e.target.value)}
+                    placeholder="VD: INST-2026-001"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Giám sát hiện trường *</label>
+                  <input
+                    type="text"
+                    value={planSupervisor}
+                    onChange={(e) => setPlanSupervisor(e.target.value)}
+                    placeholder="Họ tên giám sát"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Ngày bắt đầu *</label>
+                  <input
+                    type="date"
+                    value={planStartDate}
+                    onChange={(e) => setPlanStartDate(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Ngày kết thúc *</label>
+                  <input
+                    type="date"
+                    value={planEndDate}
+                    onChange={(e) => setPlanEndDate(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <p className="font-semibold text-slate-700">Khu vực / Phòng lắp đặt đầu tiên</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={planRoomName}
+                    onChange={(e) => setPlanRoomName(e.target.value)}
+                    placeholder="Tên phòng (VD: Phòng Khách)"
+                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                  <input
+                    type="text"
+                    value={planTeamLeader}
+                    onChange={(e) => setPlanTeamLeader(e.target.value)}
+                    placeholder="Đội trưởng lắp đặt"
+                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                  <input
+                    type="date"
+                    value={planTargetDate}
+                    onChange={(e) => setPlanTargetDate(e.target.value)}
+                    className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePlanModal(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={planSubmitting}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold"
+                >
+                  {planSubmitting ? 'Đang lưu…' : 'Tạo Kế Hoạch'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ═══ MODAL: UPDATE ROOM INSTALLATION PROGRESS ════════════════════════ */}
+      {editingRoom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <h3 className="text-sm font-bold text-slate-900">Cập nhật: {editingRoom.roomName}</h3>
+              <button
+                type="button"
+                onClick={() => setEditingRoom(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <IconX className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleUpdateRoomInstallation(e)} className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Trạng thái</label>
+                  <select
+                    value={roomStatus}
+                    onChange={(e) => {
+                      const next = e.target.value as typeof roomStatus;
+                      setRoomStatus(next);
+                      if (next === 'completed') setRoomProgress('100');
+                    }}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                  >
+                    <option value="not_delivered">Chưa giao hàng</option>
+                    <option value="pending">Chờ lắp đặt</option>
+                    <option value="installing">Đang lắp đặt</option>
+                    <option value="punch_listed">Cần xử lý QC</option>
+                    <option value="completed">Hoàn thành</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Tiến độ (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={roomProgress}
+                    onChange={(e) => setRoomProgress(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Đội trưởng lắp đặt</label>
+                  <input
+                    type="text"
+                    value={roomLeader}
+                    onChange={(e) => setRoomLeader(e.target.value)}
+                    placeholder="Giữ nguyên nếu không đổi"
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-semibold mb-1">Hạn hoàn thành</label>
+                  <input
+                    type="date"
+                    value={roomTargetDate}
+                    onChange={(e) => setRoomTargetDate(e.target.value)}
+                    className="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-slate-800"
+                  />
+                </div>
+              </div>
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingRoom(null)}
+                  className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={roomUpdating}
+                  className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold"
+                >
+                  {roomUpdating ? 'Đang lưu…' : 'Lưu tiến độ'}
                 </button>
               </div>
             </form>

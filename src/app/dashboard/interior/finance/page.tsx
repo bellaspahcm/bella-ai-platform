@@ -143,6 +143,13 @@ export default function InteriorProjectFinancePage() {
 
         <div className="flex items-center gap-3 self-end lg:self-auto flex-wrap">
           <Link
+            href="/dashboard/interior/contracts"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors shadow-2xs"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Ghi nhận thanh toán hợp đồng</span>
+          </Link>
+          <Link
             href="/dashboard/accounting"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors shadow-2xs"
           >
@@ -500,6 +507,7 @@ export default function InteriorProjectFinancePage() {
                 <th className="py-3 px-4 font-semibold whitespace-nowrap">Biên lợi nhuận</th>
                 <th className="py-3 px-4 font-semibold whitespace-nowrap">Đã thu</th>
                 <th className="py-3 px-4 font-semibold whitespace-nowrap">Công nợ</th>
+                <th className="py-3 px-4 font-semibold text-center whitespace-nowrap">Thanh toán</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
@@ -536,6 +544,14 @@ export default function InteriorProjectFinancePage() {
                   </td>
                   <td className={`py-3.5 px-4 font-mono ${proj.debtColorClass}`}>
                     {proj.outstandingDebtFormatted}
+                  </td>
+                  <td className="py-3.5 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                    <Link
+                      href={`/dashboard/interior/contracts?projectId=${encodeURIComponent(proj.id)}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
+                    >
+                      Thu tiền
+                    </Link>
                   </td>
                 </tr>
               ))}
