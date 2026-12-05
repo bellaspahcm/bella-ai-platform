@@ -1063,33 +1063,15 @@ export default function WarrantyDashboardPage() {
 
             <div className="pt-2">
               <OperationalAuditTrailCard
-                createdAt={selectedCertificate.warrantyStartDate}
-                createdByName="Kỹ sư QC trưởng (Bella Interior)"
-                startedAt={selectedCertificate.warrantyStartDate}
-                startedByName="Đại diện Bàn giao & Nghiệm thu"
+                missingDataLabel="Chưa ghi nhận"
+                createdAt={selectedCertificate.handoverDate || selectedCertificate.warrantyStartDate || null}
+                createdByName="Chưa ghi nhận"
+                startedAt={selectedCertificate.warrantyStartDate || null}
+                startedByName="Chưa ghi nhận"
                 completedAt={selectedCertificate.status === 'expired' ? selectedCertificate.warrantyExpires : null}
-                completedByName="Chủ đầu tư xác nhận bảo hành"
+                completedByName="Chưa ghi nhận"
                 executionDuration={computeOperationalLeadTime(selectedCertificate.warrantyStartDate, selectedCertificate.status === 'expired' ? selectedCertificate.warrantyExpires : null)}
-                statusHistory={[
-                  {
-                    action: 'create',
-                    fromStatus: null,
-                    toStatus: 'issued',
-                    timestamp: selectedCertificate.warrantyStartDate,
-                    actorId: 'qc-lead-1',
-                    actorName: 'Kỹ sư QC trưởng (Bella Interior)',
-                    note: 'Ký biên bản nghiệm thu kỹ thuật và cấp chứng thư bảo hành',
-                  },
-                  {
-                    action: 'approve',
-                    fromStatus: 'issued',
-                    toStatus: 'active',
-                    timestamp: selectedCertificate.warrantyStartDate,
-                    actorId: 'client-rep-1',
-                    actorName: selectedCertificate.client,
-                    note: 'Xác nhận bàn giao và kích hoạt thời hạn bảo hành 24 tháng',
-                  },
-                ]}
+                statusHistory={[]}
                 status={selectedCertificate.status}
                 title="Dấu vết thời gian & Lịch sử hiệu lực chứng thư"
               />

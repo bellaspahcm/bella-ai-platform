@@ -19,13 +19,14 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     tenantId: ctx.tenantId,
     projectId,
   });
-  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend] = await Promise.all([
+  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend, productionRelease] = await Promise.all([
     authorize(INTERIOR_PERMISSIONS.boqRead),
     authorize(INTERIOR_PERMISSIONS.financeRead),
     authorize(INTERIOR_PERMISSIONS.contractCreate),
     authorize(INTERIOR_PERMISSIONS.contractWrite),
     authorize(INTERIOR_PERMISSIONS.paymentRecord),
     authorize(INTERIOR_PERMISSIONS.contractAmend),
+    authorize(INTERIOR_PERMISSIONS.productionRelease),
   ]);
   const allowed = (decision: typeof boqRead) => decision.status === 'ALLOW';
   return {
@@ -34,8 +35,7 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     createContractAvailable: allowed(contractCreate),
     recordPaymentAvailable: allowed(paymentRecord),
     createAddendumAvailable: allowed(contractAmend),
-    // The route stays closed until a persisted Manufacturing target is available.
-    releaseProductionAvailable: false,
+    releaseProductionAvailable: allowed(productionRelease),
   };
 }
 
@@ -747,12 +747,63 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
-  // Handle action: release-to-workshop
+  // Handle action: release-to-workshop -> delegates to canonical manufacturing release RPC
   if (body.action === 'release-to-workshop') {
-    return NextResponse.json(
-      { success: false, error: 'INTERIOR_PRODUCTION_RELEASE_PERSISTENCE_UNAVAILABLE' },
-      { status: 503 },
-    );
+    const rawBody = body as unknown as Record<string, unknown>;
+    const requiredIds = ['projectId', 'bomRevisionId', 'contractId', 'factoryId', 'warehouseId'] as const;
+    const idempotencyKey = typeof rawBody.idempotencyKey === 'string' ? rawBody.idempotencyKey.trim() : '';
+    if (requiredIds.some((key) => !validInteriorUuid(rawBody[key])) || !idempotencyKey || idempotencyKey.length > 160) {
+      return NextResponse.json(
+        { success: false, error: 'INTERIOR_PRODUCTION_RELEASE_INPUT_INVALID' },
+        { status: 400, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+      );
+    }
+    try {
+      const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('manufacturing_release_interior_item', {
+        p_project_id: rawBody.projectId,
+        p_bom_revision_id: rawBody.bomRevisionId,
+        p_contract_id: rawBody.contractId,
+        p_factory_id: rawBody.factoryId,
+        p_source_location_id: rawBody.warehouseId,
+        p_idempotency_key: idempotencyKey,
+      });
+      if (error) {
+        const status = error.code === '42501'
+          ? 403
+          : error.code === '23505'
+          ? 409
+          : error.code === '23514' || error.code === '22023'
+          ? 422
+          : 503;
+        const reason = status === 403
+          ? 'INTERIOR_PERMISSION_DENIED'
+          : status === 409
+          ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
+          : status === 422
+          ? 'INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID'
+          : 'INTERIOR_MANUFACTURING_UNAVAILABLE';
+        return NextResponse.json({ success: false, error: reason }, { status, headers: { 'Cache-Control': 'no-store, max-age=0' } });
+      }
+      if (!isInteriorRbacRecord(data) || !validInteriorUuid(data.manufacturingProductionOrderId) || data.status !== 'released') {
+        return NextResponse.json(
+          { success: false, error: 'INTERIOR_PRODUCTION_RELEASE_UNCONFIRMED' },
+          { status: 503, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+        );
+      }
+      return NextResponse.json(
+        {
+          success: true,
+          orderCode: typeof data.manufacturingOrderNumber === 'string' ? data.manufacturingOrderNumber : null,
+          data,
+        },
+        { status: 200, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+      );
+    } catch {
+      return NextResponse.json(
+        { success: false, error: 'INTERIOR_MANUFACTURING_UNAVAILABLE' },
+        { status: 503, headers: { 'Cache-Control': 'no-store, max-age=0' } },
+      );
+    }
   }
   return NextResponse.json(
     { success: false, error: 'INTERIOR_CONTRACT_PERSISTENCE_UNAVAILABLE' },

@@ -15,6 +15,7 @@ jest.mock('../lib/server-context', () => ({
     contractWrite: 'interior:contract:write',
     paymentRecord: 'interior:payment:record',
     contractAmend: 'interior:contract:amend',
+    productionRelease: 'interior:production_order:release',
   },
   resolveInteriorContext: jest.fn(),
 }));
@@ -61,9 +62,9 @@ describe('Interior contract workflow availability API', () => {
       createContractAvailable: true,
       recordPaymentAvailable: true,
       createAddendumAvailable: false,
-      releaseProductionAvailable: false,
+      releaseProductionAvailable: true,
     });
-    expect(mockAuthorize).toHaveBeenCalledTimes(6);
+    expect(mockAuthorize).toHaveBeenCalledTimes(7);
     expect(mockAuthorize.mock.calls.every(([input]) => input.projectId === PROJECT_ID && input.tenantId === TENANT_ID)).toBe(true);
   });
 
@@ -169,5 +170,62 @@ describe('Interior contract workflow availability API', () => {
     expect(body.data.overview.financeAccess).toBe(false);
     expect(body.data.overview).not.toHaveProperty('detailedTabs');
     expect(body.data.overview).not.toHaveProperty('addenda');
+  });
+
+  it('delegates action=release-to-workshop to manufacturing_release_interior_item instead of returning 503', async () => {
+    const { POST } = require('@/app/api/interior/contracts/route') as {
+      POST: (request: Request) => Promise<Response>;
+    };
+    const manufacturingOrderId = '123e4567-e89b-42d3-a456-426614174099';
+    mockRpc.mockResolvedValue({
+      data: {
+        manufacturingProductionOrderId: manufacturingOrderId,
+        manufacturingOrderNumber: 'MO-2026-009',
+        status: 'released',
+      },
+      error: null,
+    });
+
+    const missingInputsRes = await POST(new Request('https://bella.example/api/interior/contracts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'release-to-workshop', projectId: PROJECT_ID }),
+    }));
+    expect(missingInputsRes.status).toBe(400);
+    expect(await missingInputsRes.json()).toEqual({
+      success: false,
+      error: 'INTERIOR_PRODUCTION_RELEASE_INPUT_INVALID',
+    });
+
+    const validRes = await POST(new Request('https://bella.example/api/interior/contracts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'release-to-workshop',
+        projectId: PROJECT_ID,
+        factoryId: '123e4567-e89b-42d3-a456-426614174051',
+        warehouseId: '123e4567-e89b-42d3-a456-426614174052',
+        bomRevisionId: '123e4567-e89b-42d3-a456-426614174053',
+        contractId: CONTRACT_ID,
+        idempotencyKey: 'rel-key-001',
+      }),
+    }));
+    expect(validRes.status).toBe(200);
+    expect(await validRes.json()).toMatchObject({
+      success: true,
+      orderCode: 'MO-2026-009',
+      data: {
+        manufacturingProductionOrderId: manufacturingOrderId,
+        status: 'released',
+      },
+    });
+    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item', {
+      p_project_id: PROJECT_ID,
+      p_bom_revision_id: '123e4567-e89b-42d3-a456-426614174053',
+      p_contract_id: CONTRACT_ID,
+      p_factory_id: '123e4567-e89b-42d3-a456-426614174051',
+      p_source_location_id: '123e4567-e89b-42d3-a456-426614174052',
+      p_idempotency_key: 'rel-key-001',
+    });
   });
 });
