@@ -74,6 +74,13 @@ export interface MaterialItem {
 
 // ─── API response shape ─────────────────────────────────────────────────────
 
+const UUID_VALUE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function formatApproverDisplay(value: string | null | undefined, fallback = 'Chưa ghi nhận'): string {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed || UUID_VALUE_PATTERN.test(trimmed)) return fallback;
+  return trimmed;
+}
+
 interface MaterialsApiResponse {
   success: boolean;
   materials: MaterialItem[];
@@ -280,7 +287,7 @@ export default function InteriorMaterialsPage() {
         if (requestId !== materialsRequest.current || selectedProjectRef.current !== projectId) return;
         if (json.success) {
           setRevisionId(json.revisionId ?? null);
-          setSpecLockApprovedBy(json.approvedBy || 'Chưa có người duyệt');
+          setSpecLockApprovedBy(formatApproverDisplay(json.approvedBy, 'Chưa có người duyệt'));
           setRevisionStatus(json.revisionStatus ?? null);
           setRevisionVersion(json.revisionVersion ?? null);
           setMaterials(Array.isArray(json.materials) ? json.materials : []);
@@ -1278,8 +1285,8 @@ export default function InteriorMaterialsPage() {
               </div>
 
               <div className="flex items-center justify-between text-xs text-slate-500 border-t border-slate-100 dark:border-slate-800 pt-4">
-                <span>Duyệt bởi: <strong>{activeModalItem.approvedBy}</strong></span>
-                <span>Ngày ký: <strong>{activeModalItem.approvedDate}</strong></span>
+                <span>Duyệt bởi: <strong>{formatApproverDisplay(activeModalItem.approvedBy)}</strong></span>
+                <span>Ngày ký: <strong>{activeModalItem.approvedDate || '—'}</strong></span>
               </div>
             </div>
 

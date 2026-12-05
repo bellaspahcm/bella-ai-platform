@@ -150,4 +150,37 @@ describe('material API authorized RPC boundary', () => {
     expect(await response.json()).toMatchObject({ error: 'APPROVED_REVISION_IMMUTABLE' });
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('displays human approver names instead of leaking raw UUID strings', async () => {
+    (resolveInteriorContext as jest.Mock).mockResolvedValue({
+      ok: true,
+      tenantId: TENANT,
+      actor: { id: ID, full_name: 'Bella Interior Demo Manager' },
+      supabase: {
+        rpc: jest.fn(async () => ({
+          data: [{ ...revision, status: 'approved', approvedBy: 'Bella Interior Demo Manager', approvedAt: '2026-12-04T08:00:00Z' }],
+          error: null,
+        })),
+        from: jest.fn(),
+      },
+    });
+    const namedRes = await (await get()).json();
+    expect(namedRes.approvedBy).toBe('Bella Interior Demo Manager');
+    expect(namedRes.materials[0].approvedBy).toBe('Bella Interior Demo Manager');
+
+    (resolveInteriorContext as jest.Mock).mockResolvedValue({
+      ok: true,
+      tenantId: TENANT,
+      actor: { id: ID, full_name: 'Bella Interior Demo Manager' },
+      supabase: {
+        rpc: jest.fn(async () => ({
+          data: [{ ...revision, status: 'approved', approvedBy: '9077b10b-ee20-4058-907b-7a3e918b84c3', approvedAt: '2026-12-04T08:00:00Z' }],
+          error: null,
+        })),
+        from: jest.fn(),
+      },
+    });
+    const foreignUidRes = await (await get()).json();
+    expect(foreignUidRes.approvedBy).toBeNull();
+    expect(foreignUidRes.materials[0].approvedBy).toBe('');
+  });
 });
