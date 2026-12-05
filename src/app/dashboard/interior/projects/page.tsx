@@ -302,12 +302,34 @@ export default function ProjectsPage() {
             return null;
           }
         }
-        const response = await fetch('/api/interior/projects', { cache: 'no-store' });
-        if (!response.ok) throw new Error('Không thể tải danh sách dự án.');
-        return response.json();
+        const [projectsResponse, snapshotResponse] = await Promise.all([
+          fetch('/api/interior/projects', { cache: 'no-store' }),
+          fetch('/api/interior/analytics/snapshot', { cache: 'no-store' }).catch(() => null),
+        ]);
+        if (!projectsResponse.ok) throw new Error('Không thể tải danh sách dự án.');
+        const [projectsPayload, snapshotPayload] = await Promise.all([
+          projectsResponse.json(),
+          snapshotResponse && snapshotResponse.ok ? snapshotResponse.json().catch(() => null) : Promise.resolve(null),
+        ]);
+        return { projectsPayload, snapshotPayload };
       })
-      .then((payload) => {
-        if (cancelled || payload === null) return;
+      .then((combined) => {
+        if (cancelled || combined === null) return;
+        const payload = combined.projectsPayload;
+        const snapshotData = combined.snapshotPayload?.success ? combined.snapshotPayload.data?.snapshot : null;
+        const snapshotMap = new Map<string, { stage?: PortfolioProjectItem['stage']; stageLabel?: string; stageBadgeClass?: string; progressPercent?: number | null }>(
+          Array.isArray(snapshotData?.projects)
+            ? snapshotData.projects.map((item: Record<string, unknown>) => [
+                String(item.projectId ?? ''),
+                {
+                  stage: item.stage as PortfolioProjectItem['stage'],
+                  stageLabel: typeof item.stageLabel === 'string' ? item.stageLabel : undefined,
+                  stageBadgeClass: typeof item.stageBadgeClass === 'string' ? item.stageBadgeClass : undefined,
+                  progressPercent: typeof item.progressPercent === 'number' ? item.progressPercent : null,
+                },
+              ])
+            : [],
+        );
         if (!Array.isArray(payload?.data?.projects)) throw new Error('Dữ liệu dự án không hợp lệ.');
         const mappedProjects: PortfolioProjectItem[] = payload.data.projects
           .filter((project: Record<string, unknown>) => typeof project.id === 'string' && project.id.length > 0)
@@ -339,16 +361,17 @@ export default function ProjectsPage() {
               installation: 'Lắp đặt', installing: 'Lắp đặt', handover: 'Bàn giao', warranty: 'Bảo hành',
               completed: 'Hoàn thành', cancelled: 'Đã hủy',
             };
+            const snap = snapshotMap.get(id);
             return {
               id, name, code,
               customerName: typeof project.customerName === 'string' && project.customerName.trim() ? project.customerName : 'Chưa liên kết khách hàng',
               customerSegment: inferCustomerSegment(name, projectType),
               leadArchitect: typeof project.leadArchitectName === 'string' && project.leadArchitectName.trim() ? project.leadArchitectName : 'Chưa phân công',
               leadArchitectAvatar: '',
-              stage,
-              stageLabel: stageLabels[status] ?? 'Chưa xác định',
-              stageBadgeClass: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
-              progressPercent: null,
+              stage: snap?.stage ?? stage,
+              stageLabel: snap?.stageLabel ?? stageLabels[status] ?? 'Chưa xác định',
+              stageBadgeClass: snap?.stageBadgeClass ?? 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+              progressPercent: snap?.progressPercent ?? null,
               scheduleStatus: overdue ? 'delayed' : 'unknown',
               scheduleStatusLabel: overdue ? 'Quá hạn hoàn thành' : 'Chưa đối chiếu tiến độ',
               scheduleStatusClass: overdue ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400',
@@ -374,6 +397,12 @@ export default function ProjectsPage() {
         setData({
           ...EMPTY_PORTFOLIO,
           projects: mappedProjects,
+          progressOverview: {
+            ...EMPTY_PORTFOLIO.progressOverview,
+            overallProgressPercent: typeof snapshotData?.overallProgressPercent === 'number'
+              ? snapshotData.overallProgressPercent
+              : null,
+          },
           kpis: {
             ...EMPTY_PORTFOLIO.kpis,
             totalProjects: { ...EMPTY_PORTFOLIO.kpis.totalProjects, value: mappedProjects.length },

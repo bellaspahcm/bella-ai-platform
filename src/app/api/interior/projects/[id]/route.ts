@@ -6,6 +6,8 @@ import {
   computeOperationalLeadTime,
   type OperationalStatusHistoryEntry,
 } from '@/products/bella-interior/lib/operational-audit-trail';
+import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
+import { InteriorProjectProgressAggregatorService } from '@/products/bella-interior/services/interior-project-progress-aggregator.service';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,12 +98,38 @@ export async function GET(
     // Non-blocking fallback
   }
 
+  let computedProgress: ProjectDetailResponse['progress'] = null;
+  try {
+    const repo = new SupabaseInteriorRepository(ctx.supabase);
+    const snapshot = await InteriorProjectProgressAggregatorService.buildTenantSnapshot(
+      ctx.tenantId,
+      repo,
+      { projectId: id, includeFinancials: false },
+    );
+    const projectSnap = snapshot.projects[0];
+    if (projectSnap && projectSnap.progressPercent !== null) {
+      const pctOf = (key: 'design' | 'production' | 'installation') => {
+        const m = projectSnap.milestones.find((item) => item.key === key);
+        return m ? Math.round((m.earnedPercent / m.weightPercent) * 100) : 0;
+      };
+      computedProgress = {
+        designPercent: pctOf('design'),
+        workshopPercent: pctOf('production'),
+        installPercent: pctOf('installation'),
+        overallPercent: projectSnap.progressPercent,
+      };
+    }
+  } catch {
+    computedProgress = null;
+  }
+
   const rawProject = data as Record<string, unknown>;
   const createdAtIso = auditRow?.created_at || (typeof rawProject.created_at === 'string' ? rawProject.created_at : null);
   const leadTime = computeOperationalLeadTime(auditRow?.started_at || createdAtIso, auditRow?.completed_at);
 
   const enrichedProject: ProjectDetailResponse = {
     ...(data as unknown as ProjectDetailResponse),
+    progress: computedProgress ?? (data as unknown as ProjectDetailResponse).progress ?? null,
     createdAt: createdAtIso,
     createdByName: auditRow?.created_by_name || 'Quản lý dự án',
     startedAt: auditRow?.started_at ?? null,
