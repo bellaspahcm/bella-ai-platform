@@ -383,9 +383,9 @@ export class InteriorPortfolioAnalyticsService {
             return { contracts, paymentsByContract };
           }),
           repo.listQuotationsByProject(tenantId, project.id).catch(() => []),
-          typeof repo.listProductionOrders === 'function'
-            ? repo.listProductionOrders(tenantId, project.id).catch(() => [])
-            : Promise.resolve([]),
+          repo.listProductionOrderSummaries
+            ? repo.listProductionOrderSummaries(tenantId, project.id)
+            : repo.listProductionOrders(tenantId, project.id),
           repo.listPunchListItems(tenantId, project.id),
           repo.listSiteDiaries(tenantId, project.id),
           (async (): Promise<HandoverDossier[]> => {

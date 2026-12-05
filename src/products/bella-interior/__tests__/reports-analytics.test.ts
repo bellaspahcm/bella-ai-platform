@@ -270,3 +270,14 @@ describe('InteriorReportsAnalyticsService', () => {
   });
 });
 
+
+ describe('verified schedule dates', () => {
+  it('does not infer completed projects are on time, and rejects missing/invalid deadlines', async () => {
+    const { classifyProjectSchedule: schedule } = await import('../services/interior-reports-analytics.service');
+    expect(schedule('completed', '2026-12-30', '2026-12-05')).toBe('unknown');
+    expect(schedule('concept_design', null, '2026-12-05')).toBe('unknown');
+    expect(schedule('in_production', '2026-02-30', '2026-12-05')).toBe('unknown');
+    expect(schedule('in_production', '2026-12-04', '2026-12-05')).toBe('delayed');
+    expect(schedule('in_production', '2026-12-05', '2026-12-05')).toBe('on_schedule');
+  });
+});

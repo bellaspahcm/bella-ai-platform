@@ -15,6 +15,22 @@ import {
   LifecycleStep,
 } from '../domain/reports-overview.types';
 
+export type VerifiedScheduleState = 'on_schedule' | 'delayed' | 'unknown';
+
+export function classifyProjectSchedule(
+  status: string,
+  targetDate: string | null | undefined,
+  today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date()),
+): VerifiedScheduleState {
+  if (['completed', 'warranty', 'cancelled'].includes(status)) return 'unknown';
+  if (!targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return 'unknown';
+  const parsed = new Date(`${targetDate}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== targetDate) return 'unknown';
+  return status === 'delayed' || targetDate < today ? 'delayed' : 'on_schedule';
+}
+
 /**
  * BELLA INTERIOR OS — REPORTS & BUSINESS ANALYTICS CANONICAL DOMAIN SERVICE
  * 
@@ -433,7 +449,7 @@ export class InteriorReportsAnalyticsService {
   ): Promise<ReportsOverviewResponse> {
     const client = supabaseClient as unknown as InteriorQueryClient;
     const [projRes, contractRes, milestoneRes, qcRes, warrantyRes] = await Promise.all([
-      client.from<RawInteriorProject & { estimated_budget?: string | number; status?: string }>('interior_projects').select('id, code, name, estimated_budget, status').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
+      client.from<RawInteriorProject & { estimated_budget?: string | number; status?: string }>('interior_projects').select('id, code, name, estimated_budget, status, target_completion_date').eq('tenant_id', tenantId).order('created_at', { ascending: false }),
       client.from<{ id: string; project_id: string; baseline_contract_value: string | number; current_contract_value: string | number; status: string }>('interior_contracts').select('id, project_id, baseline_contract_value, current_contract_value, status').eq('tenant_id', tenantId),
       client.from<{ id: string; contract_id: string; collected_amount: string | number | null }>('interior_payment_milestones').select('id, contract_id, collected_amount').eq('tenant_id', tenantId),
       client.from<{ id: string; project_id: string; severity: string; status: string }>('interior_qc_punch_list_items').select('id, project_id, severity, status').eq('tenant_id', tenantId),
@@ -523,10 +539,11 @@ export class InteriorReportsAnalyticsService {
 
       totalContractValue += contractVal;
       if (cogsVal !== null) totalCogs += cogsVal;
-      const isDelayed = p.status === 'delayed';
+      const scheduleState = classifyProjectSchedule(p.status ?? '', p.target_completion_date);
+      const isDelayed = scheduleState === 'delayed' || p.status === 'delayed';
       const snap = snapshotByProjectId.get(p.id);
       const hasProgress = snap && snap.progressPercent !== null;
-      const isGoodProgress = hasProgress && (snap.progressPercent === 100 || snap.stage === 'handover');
+      const isGoodProgress = scheduleState === 'on_schedule';
 
       return {
         id: p.code || p.id.slice(0, 8),
@@ -647,15 +664,16 @@ export class InteriorReportsAnalyticsService {
           iconBgClass: 'bg-sky-50',
           sparklineType: 'wave',
         },
-        onTimeRate: snapshotResult && snapshotResult.trackedProjectCount > 0
+        onTimeRate: scopedProjects.some((p) => classifyProjectSchedule(p.status ?? '', p.target_completion_date) !== 'unknown')
           ? (() => {
-              const delayedCount = scopedProjects.filter((p) => p.status === 'delayed').length;
-              const rate = Math.round(((scopedProjects.length - delayedCount) / Math.max(1, scopedProjects.length)) * 100);
+              const comparable = scopedProjects.map((p) => classifyProjectSchedule(p.status ?? '', p.target_completion_date)).filter((state) => state !== 'unknown');
+              const delayedCount = comparable.filter((state) => state === 'delayed').length;
+              const rate = Math.round(((comparable.length - delayedCount) / comparable.length) * 100);
               return {
                 rawValue: rate,
                 formattedValue: `${rate}%`,
                 label: 'Tỷ lệ đúng tiến độ',
-                subLabel: `${scopedProjects.length - delayedCount}/${scopedProjects.length} dự án không chậm tiến độ`,
+                subLabel: `${comparable.length - delayedCount}/${comparable.length} dự án còn hạn theo kế hoạch`,
                 subLabelClass: delayedCount === 0 ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold',
                 iconName: 'check-circle',
                 iconClass: 'text-emerald-600',

@@ -28,6 +28,7 @@ import type {
   ProductionOrder,
   SiteInstallationPlan,
 } from '../domain/manufacturing-install/types';
+import type { InteriorProductionOrderSummary } from '../domain/interior-query.types';
 import type {
   SiteDiaryEntry,
   QCPunchListItem,
@@ -147,6 +148,8 @@ export interface IInteriorRepository {
   saveProductionOrder(tenantId: string, order: ProductionOrder): Promise<void>;
   getProductionOrder(tenantId: string, orderId: string): Promise<ProductionOrder | null>;
   listProductionOrders(tenantId: string, projectId?: string): Promise<ProductionOrder[]>;
+  /** Unified readback from legacy Interior tracking and canonical Manufacturing, scoped to one project. */
+  listProductionOrderSummaries?(tenantId: string, projectId: string): Promise<InteriorProductionOrderSummary[]>;
   saveInstallationPlan(tenantId: string, plan: SiteInstallationPlan): Promise<void>;
   getInstallationPlan(tenantId: string, planId: string): Promise<SiteInstallationPlan | null>;
   getInstallationPlanByProject(tenantId: string, projectId: string): Promise<SiteInstallationPlan | null>;
