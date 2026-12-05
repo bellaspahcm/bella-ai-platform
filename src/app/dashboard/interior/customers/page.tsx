@@ -239,6 +239,7 @@ export default function CustomersPage() {
   const [customerSuccessNotice, setCustomerSuccessNotice] = useState<string | null>(null);
   const [canOverrideLeadStage, setCanOverrideLeadStage] = useState(false);
   const [duplicateCandidates, setDuplicateCandidates] = useState<readonly DuplicateCandidatePreview[]>([]);
+  const [duplicateAcknowledgedIds, setDuplicateAcknowledgedIds] = useState<readonly string[]>([]);
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
   const [duplicateCheckError, setDuplicateCheckError] = useState<string | null>(null);
 
@@ -270,6 +271,7 @@ export default function CustomersPage() {
     setNewCustomerNotes('');
     setCustomerError(null);
     setDuplicateCandidates([]);
+    setDuplicateAcknowledgedIds([]);
     setDuplicateCheckError(null);
   };
 
@@ -410,6 +412,7 @@ export default function CustomersPage() {
     }
 
     const controller = new AbortController();
+    setDuplicateAcknowledgedIds([]);
     setIsCheckingDuplicates(true);
     const timer = window.setTimeout(() => {
       void (async () => {
@@ -463,6 +466,10 @@ export default function CustomersPage() {
       setCustomerError('Đang kiểm tra trùng dữ liệu. Vui lòng đợi kết quả rồi lưu lại.');
       return;
     }
+    if (duplicateCheckError) {
+      setCustomerError('Chưa xác minh được dữ liệu trùng. Hãy kết nối lại rồi kiểm tra trước khi lưu.');
+      return;
+    }
     if (!newCustomerName.trim()) {
       setCustomerError('Vui lòng nhập họ và tên khách hàng.');
       return;
@@ -507,6 +514,7 @@ export default function CustomersPage() {
         contactName: newCustomerName.trim(),
         source: newCustomerSource,
         status: newCustomerStatus,
+        duplicateAcknowledgedIds: [...duplicateAcknowledgedIds],
         assignedStaffId: undefined, // Non-UUID manager string safely preserved in notes
       };
 
@@ -521,6 +529,15 @@ export default function CustomersPage() {
       });
 
       const json = await res.json();
+      if (res.status === 409 && json?.error === 'CUSTOMER_DUPLICATE_WARNING') {
+        const candidates = json?.data?.candidates;
+        if (Array.isArray(candidates) && candidates.every(isDuplicateCandidatePreview)) {
+          setDuplicateCandidates(candidates);
+          setDuplicateAcknowledgedIds([]);
+          setCustomerError('Hệ thống vừa xác nhận có hồ sơ tương tự. Đối chiếu danh sách, xác nhận bên dưới rồi bấm lưu lại nếu vẫn cần tạo mới.');
+          return;
+        }
+      }
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Không thể lưu hồ sơ khách hàng. Vui lòng kiểm tra lại kết nối.');
       }
@@ -2148,7 +2165,7 @@ export default function CustomersPage() {
               {duplicateCheckError && !isCheckingDuplicates && (
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-[11px] flex items-start gap-2">
                   <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                  <span>{duplicateCheckError} Vẫn có thể lưu, nhưng hãy kiểm tra hồ sơ hiện có trước.</span>
+                  <span>{duplicateCheckError} Tạm dừng lưu cho đến khi kiểm tra trùng hoạt động trở lại.</span>
                 </div>
               )}
 
@@ -2158,7 +2175,7 @@ export default function CustomersPage() {
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     Có hồ sơ có khả năng trùng tên và/hoặc số điện thoại
                   </div>
-                  <p className="text-[11px] mt-1">Hãy đối chiếu trước khi tạo. Hệ thống chỉ cảnh báo, không tự gộp hoặc chặn lưu.</p>
+                  <p className="text-[11px] mt-1">Hãy đối chiếu trước khi tạo. Hệ thống sẽ kiểm tra lại trên máy chủ khi lưu và không tự gộp hồ sơ.</p>
                   <ul className="mt-2 space-y-1.5">
                     {duplicateCandidates.map((candidate) => (
                       <li key={candidate.id} className="text-[11px] flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/70 dark:bg-slate-900/50 px-2.5 py-1.5">
@@ -2169,6 +2186,17 @@ export default function CustomersPage() {
                       </li>
                     ))}
                   </ul>
+                  <label className="mt-3 flex items-start gap-2 text-[11px] font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={duplicateCandidates.length > 0 && duplicateAcknowledgedIds.length === duplicateCandidates.length
+                        && duplicateCandidates.every((candidate) => duplicateAcknowledgedIds.includes(candidate.id))}
+                      onChange={(event) => setDuplicateAcknowledgedIds(event.target.checked
+                        ? duplicateCandidates.map((candidate) => candidate.id)
+                        : [])}
+                    />
+                    <span>Tôi đã đối chiếu danh sách và vẫn muốn tạo hồ sơ mới.</span>
+                  </label>
                 </div>
               )}
 

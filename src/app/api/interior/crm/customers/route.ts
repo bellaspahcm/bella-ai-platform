@@ -13,8 +13,9 @@ import { SupabaseInteriorRoleAuthorization } from '@/products/bella-interior/lib
 import { SupabaseCustomerRepository } from '@/products/bella-interior/repositories/crm/supabase-customer.repository';
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { Customer360AggregatorService } from '@/products/bella-interior/services/crm/customer-360-aggregator.service';
-import type { CustomerLeadStage, CustomerType, CustomerTier, CustomerProfileStatus } from '@/products/bella-interior/domain/crm/customer.types';
+import type { CustomerLeadStage, CustomerType, CustomerTier, CustomerProfileStatus, CustomerProfile } from '@/products/bella-interior/domain/crm/customer.types';
 import { stripLeadStageTags } from '@/products/bella-interior/domain/crm/lead-stage-tag';
+import { CustomerDuplicateDetectionService } from '@/products/bella-interior/services/crm/customer-duplicate-detection.service';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,6 +108,47 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     notes = notesWithoutStage ? `${notesWithoutStage} | ${stageTag}` : stageTag;
 
     const customerRepo = new SupabaseCustomerRepository(ctx.supabase);
+    const primaryPhone = (body.primaryPhone || body.phone)?.trim() || '';
+    const duplicatePool = await customerRepo.listForDuplicateCheck(ctx.tenantId);
+    const duplicateTarget: CustomerProfile = {
+      id: 'draft-customer-entry',
+      tenantId: ctx.tenantId,
+      code: 'DRAFT',
+      name: body.name.trim(),
+      type: body.type || 'individual',
+      tier: body.tier || 'standard',
+      profileStatus: 'active',
+      primaryPhone: primaryPhone || undefined,
+      createdAt: '',
+      updatedAt: '',
+    };
+    const duplicateCandidates = CustomerDuplicateDetectionService.findPotentialMatches(duplicateTarget, duplicatePool)
+      .slice(0, 5)
+      .map((match) => {
+        const candidate = duplicatePool.find((profile) => profile.id === match.candidateCustomerId);
+        return {
+          id: match.candidateCustomerId,
+          name: candidate?.name ?? 'Khách hàng hiện có',
+          code: candidate?.code ?? '',
+          matchScore: match.matchScore,
+          matchedCriteria: match.matchedCriteria,
+        };
+      });
+    const acknowledgedValue: unknown = body.duplicateAcknowledgedIds;
+    const acknowledgedIds = Array.isArray(acknowledgedValue)
+      ? acknowledgedValue.filter((value: unknown): value is string => typeof value === 'string')
+      : [];
+    const expectedIds = duplicateCandidates.map((candidate) => candidate.id).sort();
+    const actualIds = [...new Set(acknowledgedIds)].sort();
+    if (duplicateCandidates.length > 0
+      && (expectedIds.length !== actualIds.length || expectedIds.some((id, index) => id !== actualIds[index]))) {
+      return NextResponse.json({
+        success: false,
+        error: 'CUSTOMER_DUPLICATE_WARNING',
+        data: { candidates: duplicateCandidates },
+      }, { status: 409, headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    }
+
     const customer = await customerRepo.create(ctx.tenantId, {
       code: body.code,
       name: body.name.trim(),
@@ -114,7 +156,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       taxCode: body.taxCode?.trim() || undefined,
       type: body.type || 'individual',
       tier: body.tier || 'standard',
-      primaryPhone: (body.primaryPhone || body.phone)?.trim() || undefined,
+      primaryPhone: primaryPhone || undefined,
       primaryEmail: (body.primaryEmail || body.email)?.trim() || undefined,
       notes,
       leadStage,

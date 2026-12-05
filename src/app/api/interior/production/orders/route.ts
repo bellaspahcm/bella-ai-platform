@@ -23,11 +23,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     }, { status: 400 });
   }
 
-  const effectiveProjectId = projectResult.ok ? projectResult.projectId : undefined;
+  if (!projectResult.ok) {
+    return NextResponse.json({ success: false, error: projectResult.error }, { status: 404 });
+  }
+  const effectiveProjectId = projectResult.projectId;
 
   try {
     const repo = new SupabaseInteriorRepository(ctx.supabase as unknown as SupabaseClient);
-    const orders = await repo.listProductionOrders(ctx.tenantId, effectiveProjectId);
+    const orders = effectiveProjectId
+      ? await repo.listProductionOrderSummaries(ctx.tenantId, effectiveProjectId)
+      : await repo.listProductionOrders(ctx.tenantId);
 
     return NextResponse.json(
       {

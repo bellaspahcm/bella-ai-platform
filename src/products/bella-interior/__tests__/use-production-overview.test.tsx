@@ -47,7 +47,7 @@ describe('production refresh lifecycle', () => {
     const { result, unmount } = renderHook(() => useProductionOverview());
     await act(async () => {});
     expect(result.current.data?.realtimeScope.projectId).toBe('project-a');
-    expect(channel.on).toHaveBeenCalledTimes(4);
+    expect(channel.on).toHaveBeenCalledTimes(8);
     for (const call of channel.on.mock.calls) expect(call[1]).toMatchObject({ schema: 'public', filter: 'tenant_id=eq.tenant-a' });
     act(() => { reportStatus('SUBSCRIBED'); invalidations[0](); invalidations[1](); });
     await act(async () => { jest.advanceTimersByTime(250); });

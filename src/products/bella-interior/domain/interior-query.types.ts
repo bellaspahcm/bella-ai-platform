@@ -90,6 +90,18 @@ export interface RawInteriorProductionOrderItem {
   current_stage: string | null;
 }
 
+/** Small cross-source read model for project-scoped Interior and Manufacturing orders. */
+export interface InteriorProductionOrderSummary {
+  readonly id: string;
+  readonly projectId: string;
+  readonly orderNumber: string;
+  readonly status: string;
+  readonly scheduledCompletionDate: string | null;
+  readonly createdAt: string | null;
+  readonly mode: string | null;
+  readonly sourceKind: 'interior' | 'manufacturing';
+}
+
 export interface InteriorQueryChain<T> extends PromiseLike<{ data: T[] | null; error: unknown }> {
   select(columns?: string): InteriorQueryChain<T>;
   order(column: string, options?: { ascending?: boolean }): InteriorQueryChain<T>;

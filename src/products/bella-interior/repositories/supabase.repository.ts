@@ -69,6 +69,8 @@ import type {
 } from '../domain/commercial-costing/boq-version-diff.types';
 import { ensureUuid, isUuid } from '../lib/uuid-helper';
 import { interiorRbacRpcClient, isInteriorRbacRecord } from '../lib/rbac-api';
+import { readManufacturingInteriorOrders } from '../lib/manufacturing-order-readback';
+import type { InteriorProductionOrderSummary } from '../domain/interior-query.types';
 
 // ---------------------------------------------------------------------------
 // Row types (DB columns → TS)
@@ -2337,6 +2339,39 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
       orders.push(mapRowToProductionOrder(row, items));
     }
     return orders;
+  }
+
+  async listProductionOrderSummaries(tenantId: string, projectId: string): Promise<InteriorProductionOrderSummary[]> {
+    const legacyOrders = await this.listProductionOrders(tenantId, projectId);
+    const manufacturing = await readManufacturingInteriorOrders(this.supabase, tenantId, projectId);
+    if (!manufacturing.available) throw new Error('MANUFACTURING_ORDER_READBACK_UNAVAILABLE');
+    const legacy: InteriorProductionOrderSummary[] = legacyOrders.map((order) => ({
+      id: order.id,
+      projectId: order.projectId,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      scheduledCompletionDate: order.scheduledCompletionDate || null,
+      createdAt: null,
+      mode: order.mode,
+      sourceKind: 'interior',
+    }));
+    const canonical: InteriorProductionOrderSummary[] = manufacturing.orders.map((order) => ({
+      id: order.id,
+      projectId,
+      orderNumber: order.order_number ?? order.id,
+      status: order.status ?? 'unknown',
+      scheduledCompletionDate: order.scheduled_completion_date ?? null,
+      createdAt: order.created_at ?? null,
+      mode: 'manufacturing',
+      sourceKind: 'manufacturing',
+    }));
+    const seen = new Set<string>();
+    for (const order of [...legacy, ...canonical]) {
+      if (seen.has(order.id)) throw new Error('INTERIOR_PRODUCTION_IDENTITY_CONFLICT');
+      if (order.projectId !== projectId) throw new Error('INTERIOR_PRODUCTION_SCOPE_MISMATCH');
+      seen.add(order.id);
+    }
+    return [...legacy, ...canonical].sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.id.localeCompare(b.id));
   }
 
   async saveInstallationPlan(tenantId: string, plan: SiteInstallationPlan): Promise<void> {

@@ -132,6 +132,7 @@ export class InteriorProductionAnalyticsService {
     }
     if (activeProject) {
       const manufacturing = await readManufacturingInteriorOrders(supabaseClient, tenantId, activeProject.id);
+      if (!manufacturing.available) throw new Error('MANUFACTURING_ORDER_READBACK_UNAVAILABLE');
       if (manufacturing.orders.some(order => orders.some(existing => existing.id === order.id))) throw new Error('INTERIOR_PRODUCTION_IDENTITY_CONFLICT');
       orders.push(...manufacturing.orders);
       items.push(...manufacturing.items);
