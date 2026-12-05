@@ -38,6 +38,9 @@ const PRODUCTION_MIGRATION_VERSION_ALIASES = new Map([
   // Production recorded the PR #656 lead-history migration under this version;
   // normalized SQL was verified against the canonical migration in Git.
   ['20261204220316', '20261204154824'],
+  // Production recorded the PR #658 warranty-issuance read migration under this
+  // version; normalized SQL was verified against the canonical migration in Git.
+  ['20261205064158', '20261205100000'],
 ]);
 
 function assertProductionTarget(connectionString) {
