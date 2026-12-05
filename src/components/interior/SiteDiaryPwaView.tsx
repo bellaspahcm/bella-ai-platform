@@ -141,8 +141,9 @@ interface InstallationPlanItem {
 interface ProductionOrderSummary {
   id: string;
   orderNumber: string;
-  mode: string;
+  mode?: string | null;
   status: string;
+  sourceKind?: 'interior' | 'manufacturing';
   workshopManagerName?: string;
   scheduledStartDate?: string;
   scheduledCompletionDate?: string;
@@ -389,6 +390,7 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
   const [isLoadingPlans, setIsLoadingPlans] = useState<boolean>(false);
 
   const [productionOrders, setProductionOrders] = useState<ProductionOrderSummary[]>([]);
+  const [productionReadError, setProductionReadError] = useState<string | null>(null);
   const [isLoadingProduction, setIsLoadingProduction] = useState<boolean>(false);
 
   const [warrantyCerts, setWarrantyCerts] = useState<WarrantyCertificateSummary[]>([]);
@@ -665,17 +667,20 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
     }
     try {
       setIsLoadingProduction(true);
+      setProductionReadError(null);
       const res = await fetch(`/api/interior/production/orders?projectId=${encodeURIComponent(projId)}`, {
         cache: 'no-store',
       });
       if (res.ok) {
         const json = (await res.json()) as { success?: boolean; data?: { orders?: ProductionOrderSummary[] } };
-        setProductionOrders(json.success && Array.isArray(json.data?.orders) ? json.data.orders : []);
+        if (!json.success || !Array.isArray(json.data?.orders)) throw new Error('INVALID_PRODUCTION_READBACK');
+        setProductionOrders(json.data.orders);
       } else {
-        setProductionOrders([]);
+        throw new Error('PRODUCTION_READ_FAILED');
       }
     } catch {
       setProductionOrders([]);
+      setProductionReadError('Không thể tải lệnh sản xuất. Vui lòng tải lại để kiểm tra.');
     } finally {
       setIsLoadingProduction(false);
     }
@@ -1996,7 +2001,7 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
               <span>🏭</span> Lệnh Sản Xuất Xưởng
             </h2>
             <Link
-              href="/dashboard/interior/production"
+              href={`/dashboard/interior/production?projectId=${encodeURIComponent(selectedProjectId)}`}
               className="text-xs font-semibold text-emerald-700 dark:text-amber-400 hover:underline"
             >
               Mở trang Xưởng →
@@ -2004,6 +2009,8 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
           </div>
           {isLoadingProduction ? (
             <p className="text-xs text-slate-500 py-4 text-center">Đang tải lệnh sản xuất...</p>
+          ) : productionReadError ? (
+            <p role="alert" className="text-xs text-red-600 py-4 text-center">{productionReadError}</p>
           ) : productionOrders.length === 0 ? (
             <p className="text-xs text-slate-500 py-4 text-center">Chưa có lệnh sản xuất nào cho dự án này.</p>
           ) : (
@@ -2020,7 +2027,7 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
-                    <span>Hình thức: {order.mode === 'outsource' ? 'Gia công ngoài' : 'Xưởng nội bộ'}</span>
+                    <span>{order.sourceKind === 'manufacturing' ? 'Nguồn: Manufacturing OS' : `Hình thức: ${order.mode === 'outsource' ? 'Gia công ngoài' : 'Xưởng nội bộ'}`}</span>
                     {order.workshopManagerName && <span>Quản đốc: {order.workshopManagerName}</span>}
                     {order.scheduledCompletionDate && <span>Hạn xong: {order.scheduledCompletionDate}</span>}
                   </div>

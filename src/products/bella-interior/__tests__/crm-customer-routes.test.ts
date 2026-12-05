@@ -69,6 +69,7 @@ describe('Interior CRM Customer API Routes', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    CustomerRepoMock.prototype.listForDuplicateCheck = jest.fn().mockResolvedValue([]);
     const historyQuery = {
       eq: jest.fn().mockReturnThis(),
       order: jest.fn().mockResolvedValue({ data: [], error: null }),
@@ -154,6 +155,25 @@ describe('Interior CRM Customer API Routes', () => {
   });
 
   describe('POST /api/interior/crm/customers', () => {
+    it('warns before duplicate creation and accepts only the acknowledged current candidates', async () => {
+      const existing = { id: 'existing', tenantId: TENANT_ID, code: 'KH-OLD', name: 'Tran Thi B', primaryPhone: '0912345678', type: 'individual', tier: 'standard', profileStatus: 'active', createdAt: '', updatedAt: '' };
+      CustomerRepoMock.prototype.listForDuplicateCheck = jest.fn().mockResolvedValue([existing]);
+      CustomerRepoMock.prototype.create = jest.fn().mockResolvedValue({ ...existing, id: 'created' });
+      const request = (ids: string[]) => new NextRequest('https://bella.example/api/interior/crm/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: existing.name, primaryPhone: existing.primaryPhone, duplicateAcknowledgedIds: ids }) });
+      expect((await createCustomer(request([]))).status).toBe(409);
+      expect(CustomerRepoMock.prototype.create).not.toHaveBeenCalled();
+      expect((await createCustomer(request(['wrong']))).status).toBe(409);
+      expect((await createCustomer(request(['existing']))).status).toBe(201);
+    });
+
+    it('does not save if duplicate verification fails', async () => {
+      CustomerRepoMock.prototype.listForDuplicateCheck = jest.fn().mockRejectedValue(new Error('source unavailable'));
+      CustomerRepoMock.prototype.create = jest.fn();
+      const req = new NextRequest('https://bella.example/api/interior/crm/customers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Test', primaryPhone: '0912345678' }) });
+      expect((await createCustomer(req)).status).toBe(500);
+      expect(CustomerRepoMock.prototype.create).not.toHaveBeenCalled();
+    });
+
     it('returns 201 with created customer on valid input', async () => {
       const mockCreate = jest.fn().mockResolvedValue({
         id: 'new-cust-1',

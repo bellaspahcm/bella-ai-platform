@@ -358,7 +358,9 @@ export class Customer360AggregatorService {
 
       // Execution: Production Orders
       try {
-        const productionOrders = await this.interiorRepo.listProductionOrders(tenantId, project.id);
+        const productionOrders = this.interiorRepo.listProductionOrderSummaries
+          ? await this.interiorRepo.listProductionOrderSummaries(tenantId, project.id)
+          : await this.interiorRepo.listProductionOrders(tenantId, project.id);
         for (const po of productionOrders) {
           productionOrderSummaries.push({
             id: po.id,
@@ -366,7 +368,7 @@ export class Customer360AggregatorService {
             projectName: project.name,
             orderNumber: po.orderNumber,
             status: po.status,
-            scheduledCompletionDate: po.scheduledCompletionDate,
+            scheduledCompletionDate: po.scheduledCompletionDate ?? undefined,
           });
         }
       } catch {

@@ -20,13 +20,15 @@ export async function readManufacturingInteriorOrders(client: SupabaseClient<Dat
       previous=row.id;
       orders.push({ id: row.id, manufacturing_order_id: row.id, tenant_id: tenantId, project_id: projectId, order_number: row.order_number, status: row.status,
         created_at: typeof row.created_at === 'string' ? row.created_at : null, created_by_name: typeof row.created_by_name === 'string' ? row.created_by_name : null,
-        completed_at: typeof row.completed_at === 'string' ? row.completed_at : null });
+        completed_at: typeof row.completed_at === 'string' ? row.completed_at : null,
+        scheduled_completion_date: typeof row.scheduled_completion_date === 'string' ? row.scheduled_completion_date : null });
     }
     for (const row of data.items) {
       if (!isInteriorRbacRecord(row) || !validInteriorUuid(row.id) || row.tenant_id !== tenantId || typeof row.production_order_id !== 'string' || !ids.has(row.production_order_id)) throw new Error('MANUFACTURING_ITEM_SCOPE_MISMATCH');
       items.push({ id: row.id, tenant_id: tenantId, production_order_id: row.production_order_id,
         room_zone_name: typeof row.room_zone_name === 'string' ? row.room_zone_name : null,
-        item_name: typeof row.item_name === 'string' ? row.item_name : null, current_stage: null });
+        item_name: typeof row.item_name === 'string' ? row.item_name : null,
+        current_stage: typeof row.current_stage === 'string' ? row.current_stage : null });
     }
     if (data.orders.length < 250) return { orders, items, available: true };
     afterId = orders[orders.length-1].id;

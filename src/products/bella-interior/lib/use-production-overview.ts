@@ -160,6 +160,10 @@ export function useProductionOverview() {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_production_order_items', filter: `tenant_id=eq.${tenantId}` }, invalidate)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_production_invalidations', filter: `tenant_id=eq.${tenantId}` }, invalidate)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'interior_projects', filter: `tenant_id=eq.${tenantId}` }, invalidate)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'manufacturing_production_orders', filter: `tenant_id=eq.${tenantId}` }, invalidate)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'manufacturing_production_order_lines', filter: `tenant_id=eq.${tenantId}` }, invalidate)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'manufacturing_material_requirements', filter: `tenant_id=eq.${tenantId}` }, invalidate)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'manufacturing_interior_releases', filter: `tenant_id=eq.${tenantId}` }, invalidate)
         .subscribe(status => {
           if (!active) return;
           if (status === 'SUBSCRIBED') { setConnection('live'); invalidate(); }

@@ -2,7 +2,6 @@ import type { IInteriorRepository } from '../repositories/interior-repository.in
 import type { InteriorProject } from '../domain/design-specification/types';
 import type { InteriorContract, InteriorQuotation } from '../domain/commercial-costing/types';
 import type { PaymentTransaction } from '../domain/commercial-costing/contract.types';
-import type { ProductionOrder } from '../domain/manufacturing-install/types';
 import type {
   HandoverDossier,
   QCPunchListItem,
@@ -24,7 +23,7 @@ export interface ProjectProgressInput {
   readonly quotations: readonly InteriorQuotation[];
   readonly contracts: readonly InteriorContract[];
   readonly payments: readonly PaymentTransaction[];
-  readonly productionOrders: readonly ProductionOrder[];
+  readonly productionOrders: readonly { readonly status: string }[];
   readonly siteDiaries: readonly SiteDiaryEntry[];
   readonly punchList: readonly QCPunchListItem[];
   readonly handovers: readonly HandoverDossier[];
@@ -337,42 +336,38 @@ export class InteriorProjectProgressAggregatorService {
       : allProjects;
 
     const designSummaries = repo.listDesignRevisionPortfolioSummaries
-      ? await repo
-          .listDesignRevisionPortfolioSummaries(
-            tenantId,
-            targetProjects.map((p) => p.id),
-          )
-          .catch(() => [])
+      ? await repo.listDesignRevisionPortfolioSummaries(tenantId, targetProjects.map((p) => p.id))
       : [];
     const designMap = new Map(designSummaries.map((item) => [item.projectId, item]));
 
     const snapshots = await Promise.all(
       targetProjects.map(async (project) => {
-        const [quotations, contracts, productionOrders, siteDiaries, punchList, handovers, certs, tickets] =
+        const [quotations, contracts, productionOrderEvidence, siteDiaries, punchList, handovers, certs, tickets] =
           await Promise.all([
-            repo.listQuotationsByProject(tenantId, project.id).catch(() => []),
-            repo.listContractsByProject(tenantId, project.id).catch(() => []),
-            typeof repo.listProductionOrders === 'function'
-              ? repo.listProductionOrders(tenantId, project.id).catch(() => [])
-              : Promise.resolve([]),
-            repo.listSiteDiaries(tenantId, project.id).catch(() => []),
-            repo.listPunchListItems(tenantId, project.id).catch(() => []),
+            repo.listQuotationsByProject(tenantId, project.id),
+            repo.listContractsByProject(tenantId, project.id),
+            repo.listProductionOrderSummaries
+              ? repo.listProductionOrderSummaries(tenantId, project.id).then((rows) => rows.map(({ status }) => ({ status })))
+              : repo.listProductionOrders(tenantId, project.id).then((rows) => rows.map(({ status }) => ({ status }))),
+            repo.listSiteDiaries(tenantId, project.id),
+            repo.listPunchListItems(tenantId, project.id),
             typeof repo.listHandoverDossiers === 'function'
-              ? repo.listHandoverDossiers(tenantId, project.id).catch(() => [])
+              ? repo.listHandoverDossiers(tenantId, project.id)
               : repo
                   .getHandoverDossier(tenantId, project.id)
-                  .then((d) => (d ? [d] : []))
-                  .catch(() => []),
+                  .then((d) => (d ? [d] : [])),
             typeof repo.listWarrantyCertificates === 'function'
-              ? repo.listWarrantyCertificates(tenantId, project.id).catch(() => [])
+              ? repo.listWarrantyCertificates(tenantId, project.id)
               : Promise.resolve([]),
-            repo.listWarrantyTickets(tenantId, project.id).catch(() => []),
+            repo.listWarrantyTickets(tenantId, project.id),
           ]);
+
+        const productionOrders = productionOrderEvidence.map((row) => ({ status: row.status }));
 
         const payments = includeFinancials
           ? (
               await Promise.all(
-                contracts.map((c) => repo.listPaymentTransactions(tenantId, c.id).catch(() => [])),
+                contracts.map((c) => repo.listPaymentTransactions(tenantId, c.id)),
               )
             ).flat()
           : [];
