@@ -17,6 +17,8 @@ import type {
   InteriorDesignRevisionPortfolioSummary,
 } from '../repositories/interior-repository.interface';
 import type { HandoverDossier } from '../domain/delivery-aftercare/types';
+import { InteriorProjectProgressAggregatorService } from './interior-project-progress-aggregator.service';
+import type { ProjectAnalyticalSnapshot } from '../domain/project-progress.types';
 import type {
   PortfolioOverviewResponse,
   PortfolioProjectItem,
@@ -366,12 +368,14 @@ export class InteriorPortfolioAnalyticsService {
     let completedCount = 0;
     let inProgressCount = 0;
 
+    const perProjectSnapshots: ProjectAnalyticalSnapshot[] = [];
+
     const [portfolioDesignSummaryRows, perProjectFetched] = await Promise.all([
       repo.listDesignRevisionPortfolioSummaries
         ? repo.listDesignRevisionPortfolioSummaries(tenantId, rawProjects.map((project) => project.id)).catch(() => null)
         : Promise.resolve(null),
       Promise.all(rawProjects.map(async (project) => {
-        const [contractsWithPayments, quotations, punchList, diaries, handovers, warranty] = await Promise.all([
+        const [contractsWithPayments, quotations, productionOrders, punchList, diaries, handovers, warranty] = await Promise.all([
           repo.listContractsByProject(tenantId, project.id).then(async (contracts) => {
             const paymentsByContract = await Promise.all(
               contracts.map((c) => repo.listPaymentTransactions(tenantId, c.id))
@@ -379,6 +383,9 @@ export class InteriorPortfolioAnalyticsService {
             return { contracts, paymentsByContract };
           }),
           repo.listQuotationsByProject(tenantId, project.id).catch(() => []),
+          typeof repo.listProductionOrders === 'function'
+            ? repo.listProductionOrders(tenantId, project.id).catch(() => [])
+            : Promise.resolve([]),
           repo.listPunchListItems(tenantId, project.id),
           repo.listSiteDiaries(tenantId, project.id),
           (async (): Promise<HandoverDossier[]> => {
@@ -412,6 +419,7 @@ export class InteriorPortfolioAnalyticsService {
           contracts: contractsWithPayments.contracts,
           paymentsByContract: contractsWithPayments.paymentsByContract,
           quotations,
+          productionOrders,
           punchList,
           diaries,
           handovers,
@@ -425,7 +433,7 @@ export class InteriorPortfolioAnalyticsService {
     );
 
     for (const fetched of perProjectFetched) {
-      const { project, contracts, paymentsByContract, quotations, punchList, diaries, handovers, certsCount, tickets } = fetched;
+      const { project, contracts, paymentsByContract, quotations, productionOrders, punchList, diaries, handovers, certsCount, tickets } = fetched;
       const designProjectSummary = portfolioDesignSummariesByProject.get(project.id);
       const designRevisionSummaries = designProjectSummary?.canReadDesign ? designProjectSummary.revisions : null;
       const approvedRevisions = designRevisionSummaries?.filter((revision) => revision.status === 'approved') ?? null;
@@ -508,25 +516,24 @@ export class InteriorPortfolioAnalyticsService {
         }
       }
 
-      // Stage & Progress Derivation
-      let stage: ProjectStage = 'design';
-      let stageLabel = 'Thiết kế';
-      let stageBadgeClass = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800';
-      const progressPercent: number | null = null;
+      // Stage & Progress Derivation via canonical Intermediate Progress Aggregator
+      const projectSnapshot = InteriorProjectProgressAggregatorService.computeProjectSnapshot({
+        project,
+        approvedDesignRevisions: approvedRevisions?.length ?? 0,
+        totalDesignRevisions: designRevisionSummaries?.length ?? 0,
+        quotations,
+        contracts,
+        payments: paymentsByContract.flat(),
+        productionOrders,
+        siteDiaries: diaries,
+        punchList,
+        handovers,
+        warrantyCertificatesCount: certsCount,
+        warrantyTickets: tickets,
+      });
+      perProjectSnapshots.push(projectSnapshot);
 
-      if (project.status === 'in_production') {
-        stage = 'production';
-        stageLabel = 'Sản xuất';
-        stageBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
-      } else if (project.status === 'installing') {
-        stage = 'installation';
-        stageLabel = 'Lắp đặt';
-        stageBadgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800';
-      } else if (project.status === 'handover' || project.status === 'completed' || project.status === 'warranty') {
-        stage = 'handover';
-        stageLabel = project.status === 'completed' ? 'Hoàn thành' : project.status === 'warranty' ? 'Bảo hành' : 'Bàn giao';
-        stageBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
-      }
+      const { stage, stageLabel, stageBadgeClass, progressPercent } = projectSnapshot;
 
       // Schedule & Risk Evaluation
       const targetDateStr = project.targetCompletionDate;
@@ -648,15 +655,25 @@ export class InteriorPortfolioAnalyticsService {
     };
 
     const totalPortfolioProjects = portfolioProjects.length;
+    const trackedProgressValues = portfolioProjects
+      .map((p) => p.progressPercent)
+      .filter((value): value is number => value !== null);
+    const overallProgressPercent = trackedProgressValues.length > 0
+      ? Math.round(trackedProgressValues.reduce((sum, value) => sum + value, 0) / trackedProgressValues.length)
+      : null;
 
     const progressOverview: ProgressOverviewSummary = {
-      overallProgressPercent: null,
-      onTrackPercent: null,
+      overallProgressPercent,
+      onTrackPercent: hasPortfolio && trackedProgressValues.length > 0
+        ? Math.max(0, Math.round(((totalPortfolioProjects - delayedRiskCount - completedCount) / totalPortfolioProjects) * 100))
+        : null,
       delayedPercent: hasPortfolio ? Math.round((delayedRiskCount / totalPortfolioProjects) * 100) : null,
       completedPercent: hasPortfolio ? Math.round((completedCount / totalPortfolioProjects) * 100) : null,
       specialAttentionCount: delayedRiskCount,
       specialAttentionNote: delayedRiskCount > 0
         ? `Có ${delayedRiskCount} dự án cần theo dõi đặc biệt`
+        : trackedProgressValues.length > 0
+        ? 'Tiến độ các dự án đang được theo dõi từ cột mốc thực tế'
         : 'Chưa có đủ dữ liệu tiến độ thực tế để kết luận rủi ro',
     };
 
@@ -679,7 +696,7 @@ export class InteriorPortfolioAnalyticsService {
       averageMarginNote: 'Chưa đủ dữ liệu chi phí thực tế để tính lợi nhuận',
     };
 
-    const businessChainProgress = this.computeBusinessChainProgress(portfolioProjects);
+    const businessChainProgress = this.computeBusinessChainProgress(portfolioProjects, perProjectSnapshots);
 
     const commercialAnalytics: CommercialAnalyticsSummary = {
       quotationCount: totalQuotationCount,
@@ -724,26 +741,44 @@ export class InteriorPortfolioAnalyticsService {
   }
 
   /**
-   * Reports availability of multi-period business chain progress across the 4 key stages:
-   * 1. Thiết kế (Design & 3D Render)
-   * 2. Thương mại (Commercial & BOQ Estimation)
-   * 3. Sản xuất (Workshop Manufacturing)
-   * 4. Bàn giao (Site Installation & Handover)
-   *
-   * Project status alone does not contain measured stage completion, so percentages remain unknown.
+   * Reports multi-period business chain progress across the 4 key stages
+   * computed from persisted project snapshots (no fake fallback values).
    */
-  public computeBusinessChainProgress(_projects: PortfolioProjectItem[]): BusinessChainProgressOverview {
+  public computeBusinessChainProgress(
+    projects: PortfolioProjectItem[],
+    snapshots?: ProjectAnalyticalSnapshot[],
+  ): BusinessChainProgressOverview {
+    const trackedSnapshots = (snapshots ?? []).filter((s) => s.progressPercent !== null);
+    const stageAvg = (key: 'design' | 'commercial' | 'production' | 'handover'): number | null => {
+      if (trackedSnapshots.length === 0) return null;
+      const sum = trackedSnapshots.reduce((acc, s) => {
+        const milestone = s.milestones.find((m) => m.key === key);
+        return acc + (milestone ? Math.round((milestone.earnedPercent / milestone.weightPercent) * 100) : 0);
+      }, 0);
+      return Math.round(sum / trackedSnapshots.length);
+    };
+
+    const overallAvg = trackedSnapshots.length > 0
+      ? Math.round(
+          trackedSnapshots.reduce((acc, s) => acc + (s.progressPercent ?? 0), 0) /
+            trackedSnapshots.length,
+        )
+      : null;
+
+    const hasTrackedData = trackedSnapshots.length > 0;
     const makePeriod = (periodKey: BusinessChainPeriodKey, periodLabel: string) => ({
       periodKey,
       periodLabel,
       stages: [
-        { key: 'design' as const, label: 'Thiết kế', percent: null },
-        { key: 'commercial' as const, label: 'Thương mại', percent: null },
-        { key: 'production' as const, label: 'Sản xuất', percent: null },
-        { key: 'handover' as const, label: 'Bàn giao', percent: null },
+        { key: 'design' as const, label: 'Thiết kế', percent: stageAvg('design') },
+        { key: 'commercial' as const, label: 'Thương mại', percent: stageAvg('commercial') },
+        { key: 'production' as const, label: 'Sản xuất', percent: stageAvg('production') },
+        { key: 'handover' as const, label: 'Bàn giao', percent: stageAvg('handover') },
       ],
-      overallPercent: null,
-      statusLabel: 'Chưa có dữ liệu tiến độ thực tế theo công đoạn',
+      overallPercent: overallAvg,
+      statusLabel: hasTrackedData
+        ? `Tổng hợp từ ${trackedSnapshots.length} dự án có dữ liệu cột mốc`
+        : 'Chưa có dữ liệu tiến độ thực tế theo công đoạn',
     });
 
     return {
