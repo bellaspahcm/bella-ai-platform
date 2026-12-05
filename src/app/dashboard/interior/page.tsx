@@ -60,16 +60,16 @@ interface MockProject {
   status: 'design' | 'production' | 'installation' | 'handover';
   statusLabel: string;
   statusColor: string;
-  contractValue: number;
-  grossMarginPercent: number;
+  contractValue: number | null;
+  grossMarginPercent: number | null;
   approvedRevisionNumber: number | null;
   approvedRevisionIsActive: boolean | null;
   designRevisionDataStatus: 'available' | 'none' | 'unavailable';
   technicalDrawingAssetCount: number | null;
   leadArchitect: string;
-  progressPercent: number;
+  progressPercent: number | null;
   nextAction: string;
-  imageUrl: string;
+  imageUrl: string | null;
   architectAvatar: string;
   roomsCount: number | null;
 }
@@ -134,9 +134,9 @@ export default function InteriorDashboardPage() {
           setPortfolioData(overview);
 
           if (overview.projects && Array.isArray(overview.projects)) {
-            const mapped: MockProject[] = overview.projects.map((p, idx) => ({
-              id: p.id || `proj-${idx + 1}`,
-              code: p.code || `INT-${idx + 1}`,
+            const mapped: MockProject[] = overview.projects.map((p) => ({
+              id: p.id,
+              code: p.code,
               name: p.name,
               customerName: p.customerName,
               projectType: p.customerSegment || 'Nội thất cao cấp',
@@ -144,7 +144,7 @@ export default function InteriorDashboardPage() {
               statusLabel: p.stageLabel,
               statusColor: p.stageBadgeClass || 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-400 dark:border-blue-800/40',
               contractValue: p.contractValue,
-              grossMarginPercent: p.grossMarginPercent || 0,
+              grossMarginPercent: p.grossMarginPercent,
               approvedRevisionNumber: p.approvedRevisionNumber ?? null,
               approvedRevisionIsActive: p.approvedRevisionIsActive ?? null,
               designRevisionDataStatus: p.designRevisionDataStatus ?? 'unavailable',
@@ -152,7 +152,7 @@ export default function InteriorDashboardPage() {
               leadArchitect: p.leadArchitect,
               progressPercent: p.progressPercent,
               nextAction: p.nextAction,
-              imageUrl: p.imageUrl || 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
+              imageUrl: p.imageUrl,
               architectAvatar: p.leadArchitect.slice(0, 1) || 'A',
               roomsCount: null,
             }));
@@ -252,7 +252,8 @@ export default function InteriorDashboardPage() {
     projectPage * PROJECT_PAGE_SIZE
   );
 
-  const formatCurrency = (val: number) => {
+  const formatCurrency = (val: number | null) => {
+    if (val === null) return 'Chưa có dữ liệu hợp đồng';
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(val);
   };
 
@@ -652,28 +653,28 @@ export default function InteriorDashboardPage() {
               {
                 key: 'design',
                 label: 'Thiết kế',
-                pct: currentPeriodData.stages.find((s) => s.key === 'design')?.percent ?? 0,
+                pct: currentPeriodData.stages.find((s) => s.key === 'design')?.percent ?? null,
                 icon: Layers,
                 color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-400',
               },
               {
                 key: 'commercial',
                 label: 'Thương mại',
-                pct: currentPeriodData.stages.find((s) => s.key === 'commercial')?.percent ?? 0,
+                pct: currentPeriodData.stages.find((s) => s.key === 'commercial')?.percent ?? null,
                 icon: FileText,
                 color: 'text-purple-600 bg-purple-50 dark:bg-purple-950/60 dark:text-purple-400',
               },
               {
                 key: 'production',
                 label: 'Sản xuất',
-                pct: currentPeriodData.stages.find((s) => s.key === 'production')?.percent ?? 0,
+                pct: currentPeriodData.stages.find((s) => s.key === 'production')?.percent ?? null,
                 icon: Wrench,
                 color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400',
               },
               {
                 key: 'handover',
                 label: 'Bàn giao',
-                pct: currentPeriodData.stages.find((s) => s.key === 'handover')?.percent ?? 0,
+                pct: currentPeriodData.stages.find((s) => s.key === 'handover')?.percent ?? null,
                 icon: Award,
                 color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 dark:text-emerald-400',
               },
@@ -689,7 +690,7 @@ export default function InteriorDashboardPage() {
                       {step.label}
                     </p>
                     <p className="text-xs font-bold text-slate-900 dark:text-white">
-                      {step.pct}%
+                      {step.pct === null ? 'Chưa có dữ liệu' : `${step.pct}%`}
                     </p>
                   </div>
                 </div>
@@ -703,13 +704,13 @@ export default function InteriorDashboardPage() {
               <span className="text-slate-700 dark:text-slate-300">Tiến độ tổng thể dự án</span>
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                 <Check className="w-3.5 h-3.5" />
-                {currentPeriodData.statusLabel} · {currentPeriodData.overallPercent}%
+                {currentPeriodData.statusLabel} · {currentPeriodData.overallPercent === null ? 'Chưa có dữ liệu' : `${currentPeriodData.overallPercent}%`}
               </span>
             </div>
             <div className="h-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-blue-600 to-[#1B365D] dark:to-blue-400 rounded-full transition-all duration-500"
-                style={{ width: `${currentPeriodData.overallPercent}%` }}
+                style={{ width: `${currentPeriodData.overallPercent ?? 0}%` }}
               />
             </div>
           </div>
@@ -820,12 +821,12 @@ export default function InteriorDashboardPage() {
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     <div className="space-y-1 w-24">
                       <div className="flex justify-between text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                        <span>{project.progressPercent}%</span>
+                        <span>{project.progressPercent === null ? 'Chưa có dữ liệu' : `${project.progressPercent}%`}</span>
                       </div>
                       <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-blue-600 rounded-full"
-                          style={{ width: `${project.progressPercent}%` }}
+                          style={{ width: `${project.progressPercent ?? 0}%` }}
                         />
                       </div>
                     </div>
@@ -861,8 +862,8 @@ export default function InteriorDashboardPage() {
                   <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">
                     {formatCurrency(project.contractValue)}
                   </td>
-                  <td className="py-3.5 px-4 font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                    {project.grossMarginPercent}%
+                  <td className="py-3.5 px-4 font-bold text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                    {project.grossMarginPercent === null ? 'Chưa đủ dữ liệu' : `${project.grossMarginPercent}%`}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     <button
@@ -1046,7 +1047,7 @@ export default function InteriorDashboardPage() {
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
                   <span className="text-[11px] text-slate-500 font-medium">Lợi nhuận gộp</span>
                   <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                    {selectedWorkspaceProject.grossMarginPercent}%
+                    {selectedWorkspaceProject.grossMarginPercent === null ? 'Chưa đủ dữ liệu' : `${selectedWorkspaceProject.grossMarginPercent}%`}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">

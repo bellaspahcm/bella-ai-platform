@@ -11,7 +11,6 @@ import {
   Filter,
   Calendar,
   TrendingUp,
-  TrendingDown,
   MoreHorizontal,
   ChevronRight,
   ChevronLeft,
@@ -41,209 +40,45 @@ import {
 import type {
   PortfolioOverviewResponse,
   PortfolioProjectItem,
-  ScheduleHealth,
 } from '@/products/bella-interior/domain/portfolio-overview.types';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
 
-// Baseline fallback matching canonical domain definition exactly
-const INITIAL_PORTFOLIO: PortfolioOverviewResponse = {
+const EMPTY_PORTFOLIO: PortfolioOverviewResponse = {
   kpis: {
-    totalProjects: {
-      value: 24,
-      trend: '12%',
-      isPositiveTrend: true,
-      label: 'Tổng dự án',
-    },
-    inProgress: {
-      value: 18,
-      trend: '8%',
-      isPositiveTrend: true,
-      label: 'Đang triển khai',
-    },
-    delayedRisk: {
-      value: 3,
-      trend: '1%',
-      isPositiveTrend: false,
-      label: 'Có nguy cơ trễ hạn',
-    },
-    averageGrossMargin: {
-      value: '42%',
-      trend: '2%',
-      isPositiveTrend: true,
-      label: 'Biên lợi nhuận TB',
-    },
+    totalProjects: { value: 0, trend: '—', isPositiveTrend: false, label: 'Tổng dự án' },
+    inProgress: { value: 0, trend: '—', isPositiveTrend: false, label: 'Đang triển khai' },
+    delayedRisk: { value: 0, trend: '—', isPositiveTrend: false, label: 'Quá hạn' },
+    averageGrossMargin: { value: 'Chưa có dữ liệu', trend: '—', isPositiveTrend: false, label: 'Biên lợi nhuận TB' },
   },
-  projects: [
-    {
-      id: 'proj-001',
-      name: 'Villa Sunrise Renovation',
-      code: 'INT-2024-001',
-      customerName: 'Ahmad Santoso',
-      customerSegment: 'Biệt thự cao cấp',
-      leadArchitect: 'KTS. Hoàng Long',
-      leadArchitectAvatar: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-female-1.jpg',
-      stage: 'design',
-      stageLabel: 'Thiết kế',
-      stageBadgeClass: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800',
-      progressPercent: 65,
-      scheduleStatus: 'on_track',
-      scheduleStatusLabel: 'Đúng tiến độ',
-      scheduleStatusClass: 'text-blue-600 dark:text-blue-400',
-      deadlineDate: '30/11/2026',
-      daysRemaining: 27,
-      daysRemainingLabel: 'Còn 27 ngày',
-      isDeadlineUrgent: true,
-      daysRemainingClass: 'text-rose-600 dark:text-rose-400 font-semibold',
-      contractValue: 450000000,
-      contractValueFormatted: '450.000.000 đ',
-      grossMarginPercent: 41.5,
-      grossMarginFormatted: '41.5%',
-      nextAction: 'Hoàn thiện bản vẽ 3D',
-      imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
-    },
-    {
-      id: 'proj-002',
-      name: 'Office Tower Lobby',
-      code: 'INT-2024-002',
-      customerName: 'PT Maju Bersama',
-      customerSegment: 'Dinh thự Palm Jumeirah',
-      leadArchitect: 'KTS. Lê Hoàng Sơn',
-      leadArchitectAvatar: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-male-architect-1.jpg',
-      stage: 'production',
-      stageLabel: 'Sản xuất',
-      stageBadgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
-      progressPercent: 82,
-      scheduleStatus: 'ahead',
-      scheduleStatusLabel: 'Vượt tiến độ +2%',
-      scheduleStatusClass: 'text-emerald-600 dark:text-emerald-400',
-      deadlineDate: '15/12/2026',
-      daysRemaining: 41,
-      daysRemainingLabel: 'Còn 41 ngày',
-      isDeadlineUrgent: false,
-      daysRemainingClass: 'text-slate-500 dark:text-slate-400',
-      contractValue: 1200000000,
-      contractValueFormatted: '1.200.000.000 đ',
-      grossMarginPercent: 43.1,
-      grossMarginFormatted: '43.1%',
-      nextAction: 'Thi công phòng khách',
-      imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/office-tower-lobby.jpg',
-    },
-    {
-      id: 'proj-003',
-      name: 'Skyline Residence',
-      code: 'INT-2024-003',
-      customerName: 'VinaReal Group',
-      customerSegment: 'Chung cư cao cấp',
-      leadArchitect: 'KTS. Trần Minh Đức',
-      leadArchitectAvatar: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-male-2.jpg',
-      stage: 'installation',
-      stageLabel: 'Lắp đặt',
-      stageBadgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800',
-      progressPercent: 45,
-      scheduleStatus: 'delayed',
-      scheduleStatusLabel: 'Chậm tiến độ -5%',
-      scheduleStatusClass: 'text-rose-600 dark:text-rose-400 font-semibold',
-      deadlineDate: '20/12/2026',
-      daysRemaining: 46,
-      daysRemainingLabel: 'Còn 46 ngày',
-      isDeadlineUrgent: false,
-      daysRemainingClass: 'text-slate-500 dark:text-slate-400',
-      contractValue: 780000000,
-      contractValueFormatted: '780.000.000 đ',
-      grossMarginPercent: 38.7,
-      grossMarginFormatted: '38.7%',
-      nextAction: 'Lắp đặt nội thất tầng 5',
-      imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/skyline-residence.jpg',
-    },
-    {
-      id: 'proj-004',
-      name: 'The Garden Villa',
-      code: 'INT-2024-004',
-      customerName: 'Green Life Co.',
-      customerSegment: 'Biệt thự sân vườn',
-      leadArchitect: 'KTS. Nguyễn Thu Hà',
-      leadArchitectAvatar: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/customers/client-testimonial-female.jpg',
-      stage: 'handover',
-      stageLabel: 'Bàn giao',
-      stageBadgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
-      progressPercent: 95,
-      scheduleStatus: 'on_track',
-      scheduleStatusLabel: 'Đúng tiến độ',
-      scheduleStatusClass: 'text-blue-600 dark:text-blue-400',
-      deadlineDate: '05/12/2026',
-      daysRemaining: 31,
-      daysRemainingLabel: 'Còn 31 ngày',
-      isDeadlineUrgent: false,
-      daysRemainingClass: 'text-slate-500 dark:text-slate-400',
-      contractValue: 620000000,
-      contractValueFormatted: '620.000.000 đ',
-      grossMarginPercent: 45.2,
-      grossMarginFormatted: '45.2%',
-      nextAction: 'Nghiệm thu & Bàn giao',
-      imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/installation/site-progress-main.jpg',
-    },
-  ],
+  projects: [],
   progressOverview: {
-    overallProgressPercent: 85,
-    onTrackPercent: 72,
-    delayedPercent: 18,
-    completedPercent: 10,
-    specialAttentionCount: 3,
-    specialAttentionNote: 'Có 3 dự án cần theo dõi đặc biệt',
+    overallProgressPercent: null,
+    onTrackPercent: null,
+    delayedPercent: null,
+    completedPercent: null,
+    specialAttentionCount: 0,
+    specialAttentionNote: 'Chưa có dữ liệu tiến độ thực tế',
   },
   financialSummary: {
-    period: 'Tháng này',
-    totalContractValue: 12800000000,
-    totalContractFormatted: '12.8 tỷ đ',
-    contractGrowthPercent: 8,
-    collectedAmount: 8600000000,
-    collectedFormatted: '8.6 tỷ đ',
-    collectedGrowthPercent: 12,
-    receivableAmount: 4200000000,
-    receivableFormatted: '4.2 tỷ đ',
-    actualProfit: 4800000000,
-    actualProfitFormatted: '4.8 tỷ đ',
-    profitGrowthPercent: 15,
-    averageMarginPercent: 42.3,
-    averageMarginFormatted: '42.3%',
-    averageMarginNote: 'Biên lợi nhuận bình quân: 42.3%',
+    period: 'Tổng hợp hiện có',
+    totalContractValue: null,
+    totalContractFormatted: 'Chưa có dữ liệu hợp đồng',
+    contractGrowthPercent: null,
+    collectedAmount: null,
+    collectedFormatted: 'Chưa có dữ liệu thu tiền',
+    collectedGrowthPercent: null,
+    receivableAmount: null,
+    receivableFormatted: 'Chưa đối chiếu lịch thanh toán',
+    actualProfit: null,
+    actualProfitFormatted: 'Chưa có dữ liệu hạch toán',
+    profitGrowthPercent: null,
+    averageMarginPercent: null,
+    averageMarginFormatted: 'Chưa đủ dữ liệu',
+    averageMarginNote: 'Chưa đủ chi phí thực tế để tính biên lợi nhuận',
+    costDataReliable: false,
   },
-  actionAlerts: [
-    {
-      id: 'alert-1',
-      type: 'critical',
-      title: 'Dự án Skyline Residence đang chậm tiến độ 5%',
-      timeAgo: '2 giờ trước',
-      relatedProjectId: 'proj-003',
-      actionUrl: '/dashboard/interior/projects/proj-003',
-    },
-    {
-      id: 'alert-2',
-      type: 'warning',
-      title: 'Dự án Villa Sunrise cần duyệt bản vẽ',
-      timeAgo: '1 ngày trước',
-      relatedProjectId: 'proj-001',
-      actionUrl: '/dashboard/interior/design',
-    },
-    {
-      id: 'alert-3',
-      type: 'info',
-      title: 'Công nợ khách hàng Green Life Co. còn 1.2 tỷ đ',
-      timeAgo: '1 ngày trước',
-      relatedProjectId: 'proj-004',
-      actionUrl: '/dashboard/interior/finance',
-    },
-    {
-      id: 'alert-4',
-      type: 'success',
-      title: 'Dự án The Garden Villa đã hoàn tất lắp đặt',
-      timeAgo: '2 ngày trước',
-      relatedProjectId: 'proj-004',
-      actionUrl: '/dashboard/interior/handover',
-    },
-  ],
+  actionAlerts: [],
 };
-
 const PROJECT_TYPES: Record<string, string> = {
   residential_villa: 'Biệt thự cao cấp',
   residential_penthouse: 'Penthouse / Duplex',
@@ -280,7 +115,8 @@ interface CrmCustomerOption {
 }
 
 export default function ProjectsPage() {
-  const [data, setData] = useState<PortfolioOverviewResponse>(INITIAL_PORTFOLIO);
+  const [data, setData] = useState<PortfolioOverviewResponse>(EMPTY_PORTFOLIO);
+  const [projectsLoadError, setProjectsLoadError] = useState<string | null>(null);
   const [projectsRefreshKey, setProjectsRefreshKey] = useState(0);
   const [filterStage, setFilterStage] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -314,15 +150,13 @@ export default function ProjectsPage() {
   const customerSearchRef = useRef<HTMLDivElement>(null);
 
   const [formData, setFormData] = useState({
-    code: 'INT-2026-005',
+    code: '',
     name: '',
     projectType: 'residential_villa',
     customerPhone: '',
     siteAddress: '',
-    floorArea: 350,
-    estimatedBudget: 850000000,
-    targetCompletionDate: '2026-12-31',
-    leadArchitect: 'KTS. Hoàng Long',
+    estimatedBudget: '',
+    targetCompletionDate: '',
   });
 
   // Debounced CRM customer search (cookie-based auth — same-origin request)
@@ -378,17 +212,14 @@ export default function ProjectsPage() {
   }, []);
 
   const openCreateModal = () => {
-    const nextNum = (data.projects?.length || 4) + 1;
     setFormData({
-      code: `INT-2026-${String(nextNum).padStart(3, '0')}`,
+      code: '',
       name: '',
       projectType: 'residential_villa',
       customerPhone: '',
       siteAddress: '',
-      floorArea: 350,
-      estimatedBudget: 850000000,
-      targetCompletionDate: '2026-12-31',
-      leadArchitect: 'KTS. Hoàng Long',
+      estimatedBudget: '',
+      targetCompletionDate: '',
     });
     setSelectedCustomer(null);
     setCustomerSearchQuery('');
@@ -409,6 +240,10 @@ export default function ProjectsPage() {
       setCreateError('Vui lòng chọn khách hàng từ danh sách CRM. Nếu chưa có, hãy tạo khách hàng trước tại trang Quản lý Khách hàng.');
       return;
     }
+    if (!formData.code.trim() || formData.estimatedBudget === '' || !Number.isFinite(Number(formData.estimatedBudget)) || Number(formData.estimatedBudget) < 0 || !formData.targetCompletionDate) {
+      setCreateError('Vui lòng nhập mã dự án, ngân sách dự kiến và hạn hoàn thành thực tế.');
+      return;
+    }
 
     setCreateSubmitting(true);
     setCreateError(null);
@@ -427,8 +262,7 @@ export default function ProjectsPage() {
           siteAddress: formData.siteAddress.trim(),
           projectType: formData.projectType,
           targetCompletionDate: formData.targetCompletionDate,
-          leadArchitect: formData.leadArchitect,
-          estimatedBudget: Number(formData.estimatedBudget) || 850000000,
+          estimatedBudget: Number(formData.estimatedBudget),
         }),
       });
       const result = await response.json().catch(() => null) as {
@@ -457,269 +291,103 @@ export default function ProjectsPage() {
   };
 
   useEffect(() => {
-    // Canonical read through API endpoint without direct DB access
-    fetch('/api/interior/projects')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((resData) => {
-        if (resData?.data?.projects && Array.isArray(resData.data.projects)) {
-          const mappedProjects: PortfolioProjectItem[] = resData.data.projects.map((p: Record<string, unknown>, idx: number) => {
-            const pId = typeof p.id === 'string' ? p.id : '';
-            const pCode = typeof p.code === 'string' ? p.code : '';
-            const pName = typeof p.name === 'string' ? p.name : '';
-            const pCustomer = typeof p.customerName === 'string' ? p.customerName : '';
-            const pBudget = typeof p.estimatedBudget === 'number' ? p.estimatedBudget : Number(p.estimatedBudget) || 0;
-            const pDate = typeof p.targetCompletionDate === 'string' ? p.targetCompletionDate : '';
-            const pArch = typeof p.leadArchitectName === 'string' ? p.leadArchitectName : '';
-            const pStatus = typeof p.status === 'string' ? p.status : 'design';
-            const pType = typeof p.projectType === 'string' ? p.projectType : '';
-
-            const fallback = INITIAL_PORTFOLIO.projects.find((df) => df.id === pId || df.code === pCode);
-
-            // 1. Phân loại phân khúc khách hàng
-            const customerSegment = inferCustomerSegment(pName, pType || fallback?.customerSegment);
-
-            // 2. Giai đoạn & Tiến độ theo trạng thái thực tế
-            let stage: PortfolioProjectItem['stage'] = 'design';
-            let stageLabel = 'Thiết kế';
-            let stageBadgeClass = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800';
-            let progressPercent = 35;
-            let nextAction = 'Lên concept & hồ sơ 3D';
-
-            switch (pStatus) {
-              case 'lead':
-              case 'inquiry':
-                stage = 'design';
-                stageLabel = 'Tiếp nhận';
-                stageBadgeClass = 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
-                progressPercent = 10;
-                nextAction = 'Liên hệ khảo sát nhu cầu';
-                break;
-              case 'survey':
-                stage = 'design';
-                stageLabel = 'Khảo sát';
-                stageBadgeClass = 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800';
-                progressPercent = 20;
-                nextAction = 'Đo vẽ hiện trạng mặt bằng';
-                break;
-              case 'design':
-                stage = 'design';
-                stageLabel = 'Thiết kế 3D';
-                stageBadgeClass = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800';
-                progressPercent = 35;
-                nextAction = 'Hoàn thiện bản vẽ 3D';
-                break;
-              case 'quotation':
-                stage = 'design';
-                stageLabel = 'Lập BOQ';
-                stageBadgeClass = 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800';
-                progressPercent = 45;
-                nextAction = 'Bóc tách BOQ & báo giá';
-                break;
-              case 'negotiating':
-                stage = 'design';
-                stageLabel = 'Đàm phán';
-                stageBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
-                progressPercent = 50;
-                nextAction = 'Thương thảo hợp đồng thi công';
-                break;
-              case 'approved':
-                stage = 'design';
-                stageLabel = 'Đã duyệt';
-                stageBadgeClass = 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800';
-                progressPercent = 60;
-                nextAction = 'Ký kết & tạm ứng sản xuất';
-                break;
-              case 'production':
-                stage = 'production';
-                stageLabel = 'Xưởng sản xuất';
-                stageBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
-                progressPercent = 70;
-                nextAction = 'Gia công nội thất tại xưởng';
-                break;
-              case 'in_progress':
-              case 'active':
-                stage = 'installation';
-                stageLabel = pStatus === 'in_progress' ? 'Đang thi công' : 'Lắp đặt tại công trình';
-                stageBadgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800';
-                progressPercent = 75;
-                nextAction = 'Thi công fitout công trình';
-                break;
-              case 'installation':
-                stage = 'installation';
-                stageLabel = 'Lắp đặt';
-                stageBadgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800';
-                progressPercent = 85;
-                nextAction = 'Lắp đặt đồ gỗ & hoàn thiện';
-                break;
-              case 'handover':
-                stage = 'handover';
-                stageLabel = 'Bàn giao';
-                stageBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
-                progressPercent = 95;
-                nextAction = 'Nghiệm thu hồ sơ bàn giao';
-                break;
-              case 'warranty':
-                stage = 'handover';
-                stageLabel = 'Bảo hành';
-                stageBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
-                progressPercent = 100;
-                nextAction = 'Bảo dưỡng định kỳ';
-                break;
-              case 'completed':
-                stage = 'handover';
-                stageLabel = 'Hoàn thành';
-                stageBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
-                progressPercent = 100;
-                nextAction = 'Đã bàn giao công trình';
-                break;
-              case 'cancelled':
-                stage = 'design';
-                stageLabel = 'Đã hủy';
-                stageBadgeClass = 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800';
-                progressPercent = 0;
-                nextAction = 'Hồ sơ đã hủy';
-                break;
-              default:
-                if (fallback) {
-                  stage = fallback.stage;
-                  stageLabel = fallback.stageLabel;
-                  stageBadgeClass = fallback.stageBadgeClass;
-                  progressPercent = fallback.progressPercent;
-                  nextAction = fallback.nextAction;
-                }
-            }
-
-            // 3. Tính toán hạn hoàn thành và số ngày thực tế
-            let deadlineDateFormatted = '31/12/2026';
-            let daysRemaining = 30;
-            let daysRemainingLabel = 'Còn 30 ngày';
-            let isDeadlineUrgent = false;
-            let daysRemainingClass = 'text-slate-600 dark:text-slate-400';
-            let scheduleStatus: ScheduleHealth = 'on_track';
-            let scheduleStatusLabel = 'Đúng tiến độ';
-            let scheduleStatusClass = 'text-blue-600 dark:text-blue-400';
-
-            if (pDate) {
-              const target = new Date(pDate);
-              if (!isNaN(target.getTime())) {
-                const d = String(target.getDate()).padStart(2, '0');
-                const m = String(target.getMonth() + 1).padStart(2, '0');
-                const y = target.getFullYear();
-                deadlineDateFormatted = `${d}/${m}/${y}`;
-
-                const now = new Date();
-                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
-                daysRemaining = Math.round((targetDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-                if (pStatus === 'completed' || pStatus === 'handover' || pStatus === 'warranty') {
-                  daysRemainingLabel = 'Đã bàn giao';
-                  daysRemainingClass = 'text-emerald-600 dark:text-emerald-400 font-medium';
-                  scheduleStatus = 'ahead';
-                  scheduleStatusLabel = 'Đã hoàn thành';
-                  scheduleStatusClass = 'text-emerald-600 dark:text-emerald-400';
-                  isDeadlineUrgent = false;
-                } else if (pStatus === 'cancelled') {
-                  daysRemainingLabel = 'Đã hủy';
-                  daysRemainingClass = 'text-slate-400';
-                  scheduleStatus = 'delayed';
-                  scheduleStatusLabel = 'Dự án dừng';
-                  scheduleStatusClass = 'text-slate-400';
-                  isDeadlineUrgent = false;
-                } else if (daysRemaining < 0) {
-                  daysRemainingLabel = `Trễ ${Math.abs(daysRemaining)} ngày`;
-                  isDeadlineUrgent = true;
-                  daysRemainingClass = 'text-rose-600 dark:text-rose-400 font-semibold';
-                  scheduleStatus = 'delayed';
-                  scheduleStatusLabel = 'Chậm tiến độ';
-                  scheduleStatusClass = 'text-rose-600 dark:text-rose-400 font-semibold';
-                } else if (daysRemaining === 0) {
-                  daysRemainingLabel = 'Hạn hôm nay';
-                  isDeadlineUrgent = true;
-                  daysRemainingClass = 'text-amber-600 dark:text-amber-400 font-semibold';
-                  scheduleStatus = 'delayed';
-                  scheduleStatusLabel = 'Hạn chót';
-                  scheduleStatusClass = 'text-amber-600 dark:text-amber-400 font-semibold';
-                } else if (daysRemaining <= 15) {
-                  daysRemainingLabel = `Còn ${daysRemaining} ngày`;
-                  isDeadlineUrgent = true;
-                  daysRemainingClass = 'text-amber-600 dark:text-amber-400 font-medium';
-                  scheduleStatus = 'on_track';
-                  scheduleStatusLabel = 'Gấp - Cần chú ý';
-                  scheduleStatusClass = 'text-amber-600 dark:text-amber-400 font-medium';
-                } else {
-                  daysRemainingLabel = `Còn ${daysRemaining} ngày`;
-                  isDeadlineUrgent = false;
-                  daysRemainingClass = 'text-slate-600 dark:text-slate-400';
-                  scheduleStatus = 'on_track';
-                  scheduleStatusLabel = 'Đúng tiến độ';
-                  scheduleStatusClass = 'text-blue-600 dark:text-blue-400';
-                }
-              }
-            }
-
+    let cancelled = false;
+    setProjectsLoadError(null);
+    fetch('/api/interior/portfolio/analytics', { cache: 'no-store' })
+      .then(async (portfolioResponse) => {
+        if (portfolioResponse.ok) {
+          const portfolioPayload = await portfolioResponse.json();
+          if (portfolioPayload?.success && Array.isArray(portfolioPayload.data?.projects)) {
+            if (!cancelled) setData(portfolioPayload.data as PortfolioOverviewResponse);
+            return null;
+          }
+        }
+        const response = await fetch('/api/interior/projects', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Không thể tải danh sách dự án.');
+        return response.json();
+      })
+      .then((payload) => {
+        if (cancelled || payload === null) return;
+        if (!Array.isArray(payload?.data?.projects)) throw new Error('Dữ liệu dự án không hợp lệ.');
+        const mappedProjects: PortfolioProjectItem[] = payload.data.projects
+          .filter((project: Record<string, unknown>) => typeof project.id === 'string' && project.id.length > 0)
+          .map((project: Record<string, unknown>) => {
+            const id = project.id as string;
+            const name = typeof project.name === 'string' ? project.name : 'Dự án chưa đặt tên';
+            const code = typeof project.code === 'string' ? project.code : '—';
+            const status = typeof project.status === 'string' ? project.status : '';
+            const projectType = typeof project.projectType === 'string' ? project.projectType : '';
+            const parsedBudget = project.estimatedBudget == null ? null : Number(project.estimatedBudget);
+            const estimatedBudget = parsedBudget !== null && Number.isFinite(parsedBudget) ? parsedBudget : null;
+            const targetDate = typeof project.targetCompletionDate === 'string' ? new Date(project.targetCompletionDate) : null;
+            const validTarget = targetDate && Number.isFinite(targetDate.getTime()) ? targetDate : null;
+            const today = new Date();
+            const daysRemaining = validTarget
+              ? Math.ceil((new Date(validTarget.getFullYear(), validTarget.getMonth(), validTarget.getDate()).getTime()
+                - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400000)
+              : null;
+            const completed = ['completed', 'handover', 'warranty'].includes(status);
+            const cancelledProject = status === 'cancelled';
+            const overdue = !completed && !cancelledProject && daysRemaining !== null && daysRemaining < 0;
+            const stage: PortfolioProjectItem['stage'] = completed ? 'handover'
+              : ['production', 'in_production'].includes(status) ? 'production'
+              : ['installation', 'installing', 'in_progress', 'active'].includes(status) ? 'installation' : 'design';
+            const stageLabels: Record<string, string> = {
+              lead: 'Tiếp nhận', inquiry: 'Tiếp nhận', survey: 'Khảo sát', design: 'Thiết kế',
+              quotation: 'Báo giá', negotiating: 'Đàm phán', approved: 'Đã duyệt',
+              production: 'Sản xuất', in_production: 'Sản xuất', in_progress: 'Thi công', active: 'Thi công',
+              installation: 'Lắp đặt', installing: 'Lắp đặt', handover: 'Bàn giao', warranty: 'Bảo hành',
+              completed: 'Hoàn thành', cancelled: 'Đã hủy',
+            };
             return {
-              id: pId || fallback?.id || `proj-${idx + 1}`,
-              name: pName || fallback?.name || `Dự án ${pCode}`,
-              code: pCode || fallback?.code || `INT-2024-${String(idx + 1).padStart(3, '0')}`,
-              customerName: pCustomer || fallback?.customerName || 'Khách hàng',
-              customerSegment,
-              leadArchitect: pArch || fallback?.leadArchitect || 'KTS. Lê Hoàng Sơn',
-              leadArchitectAvatar: fallback?.leadArchitectAvatar || 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-female-1.jpg',
+              id, name, code,
+              customerName: typeof project.customerName === 'string' && project.customerName.trim() ? project.customerName : 'Chưa liên kết khách hàng',
+              customerSegment: inferCustomerSegment(name, projectType),
+              leadArchitect: typeof project.leadArchitectName === 'string' && project.leadArchitectName.trim() ? project.leadArchitectName : 'Chưa phân công',
+              leadArchitectAvatar: '',
               stage,
-              stageLabel,
-              stageBadgeClass,
-              progressPercent,
-              scheduleStatus,
-              scheduleStatusLabel,
-              scheduleStatusClass,
-              deadlineDate: deadlineDateFormatted,
+              stageLabel: stageLabels[status] ?? 'Chưa xác định',
+              stageBadgeClass: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+              progressPercent: null,
+              scheduleStatus: overdue ? 'delayed' : 'unknown',
+              scheduleStatusLabel: overdue ? 'Quá hạn hoàn thành' : 'Chưa đối chiếu tiến độ',
+              scheduleStatusClass: overdue ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400',
+              deadlineDate: validTarget ? validTarget.toLocaleDateString('vi-VN') : 'Chưa có hạn',
               daysRemaining,
-              daysRemainingLabel,
-              isDeadlineUrgent,
-              daysRemainingClass,
-              contractValue: pBudget || fallback?.contractValue || 0,
-              contractValueFormatted: (pBudget || fallback?.contractValue || 0).toLocaleString('vi-VN') + ' đ',
-              grossMarginPercent: fallback?.grossMarginPercent || 40.0,
-              grossMarginFormatted: (fallback?.grossMarginPercent || 40.0) + '%',
-              nextAction,
-              imageUrl: fallback?.imageUrl || 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
+              daysRemainingLabel: completed ? 'Đã hoàn thành' : cancelledProject ? 'Đã hủy'
+                : daysRemaining === null ? 'Chưa có hạn hoàn thành' : overdue ? `Quá hạn ${Math.abs(daysRemaining)} ngày`
+                : daysRemaining === 0 ? 'Hạn hôm nay' : `Còn ${daysRemaining} ngày`,
+              isDeadlineUrgent: overdue || (daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 7),
+              daysRemainingClass: overdue ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400',
+              contractValue: null,
+              contractValueFormatted: 'Chưa có dữ liệu hợp đồng',
+              estimatedBudget,
+              estimatedBudgetFormatted: estimatedBudget === null ? 'Chưa có ngân sách dự kiến' : `${estimatedBudget.toLocaleString('vi-VN')} đ`,
+              grossMarginPercent: null,
+              grossMarginFormatted: 'Chưa đủ dữ liệu',
+              nextAction: 'Chưa có công việc được ghi nhận',
+              imageUrl: null,
             };
           });
-
-          // Cập nhật thống kê KPI động theo số liệu thực tế
-          const total = mappedProjects.length;
-          const inProgressCount = mappedProjects.filter(
-            (p) => !['Bảo hành', 'Hoàn thành', 'Đã hủy'].includes(p.stageLabel)
-          ).length;
-          const delayedCount = mappedProjects.filter(
-            (p) => p.scheduleStatus === 'delayed' && p.daysRemaining < 0
-          ).length;
-
-          setData((prev) => ({
-            ...prev,
-            projects: mappedProjects.length > 0 ? mappedProjects : prev.projects,
-            kpis: {
-              ...prev.kpis,
-              totalProjects: {
-                ...prev.kpis.totalProjects,
-                value: total,
-              },
-              inProgress: {
-                ...prev.kpis.inProgress,
-                value: inProgressCount,
-              },
-              delayedRisk: {
-                ...prev.kpis.delayedRisk,
-                value: delayedCount,
-              },
-            },
-          }));
-        }
+        const inProgress = mappedProjects.filter((project) => !['Bảo hành', 'Hoàn thành', 'Đã hủy'].includes(project.stageLabel)).length;
+        const delayed = mappedProjects.filter((project) => project.scheduleStatus === 'delayed').length;
+        setData({
+          ...EMPTY_PORTFOLIO,
+          projects: mappedProjects,
+          kpis: {
+            ...EMPTY_PORTFOLIO.kpis,
+            totalProjects: { ...EMPTY_PORTFOLIO.kpis.totalProjects, value: mappedProjects.length },
+            inProgress: { ...EMPTY_PORTFOLIO.kpis.inProgress, value: inProgress },
+            delayedRisk: { ...EMPTY_PORTFOLIO.kpis.delayedRisk, value: delayed },
+          },
+        });
       })
-      .catch(() => {
-        // Safe fallback maintains uninterrupted UI
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setData(EMPTY_PORTFOLIO);
+        setProjectsLoadError(error instanceof Error ? error.message : 'Không thể tải danh sách dự án.');
       });
+    return () => { cancelled = true; };
   }, [projectsRefreshKey]);
 
   const filteredProjects = (Array.isArray(data?.projects) ? data.projects : []).filter((p: PortfolioProjectItem) => {
@@ -792,6 +460,8 @@ export default function ProjectsPage() {
         </div>
       </div>
 
+      {projectsLoadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{projectsLoadError}</div>}
+
       {/* ─── 01. TẦNG 1: 4 KPI CARDS ĐIỀU HÀNH ───────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Tổng dự án */}
@@ -801,7 +471,6 @@ export default function ProjectsPage() {
               <FolderKanban className="w-5 h-5" />
             </div>
             <span className="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              <TrendingUp className="w-3.5 h-3.5" />
               {data.kpis.totalProjects.trend}
             </span>
           </div>
@@ -814,15 +483,6 @@ export default function ProjectsPage() {
                 {data.kpis.totalProjects.label}
               </p>
             </div>
-            {/* Sparkline Blue Wave */}
-            <svg className="w-20 h-7 text-blue-500" viewBox="0 0 80 28" fill="none">
-              <path
-                d="M2 24C15 24 20 12 35 12C50 12 55 4 78 4"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
           </div>
         </div>
 
@@ -833,7 +493,6 @@ export default function ProjectsPage() {
               <Play className="w-5 h-5 fill-current" />
             </div>
             <span className="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              <TrendingUp className="w-3.5 h-3.5" />
               {data.kpis.inProgress.trend}
             </span>
           </div>
@@ -846,15 +505,6 @@ export default function ProjectsPage() {
                 {data.kpis.inProgress.label}
               </p>
             </div>
-            {/* Sparkline Emerald Wave */}
-            <svg className="w-20 h-7 text-emerald-500" viewBox="0 0 80 28" fill="none">
-              <path
-                d="M2 22C18 22 24 16 38 16C52 16 60 6 78 6"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
           </div>
         </div>
 
@@ -865,7 +515,6 @@ export default function ProjectsPage() {
               <AlertTriangle className="w-5 h-5" />
             </div>
             <span className="inline-flex items-center gap-0.5 text-xs font-bold text-rose-500 dark:text-rose-400">
-              <TrendingDown className="w-3.5 h-3.5" />
               {data.kpis.delayedRisk.trend}
             </span>
           </div>
@@ -878,15 +527,6 @@ export default function ProjectsPage() {
                 {data.kpis.delayedRisk.label}
               </p>
             </div>
-            {/* Sparkline Amber/Rose Wave */}
-            <svg className="w-20 h-7 text-amber-500" viewBox="0 0 80 28" fill="none">
-              <path
-                d="M2 10C16 10 24 20 40 20C56 20 62 14 78 18"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
           </div>
         </div>
 
@@ -897,7 +537,6 @@ export default function ProjectsPage() {
               <Coins className="w-5 h-5" />
             </div>
             <span className="inline-flex items-center gap-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              <TrendingUp className="w-3.5 h-3.5" />
               {data.kpis.averageGrossMargin.trend}
             </span>
           </div>
@@ -910,15 +549,6 @@ export default function ProjectsPage() {
                 {data.kpis.averageGrossMargin.label}
               </p>
             </div>
-            {/* Sparkline Purple Wave */}
-            <svg className="w-20 h-7 text-purple-500" viewBox="0 0 80 28" fill="none">
-              <path
-                d="M2 22C14 22 24 12 40 12C56 12 64 6 78 6"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
           </div>
         </div>
       </div>
@@ -1019,7 +649,7 @@ export default function ProjectsPage() {
                   <th className="py-3 px-4 whitespace-nowrap">Giai đoạn</th>
                   <th className="py-3 px-4 whitespace-nowrap">Tiến độ</th>
                   <th className="py-3 px-4 whitespace-nowrap">Hạn hoàn thành</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Giá trị HĐ</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Ngân sách dự kiến</th>
                   <th className="py-3 px-4 whitespace-nowrap">Biên lợi nhuận</th>
                   <th className="py-3 px-4 whitespace-nowrap">Công việc tiếp theo</th>
                   <th className="py-3 px-4 text-center whitespace-nowrap">Thao tác</th>
@@ -1083,12 +713,12 @@ export default function ProjectsPage() {
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="space-y-1 w-24">
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                          {project.progressPercent}%
+                          {project.progressPercent === null ? 'Chưa có dữ liệu' : `${project.progressPercent}%`}
                         </span>
                         <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-blue-600 rounded-full"
-                            style={{ width: `${project.progressPercent}%` }}
+                            style={{ width: `${project.progressPercent ?? 0}%` }}
                           />
                         </div>
                         <p className={`text-[11px] whitespace-nowrap ${project.scheduleStatusClass}`}>
@@ -1110,13 +740,13 @@ export default function ProjectsPage() {
                       </div>
                     </td>
 
-                    {/* Cột 7: Giá trị HĐ */}
+                    {/* Cột 7: Ngân sách dự kiến */}
                     <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">
-                      {project.contractValueFormatted}
+                      {project.estimatedBudgetFormatted}
                     </td>
 
                     {/* Cột 8: Biên lợi nhuận */}
-                    <td className="py-3.5 px-4 font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-bold text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {project.grossMarginFormatted}
                     </td>
 
@@ -1167,11 +797,8 @@ export default function ProjectsPage() {
                 >
                   <div className="space-y-3">
                     <div className="relative h-40 w-full rounded-xl overflow-hidden bg-slate-100">
-                      <img
-                        src={project.imageUrl}
-                        alt={project.name}
-                        className="w-full h-full object-cover"
-                      />
+                      {project.imageUrl ? <img src={project.imageUrl} alt={project.name} className="w-full h-full object-cover" /> :
+                        <div className="flex h-full items-center justify-center text-sm text-slate-500">Chưa có ảnh dự án</div>}
                       <div className="absolute top-2.5 right-2.5">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${project.stageBadgeClass}`}>
                           {project.stageLabel}
@@ -1195,24 +822,24 @@ export default function ProjectsPage() {
                         <span className="font-medium text-slate-800 dark:text-slate-200">{project.leadArchitect}</span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-slate-500">Giá trị hợp đồng:</span>
-                        <span className="font-bold font-mono text-slate-900 dark:text-white">{project.contractValueFormatted}</span>
+                        <span className="text-slate-500">Ngân sách dự kiến:</span>
+                        <span className="font-bold font-mono text-slate-900 dark:text-white">{project.estimatedBudgetFormatted}</span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-500">Biên lợi nhuận:</span>
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">{project.grossMarginFormatted}</span>
+                        <span className="font-semibold text-slate-600 dark:text-slate-400">{project.grossMarginFormatted}</span>
                       </div>
                     </div>
 
                     <div>
                       <div className="flex justify-between text-xs text-slate-500 mb-1">
                         <span>Tiến độ thực tế</span>
-                        <span className="font-bold text-slate-800 dark:text-slate-200">{project.progressPercent}%</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200">{project.progressPercent === null ? 'Chưa có dữ liệu' : `${project.progressPercent}%`}</span>
                       </div>
                       <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                         <div
                           className="bg-amber-600 h-full rounded-full transition-all"
-                          style={{ width: `${project.progressPercent}%` }}
+                          style={{ width: `${project.progressPercent ?? 0}%` }}
                         />
                       </div>
                     </div>
@@ -1330,7 +957,7 @@ export default function ProjectsPage() {
           <div className="py-4 flex items-center justify-between gap-4">
             {/* Donut Chart */}
             <div className="relative w-28 h-28 flex-shrink-0">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+              {data.progressOverview.overallProgressPercent !== null && <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                 {/* Background Ring */}
                 <circle
                   cx="50"
@@ -1341,43 +968,10 @@ export default function ProjectsPage() {
                   strokeWidth="9"
                   className="dark:stroke-slate-800"
                 />
-                {/* Segment 1: On-track (72% Blue) */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#2563EB"
-                  strokeWidth="9"
-                  strokeDasharray="171.9 238.76"
-                  strokeDashoffset="0"
-                />
-                {/* Segment 2: Delayed (18% Orange) */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#F59E0B"
-                  strokeWidth="9"
-                  strokeDasharray="42.98 238.76"
-                  strokeDashoffset="-171.9"
-                />
-                {/* Segment 3: Completed (10% Gray) */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#94A3B8"
-                  strokeWidth="9"
-                  strokeDasharray="23.88 238.76"
-                  strokeDashoffset="-214.88"
-                />
-              </svg>
+              </svg>}
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-xl font-black text-slate-900 dark:text-white leading-none">
-                  {data.progressOverview.overallProgressPercent}%
+                  {data.progressOverview.overallProgressPercent === null ? '—' : `${data.progressOverview.overallProgressPercent}%`}
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium mt-0.5">
                   Tổng tiến độ
@@ -1393,7 +987,7 @@ export default function ProjectsPage() {
                   Đúng tiến độ
                 </span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {data.progressOverview.onTrackPercent}%
+                  {data.progressOverview.onTrackPercent === null ? '—' : `${data.progressOverview.onTrackPercent}%`}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -1402,7 +996,7 @@ export default function ProjectsPage() {
                   Chậm tiến độ
                 </span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {data.progressOverview.delayedPercent}%
+                  {data.progressOverview.delayedPercent === null ? '—' : `${data.progressOverview.delayedPercent}%`}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -1411,7 +1005,7 @@ export default function ProjectsPage() {
                   Hoàn thành
                 </span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {data.progressOverview.completedPercent}%
+                  {data.progressOverview.completedPercent === null ? '—' : `${data.progressOverview.completedPercent}%`}
                 </span>
               </div>
             </div>
@@ -1452,7 +1046,7 @@ export default function ProjectsPage() {
               </p>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                 <Coins className="w-3 h-3 text-amber-500" />
-                {data.financialSummary.contractGrowthPercent}%
+                {data.financialSummary.contractGrowthPercent === null ? '—' : `${data.financialSummary.contractGrowthPercent}%`}
               </span>
             </div>
 
@@ -1464,8 +1058,8 @@ export default function ProjectsPage() {
                 {data.financialSummary.collectedFormatted}
               </p>
               <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <TrendingUp className="w-3 h-3" />
-                {data.financialSummary.collectedGrowthPercent}%
+                {data.financialSummary.collectedGrowthPercent !== null && <TrendingUp className="w-3 h-3" />}
+                {data.financialSummary.collectedGrowthPercent === null ? '—' : `${data.financialSummary.collectedGrowthPercent}%`}
               </span>
             </div>
 
@@ -1489,8 +1083,8 @@ export default function ProjectsPage() {
                 {data.financialSummary.actualProfitFormatted}
               </p>
               <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <TrendingUp className="w-3 h-3" />
-                {data.financialSummary.profitGrowthPercent}%
+                {data.financialSummary.profitGrowthPercent !== null && <TrendingUp className="w-3 h-3" />}
+                {data.financialSummary.profitGrowthPercent === null ? '—' : `${data.financialSummary.profitGrowthPercent}%`}
               </span>
             </div>
           </div>
@@ -1843,35 +1437,6 @@ export default function ProjectsPage() {
                   </div>
 
                   {/* KTS chủ trì */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      KTS chủ trì phụ trách
-                    </label>
-                    <select
-                      value={formData.leadArchitect}
-                      onChange={(e) => setFormData({ ...formData, leadArchitect: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                    >
-                      <option value="KTS. Hoàng Long">KTS. Hoàng Long (Senior Architect)</option>
-                      <option value="KTS. Lê Hoàng Sơn">KTS. Lê Hoàng Sơn (Lead Designer)</option>
-                      <option value="KTS. Trần Minh Đức">KTS. Trần Minh Đức (Fitout PM)</option>
-                    </select>
-                  </div>
-
-                  {/* Diện tích sàn (m2) */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Diện tích sàn (m²)
-                    </label>
-                    <input
-                      type="number"
-                      min={10}
-                      value={formData.floorArea}
-                      onChange={(e) => setFormData({ ...formData, floorArea: Number(e.target.value) })}
-                      className="w-full px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                    />
-                  </div>
-
                   {/* Ngân sách dự kiến */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1881,7 +1446,7 @@ export default function ProjectsPage() {
                       type="number"
                       step={50000000}
                       value={formData.estimatedBudget}
-                      onChange={(e) => setFormData({ ...formData, estimatedBudget: Number(e.target.value) })}
+                      onChange={(e) => setFormData({ ...formData, estimatedBudget: e.target.value })}
                       className="w-full px-3.5 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-bold focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                     />
                   </div>

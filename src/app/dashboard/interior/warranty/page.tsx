@@ -245,13 +245,13 @@ export default function WarrantyDashboardPage() {
             <span className="font-medium text-slate-500">Dự án:</span>
             <div className="flex items-center space-x-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm hover:border-slate-300 transition">
               <div className="w-6 h-6 rounded-md overflow-hidden bg-slate-100 flex-shrink-0 relative">
-                <Image
+                {data.project.thumbnailUrl ? <Image
                   src={data.project.thumbnailUrl}
                   alt={data.project.name}
                   fill
                   sizes="24px"
                   className="object-cover"
-                />
+                /> : <FileText className="m-auto h-4 w-4 text-slate-400" />}
               </div>
               <select
                 value={selectedProjectId}

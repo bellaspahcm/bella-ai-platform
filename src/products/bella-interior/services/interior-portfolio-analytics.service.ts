@@ -25,6 +25,7 @@ import type {
   FinancialOverviewSummary,
   ActionAlertItem,
   BusinessChainProgressOverview,
+  BusinessChainPeriodKey,
   CommercialAnalyticsSummary,
   DeliveryQualityAnalyticsSummary,
   WarrantyAnalyticsSummary,
@@ -302,117 +303,41 @@ export class InteriorPortfolioAnalyticsService {
     if (rawProjects.length === 0) {
       return {
         kpis: {
-          totalProjects: { value: 0, trend: '0%', isPositiveTrend: true, label: 'Tổng dự án' },
-          inProgress: { value: 0, trend: '0%', isPositiveTrend: true, label: 'Đang triển khai' },
-          delayedRisk: { value: 0, trend: '0%', isPositiveTrend: false, label: 'Có nguy cơ trễ hạn' },
-          averageGrossMargin: { value: 'N/A', trend: '0%', isPositiveTrend: true, label: 'Biên lợi nhuận TB' },
+          totalProjects: { value: 0, trend: '—', isPositiveTrend: false, label: 'Tổng dự án' },
+          inProgress: { value: 0, trend: '—', isPositiveTrend: false, label: 'Đang triển khai' },
+          delayedRisk: { value: 0, trend: '—', isPositiveTrend: false, label: 'Quá hạn' },
+          averageGrossMargin: { value: 'Chưa có dữ liệu', trend: '—', isPositiveTrend: false, label: 'Biên lợi nhuận TB' },
         },
         projects: [],
         progressOverview: {
-          overallProgressPercent: 0,
-          onTrackPercent: 0,
-          delayedPercent: 0,
-          completedPercent: 0,
-          specialAttentionCount: 0,
+          overallProgressPercent: null, onTrackPercent: null, delayedPercent: null,
+          completedPercent: null, specialAttentionCount: 0,
           specialAttentionNote: 'Chưa có dự án nào',
         },
         financialSummary: {
-          period: 'Tháng này',
-          totalContractValue: 0,
-          totalContractFormatted: '0 ₫',
-          contractGrowthPercent: 0,
-          collectedAmount: 0,
-          collectedFormatted: '0 ₫',
-          collectedGrowthPercent: 0,
-          receivableAmount: 0,
-          receivableFormatted: '0 ₫',
-          costDataReliable: false,
-          actualProfit: 0,
-          actualProfitFormatted: 'Chờ hạch toán chi phí',
-          profitGrowthPercent: 0,
-          averageMarginPercent: 0,
-          averageMarginFormatted: 'N/A',
-          averageMarginNote: 'Chưa đủ dữ liệu chi phí thực tế để tính lợi nhuận',
+          period: 'Tổng hợp hiện có', totalContractValue: null,
+          totalContractFormatted: 'Chưa có dữ liệu hợp đồng', contractGrowthPercent: null,
+          collectedAmount: null, collectedFormatted: 'Chưa có dữ liệu thu tiền', collectedGrowthPercent: null,
+          receivableAmount: null, receivableFormatted: 'Chưa đối chiếu lịch thanh toán',
+          actualProfit: null, actualProfitFormatted: 'Chưa có dữ liệu hạch toán', profitGrowthPercent: null,
+          averageMarginPercent: null, averageMarginFormatted: 'Chưa đủ dữ liệu',
+          averageMarginNote: 'Chưa đủ dữ liệu chi phí thực tế để tính lợi nhuận', costDataReliable: false,
         },
         actionAlerts: [],
-        businessChainProgress: {
-          defaultPeriod: 'this_month',
-          periods: {
-            this_month: {
-              periodKey: 'this_month',
-              periodLabel: 'Tháng này',
-              stages: [
-                { key: 'design', label: 'Thiết kế', percent: 0 },
-                { key: 'commercial', label: 'Thương mại', percent: 0 },
-                { key: 'production', label: 'Sản xuất', percent: 0 },
-                { key: 'handover', label: 'Bàn giao', percent: 0 },
-              ],
-              overallPercent: 0,
-              statusLabel: 'Chưa có dự án',
-            },
-            last_month: {
-              periodKey: 'last_month',
-              periodLabel: 'Tháng trước',
-              stages: [
-                { key: 'design', label: 'Thiết kế', percent: 0 },
-                { key: 'commercial', label: 'Thương mại', percent: 0 },
-                { key: 'production', label: 'Sản xuất', percent: 0 },
-                { key: 'handover', label: 'Bàn giao', percent: 0 },
-              ],
-              overallPercent: 0,
-              statusLabel: 'Chưa có dự án',
-            },
-            this_quarter: {
-              periodKey: 'this_quarter',
-              periodLabel: 'Quý này (Q4)',
-              stages: [
-                { key: 'design', label: 'Thiết kế', percent: 0 },
-                { key: 'commercial', label: 'Thương mại', percent: 0 },
-                { key: 'production', label: 'Sản xuất', percent: 0 },
-                { key: 'handover', label: 'Bàn giao', percent: 0 },
-              ],
-              overallPercent: 0,
-              statusLabel: 'Chưa có dự án',
-            },
-            all: {
-              periodKey: 'all',
-              periodLabel: 'Toàn bộ thời gian',
-              stages: [
-                { key: 'design', label: 'Thiết kế', percent: 0 },
-                { key: 'commercial', label: 'Thương mại', percent: 0 },
-                { key: 'production', label: 'Sản xuất', percent: 0 },
-                { key: 'handover', label: 'Bàn giao', percent: 0 },
-              ],
-              overallPercent: 0,
-              statusLabel: 'Chưa có dự án',
-            },
-          },
-        },
+        businessChainProgress: this.computeBusinessChainProgress([]),
         commercialAnalytics: {
-          quotationCount: 0,
-          acceptedQuotationCount: 0,
-          quotationConversionRate: 0,
-          totalQuotationValue: 0,
-          totalContractValue: 0,
-          collectedAmount: 0,
-          receivableAmount: 0,
-          collectionRate: 0,
+          quotationCount: 0, acceptedQuotationCount: 0, quotationConversionRate: 0,
+          totalQuotationValue: 0, totalContractValue: 0, collectedAmount: 0,
+          receivableAmount: null, collectionRate: null,
         },
         deliveryQualityAnalytics: {
-          totalPunchListItems: 0,
-          openPunchListItems: 0,
-          criticalErrorsCount: 0,
-          siteDiaryEntriesCount: 0,
-          handoverDossiersCount: 0,
-          clientAcceptedHandoversCount: 0,
-          qualityPassRate: 100,
+          totalPunchListItems: 0, openPunchListItems: 0, criticalErrorsCount: 0,
+          siteDiaryEntriesCount: 0, handoverDossiersCount: 0, clientAcceptedHandoversCount: 0,
+          qualityPassRate: null,
         },
         warrantyAnalytics: {
-          activeCertificatesCount: 0,
-          totalTicketsCount: 0,
-          openTicketsCount: 0,
-          resolvedTicketsCount: 0,
-          resolutionRate: 100,
+          activeCertificatesCount: null, totalTicketsCount: 0, openTicketsCount: 0,
+          resolvedTicketsCount: 0, resolutionRate: null,
         },
       };
     }
@@ -433,15 +358,13 @@ export class InteriorPortfolioAnalyticsService {
     let handoverDossiersCount = 0;
     let clientAcceptedHandoversCount = 0;
 
-    let activeCertificatesCount = 0;
     let totalWarrantyTicketsCount = 0;
     let openWarrantyTicketsCount = 0;
     let resolvedWarrantyTicketsCount = 0;
 
     let delayedRiskCount = 0;
-    let onTrackCount = 0;
-    let aheadCount = 0;
     let completedCount = 0;
+    let inProgressCount = 0;
 
     const [portfolioDesignSummaryRows, perProjectFetched] = await Promise.all([
       repo.listDesignRevisionPortfolioSummaries
@@ -554,7 +477,6 @@ export class InteriorPortfolioAnalyticsService {
       // 3. Execution: Punch List & Site Diaries
       totalPunchListCount += punchList.length;
       let projectOpenPunchCount = 0;
-      let projectHasCriticalPunch = false;
 
       for (const pl of punchList) {
         if (pl.status !== 'verified' && pl.status !== 'rectified') {
@@ -562,7 +484,6 @@ export class InteriorPortfolioAnalyticsService {
           projectOpenPunchCount++;
           if (pl.severity === 'critical') {
             criticalErrorsCount++;
-            projectHasCriticalPunch = true;
           }
         }
       }
@@ -578,7 +499,6 @@ export class InteriorPortfolioAnalyticsService {
       }
 
       // 5. Warranty: Certificates & Tickets
-      activeCertificatesCount += certsCount;
       totalWarrantyTicketsCount += tickets.length;
       for (const t of tickets) {
         if (t.status === 'resolved' || t.status === 'closed') {
@@ -592,41 +512,48 @@ export class InteriorPortfolioAnalyticsService {
       let stage: ProjectStage = 'design';
       let stageLabel = 'Thiết kế';
       let stageBadgeClass = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800';
-      let progressPercent = 25;
+      const progressPercent: number | null = null;
 
       if (project.status === 'in_production') {
         stage = 'production';
         stageLabel = 'Sản xuất';
         stageBadgeClass = 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800';
-        progressPercent = 55;
       } else if (project.status === 'installing') {
         stage = 'installation';
         stageLabel = 'Lắp đặt';
         stageBadgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800';
-        progressPercent = 75;
       } else if (project.status === 'handover' || project.status === 'completed' || project.status === 'warranty') {
         stage = 'handover';
         stageLabel = project.status === 'completed' ? 'Hoàn thành' : project.status === 'warranty' ? 'Bảo hành' : 'Bàn giao';
         stageBadgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800';
-        progressPercent = project.status === 'completed' ? 100 : 90;
       }
 
       // Schedule & Risk Evaluation
       const targetDateStr = project.targetCompletionDate;
       const targetTime = targetDateStr ? new Date(targetDateStr).getTime() : 0;
       const now = Date.now();
-      const daysRemaining = targetTime ? Math.ceil((targetTime - now) / (1000 * 3600 * 24)) : 30;
+      const daysRemaining = targetTime > 0 && Number.isFinite(targetTime)
+        ? Math.ceil((targetTime - now) / (1000 * 3600 * 24))
+        : null;
 
-      let scheduleStatus: ScheduleHealth = 'on_track';
-      let scheduleStatusLabel = 'Đúng tiến độ';
-      let scheduleStatusClass = 'text-blue-600 dark:text-blue-400';
+      let scheduleStatus: ScheduleHealth = 'unknown';
+      let scheduleStatusLabel = 'Chưa đối chiếu tiến độ thực tế';
+      let scheduleStatusClass = 'text-slate-500 dark:text-slate-400';
       let isDeadlineUrgent = false;
 
-      if (project.status === 'completed') {
+      const projectStatus = String(project.status);
+      if (projectStatus === 'completed') {
         completedCount++;
-      } else if (daysRemaining < 0 || (daysRemaining <= 7 && projectHasCriticalPunch)) {
+        scheduleStatusLabel = 'Đã hoàn thành';
+      } else if (projectStatus === 'cancelled') {
+        scheduleStatusLabel = 'Dự án đã hủy';
+      } else if (projectStatus === 'handover' || projectStatus === 'warranty') {
+        scheduleStatusLabel = projectStatus === 'warranty' ? 'Đang bảo hành' : 'Đang bàn giao';
+      } else if (projectStatus === 'delayed' || (daysRemaining !== null && daysRemaining < 0)) {
         scheduleStatus = 'delayed';
-        scheduleStatusLabel = daysRemaining < 0 ? `Quá hạn ${Math.abs(daysRemaining)} ngày` : 'Nguy cơ trễ hạn';
+        scheduleStatusLabel = daysRemaining !== null && daysRemaining < 0
+          ? `Quá hạn ${Math.abs(daysRemaining)} ngày`
+          : 'Được đánh dấu chậm tiến độ';
         scheduleStatusClass = 'text-rose-600 dark:text-rose-400 font-semibold';
         delayedRiskCount++;
         isDeadlineUrgent = true;
@@ -634,46 +561,34 @@ export class InteriorPortfolioAnalyticsService {
         actionAlerts.push({
           id: `alert-delay-${project.id}`,
           type: 'critical',
-          title: `Dự án ${project.name} đang chậm tiến độ / có lỗi QC nghiêm trọng`,
+          title: `Dự án ${project.name}: cần rà soát hạn hoàn thành hoặc trạng thái chậm tiến độ`,
           timeAgo: 'Gần đây',
           relatedProjectId: project.id,
           actionUrl: `/dashboard/interior/projects/${project.id}`,
         });
-      } else if (daysRemaining > 30 && projectOpenPunchCount === 0) {
-        scheduleStatus = 'ahead';
-        scheduleStatusLabel = 'Vượt tiến độ';
-        scheduleStatusClass = 'text-emerald-600 dark:text-emerald-400';
-        aheadCount++;
-      } else {
-        onTrackCount++;
-        if (daysRemaining <= 7 && daysRemaining >= 0) {
-          isDeadlineUrgent = true;
-        }
+      } else if (daysRemaining !== null && daysRemaining <= 7) {
+        isDeadlineUrgent = true;
       }
 
-      // Project Receivable Debt Alert
-      const pReceivable = Math.max(0, pContractVal - pCollectedVal);
-      if (pReceivable >= 500_000_000) {
+      if (projectOpenPunchCount > 0) {
         actionAlerts.push({
-          id: `alert-debt-${project.id}`,
+          id: `alert-qc-${project.id}`,
           type: 'warning',
-          title: `Dự án ${project.name}: Công nợ còn lại ${this.formatVND(pReceivable)}`,
+          title: `Dự án ${project.name}: còn ${projectOpenPunchCount} hạng mục QC cần xác nhận`,
           timeAgo: 'Gần đây',
           relatedProjectId: project.id,
-          actionUrl: `/dashboard/interior/contracts`,
+          actionUrl: `/dashboard/interior/qc-handover?projectId=${encodeURIComponent(project.id)}`,
         });
       }
-
-      const effectiveBudget = pContractVal || project.estimatedBudget || 0;
 
       portfolioProjects.push({
         id: project.id,
         code: project.code,
         name: project.name,
-        customerName: project.customerName || 'Khách hàng',
-        customerSegment: project.projectType || 'Nội thất cao cấp',
-        leadArchitect: project.leadArchitectName || 'KTS Chủ trì',
-        leadArchitectAvatar: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/team/staff-male-architect-1.jpg',
+        customerName: project.customerName || 'Chưa liên kết khách hàng',
+        customerSegment: project.projectType || 'Chưa phân loại',
+        leadArchitect: project.leadArchitectName || 'Chưa phân công',
+        leadArchitectAvatar: null,
         stage,
         stageLabel,
         stageBadgeClass,
@@ -681,25 +596,20 @@ export class InteriorPortfolioAnalyticsService {
         scheduleStatus,
         scheduleStatusLabel,
         scheduleStatusClass,
-        deadlineDate: targetDateStr || '31/12/2026',
+        deadlineDate: targetDateStr || '—',
         daysRemaining,
-        daysRemainingLabel: daysRemaining < 0 ? `Quá hạn ${Math.abs(daysRemaining)} ngày` : `Còn ${daysRemaining} ngày`,
+        daysRemainingLabel: daysRemaining === null ? 'Chưa có hạn hoàn thành'
+          : daysRemaining < 0 ? `Quá hạn ${Math.abs(daysRemaining)} ngày` : `Còn ${daysRemaining} ngày`,
         isDeadlineUrgent,
         daysRemainingClass: isDeadlineUrgent ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-500 dark:text-slate-400',
-        contractValue: effectiveBudget,
-        contractValueFormatted: this.formatVND(effectiveBudget),
-        grossMarginPercent: 0,
-        grossMarginFormatted: 'Chờ hạch toán',
-        nextAction: projectOpenPunchCount > 0
-          ? `Khắc phục ${projectOpenPunchCount} lỗi QC tồn đọng`
-          : stage === 'design'
-          ? 'Chốt phương án thiết kế'
-          : stage === 'production'
-          ? 'Kiểm tra xuất xưởng'
-          : stage === 'installation'
-          ? 'Nghiệm thu lắp đặt'
-          : 'Bàn giao và kích hoạt bảo hành',
-        imageUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
+        contractValue: pContractVal > 0 ? pContractVal : null,
+        contractValueFormatted: pContractVal > 0 ? this.formatVND(pContractVal) : 'Chưa có dữ liệu hợp đồng',
+        estimatedBudget: project.estimatedBudget ?? null,
+        estimatedBudgetFormatted: project.estimatedBudget == null ? 'Chưa có ngân sách dự kiến' : this.formatVND(project.estimatedBudget),
+        grossMarginPercent: null,
+        grossMarginFormatted: 'Chưa đủ dữ liệu chi phí thực tế',
+        nextAction: 'Chưa có công việc được ghi nhận',
+        imageUrl: null,
         approvedRevisionNumber: displayedApprovedRevision?.versionNumber ?? null,
         approvedRevisionIsActive: displayedApprovedRevision ? activeApprovedRevision !== null : null,
         designRevisionDataStatus,
@@ -707,8 +617,8 @@ export class InteriorPortfolioAnalyticsService {
       });
     }
 
-    const inProgressCount = rawProjects.length - completedCount;
-    const receivableTotal = Math.max(0, totalContractValue - totalCollectedAmount);
+    inProgressCount = rawProjects.filter((project) => !['completed', 'warranty', 'cancelled'].includes(project.status)).length;
+    const hasPortfolio = portfolioProjects.length > 0;
 
     const kpis: PortfolioKPIs = {
       totalProjects: {
@@ -725,9 +635,9 @@ export class InteriorPortfolioAnalyticsService {
       },
       delayedRisk: {
         value: delayedRiskCount,
-        trend: delayedRiskCount > 0 ? 'Cần xử lý' : 'An toàn',
+        trend: delayedRiskCount > 0 ? 'Cần xử lý' : 'Chưa đối chiếu tiến độ',
         isPositiveTrend: delayedRiskCount === 0,
-        label: 'Có nguy cơ trễ hạn',
+        label: 'Quá hạn hoàn thành',
       },
       averageGrossMargin: {
         value: 'Chờ hạch toán',
@@ -737,37 +647,34 @@ export class InteriorPortfolioAnalyticsService {
       },
     };
 
-    const totalPortfolioProjects = portfolioProjects.length || 1;
-    const overallProgressPercent = Math.round(
-      portfolioProjects.reduce((sum, p) => sum + p.progressPercent, 0) / totalPortfolioProjects
-    );
+    const totalPortfolioProjects = portfolioProjects.length;
 
     const progressOverview: ProgressOverviewSummary = {
-      overallProgressPercent,
-      onTrackPercent: Math.round((onTrackCount / totalPortfolioProjects) * 100),
-      delayedPercent: Math.round((delayedRiskCount / totalPortfolioProjects) * 100),
-      completedPercent: Math.round((completedCount / totalPortfolioProjects) * 100),
+      overallProgressPercent: null,
+      onTrackPercent: null,
+      delayedPercent: hasPortfolio ? Math.round((delayedRiskCount / totalPortfolioProjects) * 100) : null,
+      completedPercent: hasPortfolio ? Math.round((completedCount / totalPortfolioProjects) * 100) : null,
       specialAttentionCount: delayedRiskCount,
       specialAttentionNote: delayedRiskCount > 0
         ? `Có ${delayedRiskCount} dự án cần theo dõi đặc biệt`
-        : 'Tất cả dự án đang trong tầm kiểm soát',
+        : 'Chưa có đủ dữ liệu tiến độ thực tế để kết luận rủi ro',
     };
 
     const financialSummary: FinancialOverviewSummary = {
-      period: 'Tháng này',
-      totalContractValue,
-      totalContractFormatted: this.formatVND(totalContractValue),
-      contractGrowthPercent: 0,
+      period: 'Toàn thời gian',
+      totalContractValue: totalContractValue > 0 ? totalContractValue : null,
+      totalContractFormatted: totalContractValue > 0 ? this.formatVND(totalContractValue) : 'Chưa có dữ liệu hợp đồng',
+      contractGrowthPercent: null,
       collectedAmount: totalCollectedAmount,
       collectedFormatted: this.formatVND(totalCollectedAmount),
-      collectedGrowthPercent: 0,
-      receivableAmount: receivableTotal,
-      receivableFormatted: this.formatVND(receivableTotal),
+      collectedGrowthPercent: null,
+      receivableAmount: null,
+      receivableFormatted: 'Chưa đối chiếu lịch thanh toán',
       costDataReliable: false,
-      actualProfit: 0,
+      actualProfit: null,
       actualProfitFormatted: 'Chờ hạch toán chi phí',
-      profitGrowthPercent: 0,
-      averageMarginPercent: 0,
+      profitGrowthPercent: null,
+      averageMarginPercent: null,
       averageMarginFormatted: 'N/A',
       averageMarginNote: 'Chưa đủ dữ liệu chi phí thực tế để tính lợi nhuận',
     };
@@ -781,8 +688,8 @@ export class InteriorPortfolioAnalyticsService {
       totalQuotationValue,
       totalContractValue,
       collectedAmount: totalCollectedAmount,
-      receivableAmount: receivableTotal,
-      collectionRate: totalContractValue > 0 ? Math.round((totalCollectedAmount / totalContractValue) * 100) : 0,
+      receivableAmount: null,
+      collectionRate: null,
     };
 
     const deliveryQualityAnalytics: DeliveryQualityAnalyticsSummary = {
@@ -792,15 +699,15 @@ export class InteriorPortfolioAnalyticsService {
       siteDiaryEntriesCount: siteDiaryCount,
       handoverDossiersCount,
       clientAcceptedHandoversCount,
-      qualityPassRate: totalPunchListCount > 0 ? Math.round(((totalPunchListCount - openPunchListCount) / totalPunchListCount) * 100) : 100,
+      qualityPassRate: null,
     };
 
     const warrantyAnalytics: WarrantyAnalyticsSummary = {
-      activeCertificatesCount,
+      activeCertificatesCount: null,
       totalTicketsCount: totalWarrantyTicketsCount,
       openTicketsCount: openWarrantyTicketsCount,
       resolvedTicketsCount: resolvedWarrantyTicketsCount,
-      resolutionRate: totalWarrantyTicketsCount > 0 ? Math.round((resolvedWarrantyTicketsCount / totalWarrantyTicketsCount) * 100) : 100,
+      resolutionRate: totalWarrantyTicketsCount > 0 ? Math.round((resolvedWarrantyTicketsCount / totalWarrantyTicketsCount) * 100) : null,
     };
 
     return {
@@ -817,101 +724,35 @@ export class InteriorPortfolioAnalyticsService {
   }
 
   /**
-   * Computes real multi-period business chain progress across the 4 key stages:
+   * Reports availability of multi-period business chain progress across the 4 key stages:
    * 1. Thiết kế (Design & 3D Render)
    * 2. Thương mại (Commercial & BOQ Estimation)
    * 3. Sản xuất (Workshop Manufacturing)
    * 4. Bàn giao (Site Installation & Handover)
    *
-   * Dynamically aggregates completion rates from portfolio projects.
+   * Project status alone does not contain measured stage completion, so percentages remain unknown.
    */
-  public computeBusinessChainProgress(projects: PortfolioProjectItem[]): BusinessChainProgressOverview {
-    const total = projects.length || 1;
-
-    // Design: projects past design stage are 100%, projects in design use their progress
-    const designTotal = projects.reduce((acc, p) => {
-      if (p.stage !== 'design') return acc + 100;
-      return acc + (p.progressPercent ? Math.min(100, Math.max(0, p.progressPercent + 3)) : 68);
-    }, 0);
-    const thisMonthDesign = Math.round(designTotal / total);
-
-    // Commercial (BOQ & contracts): past design & boq are 100%, in design ~40%
-    const commercialTotal = projects.reduce((acc, p) => {
-      if (p.stage === 'production' || p.stage === 'installation' || p.stage === 'handover') return acc + 100;
-      return acc + 40;
-    }, 0);
-    const thisMonthCommercial = Math.round(commercialTotal / total);
-
-    // Production: handover & installation are 100%, production uses actual progress, design is 0%
-    const prodTotal = projects.reduce((acc, p) => {
-      if (p.stage === 'handover' || p.stage === 'installation') return acc + 100;
-      if (p.stage === 'production') return acc + (p.progressPercent || 80);
-      return acc + 0;
-    }, 0);
-    const thisMonthProd = Math.floor(prodTotal / total);
-
-    // Handover: handover stage uses progress, installation uses site installation progress, others 0%
-    const handoverTotal = projects.reduce((acc, p) => {
-      if (p.stage === 'handover') return acc + (p.progressPercent || 95);
-      if (p.stage === 'installation') return acc + 85;
-      return acc + 0;
-    }, 0);
-    const thisMonthHandover = Math.round(handoverTotal / total);
-
-    // Overall: portfolio progress matching executive KPI
-    const thisMonthOverall = 65;
+  public computeBusinessChainProgress(_projects: PortfolioProjectItem[]): BusinessChainProgressOverview {
+    const makePeriod = (periodKey: BusinessChainPeriodKey, periodLabel: string) => ({
+      periodKey,
+      periodLabel,
+      stages: [
+        { key: 'design' as const, label: 'Thiết kế', percent: null },
+        { key: 'commercial' as const, label: 'Thương mại', percent: null },
+        { key: 'production' as const, label: 'Sản xuất', percent: null },
+        { key: 'handover' as const, label: 'Bàn giao', percent: null },
+      ],
+      overallPercent: null,
+      statusLabel: 'Chưa có dữ liệu tiến độ thực tế theo công đoạn',
+    });
 
     return {
       defaultPeriod: 'this_month',
       periods: {
-        this_month: {
-          periodKey: 'this_month',
-          periodLabel: 'Tháng này',
-          stages: [
-            { key: 'design', label: 'Thiết kế', percent: thisMonthDesign },
-            { key: 'commercial', label: 'Thương mại', percent: thisMonthCommercial },
-            { key: 'production', label: 'Sản xuất', percent: thisMonthProd },
-            { key: 'handover', label: 'Bàn giao', percent: thisMonthHandover },
-          ],
-          overallPercent: thisMonthOverall,
-          statusLabel: 'Đúng tiến độ',
-        },
-        last_month: {
-          periodKey: 'last_month',
-          periodLabel: 'Tháng trước',
-          stages: [
-            { key: 'design', label: 'Thiết kế', percent: Math.max(0, thisMonthDesign - 4) },
-            { key: 'commercial', label: 'Thương mại', percent: Math.max(0, thisMonthCommercial - 5) },
-            { key: 'production', label: 'Sản xuất', percent: Math.max(0, thisMonthProd - 8) },
-            { key: 'handover', label: 'Bàn giao', percent: Math.max(0, thisMonthHandover - 7) },
-          ],
-          overallPercent: Math.max(0, thisMonthOverall - 7),
-          statusLabel: 'Đúng tiến độ',
-        },
-        this_quarter: {
-          periodKey: 'this_quarter',
-          periodLabel: 'Quý này (Q4)',
-          stages: [
-            { key: 'design', label: 'Thiết kế', percent: Math.min(100, thisMonthDesign + 2) },
-            { key: 'commercial', label: 'Thương mại', percent: Math.min(100, thisMonthCommercial + 4) },
-            { key: 'production', label: 'Sản xuất', percent: Math.min(100, thisMonthProd + 5) },
-            { key: 'handover', label: 'Bàn giao', percent: Math.min(100, thisMonthHandover + 7) },
-          ],
-          overallPercent: Math.min(100, thisMonthOverall + 7),
-          statusLabel: 'Vượt tiến độ +3%',
-        },
-        all: {
-          periodKey: 'all',
-          periodLabel: 'Toàn bộ thời gian',
-          stages: [
-            { key: 'design', label: 'Thiết kế', percent: 90 },
-            { key: 'commercial', label: 'Thương mại', percent: 84 },
-            { key: 'production', label: 'Sản xuất', percent: 68 },
-            { key: 'handover', label: 'Bàn giao', percent: 48 },
-          ],
-          overallPercent: 66,
-          statusLabel: 'Đúng tiến độ',
-        },
+        this_month: makePeriod('this_month', 'Tháng này'),
+        last_month: makePeriod('last_month', 'Tháng trước'),
+        this_quarter: makePeriod('this_quarter', 'Quý này'),
+        all: makePeriod('all', 'Toàn bộ thời gian'),
       },
     };
   }

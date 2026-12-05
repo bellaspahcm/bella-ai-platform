@@ -509,10 +509,6 @@ export class InteriorReportsAnalyticsService {
       const preferredBoq = pBoqs.find((b) => b.status === 'locked_for_contract' || b.status === 'approved');
       const cogsVal = preferredBoq ? Number(preferredBoq.total_internal_cost) : null;
 
-      const grossMarginPct = contractVal > 0 && cogsVal !== null && cogsVal > 0
-        ? Math.round(((contractVal - cogsVal) / contractVal) * 1000) / 10
-        : null;
-
       totalContractValue += contractVal;
       if (cogsVal !== null) totalCogs += cogsVal;
       const isDelayed = p.status === 'delayed';
@@ -520,13 +516,13 @@ export class InteriorReportsAnalyticsService {
       return {
         id: p.code || p.id.slice(0, 8),
         name: p.name,
-        thumbnailUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/projects/villa-sunrise-renovation.jpg',
+        thumbnailUrl: '',
         contractValueFormatted: contractVal > 0 ? this.formatVndCompact(contractVal) : 'Chưa có dữ liệu hợp đồng',
         materialCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
         laborCostFormatted: 'Chưa có dữ liệu chi phí thực tế',
         collectedFormatted: collectedVal === null ? 'Chưa đủ dữ liệu thu tiền'
           : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(collectedVal)} đ`,
-        grossMarginFormatted: grossMarginPct === null ? 'Chưa đủ dữ liệu hợp đồng và chi phí BOQ' : `${grossMarginPct}%`,
+        grossMarginFormatted: 'Chưa đủ dữ liệu chi phí thực tế',
         status: isDelayed ? 'delayed' : 'warning',
         statusLabel: isDelayed ? 'Chậm tiến độ' : 'Chưa đủ dữ liệu tiến độ',
         statusBadgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
@@ -534,13 +530,6 @@ export class InteriorReportsAnalyticsService {
       };
     });
 
-    const avgMargin = totalContractValue > 0 && totalCogs > 0 && scopedProjects.every((project) =>
-      contracts.some((contract) => contract.project_id === project.id && Number(contract.current_contract_value) > 0)
-      && boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
-    )
-      ? Math.round(((totalContractValue - totalCogs) / totalContractValue) * 1000) / 10
-      : null;
-    const onTimeRate = 0;
     const hasQcEvidence = qcItems.some((q) => !projectId || q.project_id === projectId);
     const hasCogsEvidence = scopedProjects.length > 0 && scopedProjects.every((project) =>
       boqs.some((boq) => boq.project_id === project.id && (boq.status === 'approved' || boq.status === 'locked_for_contract'))
@@ -599,7 +588,7 @@ export class InteriorReportsAnalyticsService {
         id: currentProject.id,
         code: currentProject.code,
         name: currentProject.name,
-        thumbnailUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg',
+        thumbnailUrl: '',
       },
       availableProjects,
       filterOptions: {
@@ -621,10 +610,10 @@ export class InteriorReportsAnalyticsService {
           sparklineType: 'bars',
         },
         grossMargin: {
-          rawValue: avgMargin ?? 0,
-          formattedValue: avgMargin === null ? 'Chưa có dữ liệu' : `${avgMargin}%`,
+          rawValue: 'unverified',
+          formattedValue: 'Chưa đủ dữ liệu chi phí thực tế',
           label: 'Biên lợi nhuận gộp TB',
-          subLabel: hasCogsEvidence ? 'Biên dự kiến theo BOQ đã duyệt; chưa gồm chi phí thực tế phát sinh' : 'Chưa có BOQ đã duyệt cho toàn bộ dự án',
+          subLabel: 'Cần chi phí thực tế phát sinh đã hạch toán',
           subLabelClass: 'text-slate-500 font-medium',
           iconName: 'percent',
           iconClass: 'text-sky-600',
@@ -632,7 +621,7 @@ export class InteriorReportsAnalyticsService {
           sparklineType: 'wave',
         },
         onTimeRate: {
-          rawValue: onTimeRate,
+          rawValue: 'unverified',
           formattedValue: 'Chưa có dữ liệu tiến độ',
           label: 'Tỷ lệ đúng tiến độ',
           subLabel: 'Chưa đối chiếu kế hoạch với tiến độ thực tế',
@@ -641,7 +630,6 @@ export class InteriorReportsAnalyticsService {
           iconClass: 'text-amber-500',
           iconBgClass: 'bg-amber-50',
           sparklineType: 'donut',
-          percentage: onTimeRate,
         },
         punchListErrors: {
           rawValue: hasQcEvidence ? criticalOpenQc : 'unverified',

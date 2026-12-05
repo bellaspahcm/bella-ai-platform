@@ -20,10 +20,12 @@ function computeCertStatus(expirationDate: string): WarrantyCertificateStatus {
 }
 
 function statusLabel(s: WarrantyCertificateStatus): string {
+  if (s === 'pending_issuance') return 'Chưa phát hành';
   return s === 'active' ? 'Đang hiệu lực' : s === 'expiring_soon' ? 'Sắp hết hạn' : 'Đã hết hạn';
 }
 
 function statusBadgeClass(s: WarrantyCertificateStatus): string {
+  if (s === 'pending_issuance') return 'bg-slate-100 text-slate-600 border border-slate-200';
   return s === 'active'
     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
     : s === 'expiring_soon'
@@ -32,6 +34,7 @@ function statusBadgeClass(s: WarrantyCertificateStatus): string {
 }
 
 function statusDotClass(s: WarrantyCertificateStatus): string {
+  if (s === 'pending_issuance') return 'border border-slate-400 bg-transparent';
   return s === 'active'
     ? 'bg-emerald-500'
     : s === 'expiring_soon'
@@ -62,6 +65,10 @@ type DbCertRow = {
   termsSummary?: unknown;
   project_id?: unknown;
   projectId?: unknown;
+  warranty_terms_status?: unknown;
+  warrantyTermsStatus?: unknown;
+  issued_at?: unknown;
+  issuedAt?: unknown;
 };
 
 type DbTicketRow = {
@@ -99,6 +106,7 @@ export class InteriorWarrantyAnalyticsService {
       rpcClient('interior_list_warranty_certificates', { p_project_id: projectId ?? null }),
       rpcClient('interior_list_warranty_tickets', { p_project_id: projectId ?? null }),
     ]);
+    if (certRpc.error || ticketRpc.error) throw new Error('INTERIOR_WARRANTY_SOURCE_UNAVAILABLE');
 
     const rawCerts: DbCertRow[] = Array.isArray(certRpc.data) ? (certRpc.data as DbCertRow[]) : [];
     const rawTickets: DbTicketRow[] = Array.isArray(ticketRpc.data) ? (ticketRpc.data as DbTicketRow[]) : [];
@@ -110,7 +118,10 @@ export class InteriorWarrantyAnalyticsService {
         const expirationDate = typeof c.expiration_date === 'string' ? c.expiration_date : c.expirationDate;
         if (typeof certificateNumber !== 'string' || typeof effectiveDate !== 'string' || typeof expirationDate !== 'string') return [];
         const expiry = expirationDate;
-        const s = computeCertStatus(expiry);
+        const termsStatus = c.warranty_terms_status ?? c.warrantyTermsStatus;
+        const issuedAt = c.issued_at ?? c.issuedAt;
+        const s = termsStatus === 'CONFIRMED' && typeof issuedAt === 'string' && issuedAt.length > 0
+          ? computeCertStatus(expiry) : 'pending_issuance';
         return [{
           index: i + 1,
           certificateNo: certificateNumber,
@@ -297,7 +308,7 @@ export class InteriorWarrantyAnalyticsService {
         id: projectInfo.id,
         code: projectInfo.code,
         name: projectInfo.name,
-        thumbnailUrl: 'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg',
+        thumbnailUrl: '',
         notificationCount: expiring,
       },
       availableProjects: [projectInfo],
@@ -326,6 +337,7 @@ export class InteriorWarrantyAnalyticsService {
         clients: uniqueClients,
         statuses: [
           { value: 'all', label: 'Tất cả trạng thái' },
+          { value: 'pending_issuance', label: 'Chưa phát hành' },
           { value: 'active', label: 'Đang hiệu lực' },
           { value: 'expiring_soon', label: 'Sắp hết hạn' },
           { value: 'expired', label: 'Đã hết hạn' },

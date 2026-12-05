@@ -294,7 +294,7 @@ export default function ProductionDashboardPage() {
         <FactoryManagement />
         <StockSetupPanel />
         <div role="alert" className="max-w-lg text-center text-sm text-slate-600 space-y-3">
-          <p>Dữ liệu sản xuất chưa khả dụng hoặc bạn chưa được cấp quyền đọc.</p>
+          <p>{error ? 'Không thể tải dữ liệu sản xuất hoặc tài khoản chưa được cấp quyền.' : availableProjects.length > 0 ? 'Chọn dự án để xem dữ liệu sản xuất.' : 'Chưa có dự án trong phạm vi tài khoản.'}</p>
           <button type="button" onClick={() => void refresh()} className="px-4 py-2 rounded-lg border border-slate-200">Thử lại</button>
           {availableProjects.length > 0 && <PremiumSelect ariaLabel="Chọn dự án khác" value={selectedProjectId}
             onChange={selectProject} options={availableProjects.map(project => ({ value: project.id, label: project.label }))} />}

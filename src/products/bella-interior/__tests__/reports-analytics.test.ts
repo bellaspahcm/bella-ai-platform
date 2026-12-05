@@ -72,21 +72,21 @@ describe('InteriorReportsAnalyticsService', () => {
       ]);
       const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, client);
       expect(client.rpc).toHaveBeenCalledWith('interior_read_boqs', { p_project_id: projectId });
-      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('50%');
+      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('Chưa đủ dữ liệu chi phí thực tế');
       expect(overview.managementAlerts.find((alert) => alert.id === 'ALERT-WARRANTY-EXP')?.message).toContain('1 chứng thư');
     });
 
     it('does not calculate margin from an RPC-redacted BOQ cost', async () => {
       const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: null }]);
       const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', projectId, undefined, client);
-      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('Chưa đủ dữ liệu hợp đồng và chi phí BOQ');
-      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa có dữ liệu');
+      expect(overview.projectPerformance[0].grossMarginFormatted).toBe('Chưa đủ dữ liệu chi phí thực tế');
+      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa đủ dữ liệu chi phí thực tế');
     });
 
     it('does not mix BOQ costs for an uncontracted project into an aggregate margin', async () => {
       const client = makeClient([], 600000000, [{ status: 'approved', totalInternalCost: 300000000 }], [], true);
       const overview = await InteriorReportsAnalyticsService.getReportsOverview('tenant', undefined, undefined, client);
-      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa có dữ liệu');
+      expect(overview.kpis.grossMargin.formattedValue).toBe('Chưa đủ dữ liệu chi phí thực tế');
     });
   });
 

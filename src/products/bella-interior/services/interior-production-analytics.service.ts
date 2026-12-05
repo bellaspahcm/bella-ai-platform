@@ -33,6 +33,12 @@ export class InteriorProductionProjectNotFoundError extends Error {
   constructor() { super('INTERIOR_PRODUCTION_PROJECT_NOT_FOUND'); }
 }
 
+export class InteriorProductionProjectSelectionRequiredError extends Error {
+  constructor(readonly availableProjects: Array<{ id: string; label: string; code: string }>) {
+    super('INTERIOR_PRODUCTION_PROJECT_SELECTION_REQUIRED');
+  }
+}
+
 /** Pagination prevents silent API row-limit truncation of counts. */
 async function readAll<T extends { id: string }>(query: () => InteriorQueryChain<T>): Promise<T[]> {
   const rows: T[] = [];
@@ -97,8 +103,15 @@ export class InteriorProductionAnalyticsService {
     const projects = await readAll(() => client.from<RawInteriorProject>('interior_projects')
       .select('id,code,name,customer_name,status,created_at').eq('tenant_id', tenantId));
     projects.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '') || a.id.localeCompare(b.id));
-    const activeProject = projectId ? projects.find(p => p.id === projectId || p.code === projectId) : projects[0];
+    const activeProject = projectId ? projects.find(p => p.id === projectId || p.code === projectId) : undefined;
     if (projectId && !activeProject) throw new InteriorProductionProjectNotFoundError();
+    if (!activeProject && projects.length > 0) {
+      throw new InteriorProductionProjectSelectionRequiredError(projects.map(p => ({
+        id: p.id,
+        code: p.code ?? '',
+        label: `${p.name}${p.code ? ` (${p.code})` : ''}`,
+      })));
+    }
     const orders = activeProject ? await readAll(() => client.from<RawInteriorProductionOrder>('interior_production_orders')
       .select('id,tenant_id,project_id,order_number,status,scheduled_completion_date,workshop_manager_name,created_at,created_by_name,started_at,started_by_name,completed_at,completed_by_name,status_history')
       .eq('tenant_id', tenantId).eq('project_id', activeProject.id)) : [];

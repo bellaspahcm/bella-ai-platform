@@ -16,6 +16,7 @@ export function useProductionOverview() {
   const [dataTenantId, setDataTenantId] = useState<string | undefined>(undefined);
   const [availableProjects, setAvailableProjects] = useState<ProductionOverviewResponse['availableProjects']>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [selectionInitialized, setSelectionInitialized] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [connection, setConnection] = useState<'connecting' | 'live' | 'disconnected'>('connecting');
@@ -32,15 +33,21 @@ export function useProductionOverview() {
   }, []);
 
   useEffect(() => {
+    const requestedProjectId = new URLSearchParams(window.location.search).get('projectId') ?? '';
+    setSelectedProjectId(requestedProjectId);
+    setSelectionInitialized(true);
+  }, []);
+
+  useEffect(() => {
     cancelRequests();
     setData(null);
     setAvailableProjects([]);
-    setSelectedProjectId('');
     setHasLoaded(false);
     setError(false);
   }, [actorId, actorTenantId, waitingForActor, cancelRequests]);
 
   const refresh = useCallback(async function refreshOverview() {
+    if (!selectionInitialized) return;
     if (waitingForActor || (requiresActor && !actorId)) {
       setData(null);
       setHasLoaded(!waitingForActor);
@@ -56,14 +63,26 @@ export function useProductionOverview() {
       const query = selectedProjectId ? `?projectId=${encodeURIComponent(selectedProjectId)}` : '';
       const response = await fetch(`/api/interior/production/analytics${query}`, { cache: 'no-store', signal: abort.signal });
       if (requestSequence !== sequence.current) return;
+      const responseBody = await response.json().catch(() => null) as {
+        success?: boolean;
+        error?: string;
+        availableProjects?: ProductionOverviewResponse['availableProjects'];
+        data?: { overview?: ProductionOverviewResponse };
+      } | null;
       if (!response.ok) {
+        if (responseBody?.error === 'PROJECT_SELECTION_REQUIRED' && Array.isArray(responseBody.availableProjects)) {
+          setData(null);
+          setAvailableProjects(responseBody.availableProjects);
+          setError(false);
+          return;
+        }
         if ([401, 403, 404].includes(response.status)) setData(null);
         if ([401, 403].includes(response.status)) setAvailableProjects([]);
         throw new Error('PRODUCTION_READ_FAILED');
       }
-      const json = await response.json() as { success: boolean; data?: { overview?: ProductionOverviewResponse } };
+      const json = responseBody;
       if (requestSequence !== sequence.current) return;
-      if (!json.success || !json.data?.overview) throw new Error('PRODUCTION_READ_FAILED');
+      if (!json?.success || !json.data?.overview) throw new Error('PRODUCTION_READ_FAILED');
       if (actorTenantId && json.data.overview.realtimeScope.tenantId !== actorTenantId) {
         setData(null);
         setAvailableProjects([]);
@@ -83,7 +102,7 @@ export function useProductionOverview() {
         if (queued.current) { queued.current = false; void refreshOverview(); }
       }
     }
-  }, [selectedProjectId, actorId, actorTenantId, waitingForActor, requiresActor]);
+  }, [selectedProjectId, selectionInitialized, actorId, actorTenantId, waitingForActor, requiresActor]);
 
   const selectProject = useCallback((id: string) => {
     if (id === selectedProjectId) return;
@@ -92,6 +111,10 @@ export function useProductionOverview() {
     setHasLoaded(false);
     setError(false);
     setSelectedProjectId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('projectId', id);
+    else url.searchParams.delete('projectId');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }, [selectedProjectId, cancelRequests]);
 
   useEffect(() => {
