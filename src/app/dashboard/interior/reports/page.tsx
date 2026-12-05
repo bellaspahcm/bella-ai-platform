@@ -203,25 +203,25 @@ export default function InteriorReportsAnalyticsPage() {
               </button>
 
               {showProjectDropdown && (
-                <div className="absolute left-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 text-xs">
-                  {data.availableProjects.map((p) => (
+                <div className="absolute left-0 mt-1.5 w-72 max-h-72 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 text-xs">
+                  {[{ id: '', name: 'Tất cả dự án', code: '' }, ...data.availableProjects].map((p) => (
                     <button
-                      key={p.id}
+                      key={p.id || 'all'}
                       type="button"
                       onClick={() => {
                         if (p.id !== selectedProjectId) { requestGeneration.current += 1; setData(null); }
                         setSelectedProjectId(p.id);
                         setShowProjectDropdown(false);
                       }}
-                      className={`w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center justify-between ${
+                      className={`w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 ${
                         p.id === selectedProjectId ? 'bg-emerald-50 text-emerald-800 font-bold' : 'text-slate-700'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
                         <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="truncate">{p.name}</span>
+                        <span className="truncate">{p.name}{p.code ? ` (${p.code})` : ''}</span>
                       </div>
-                      {p.id === selectedProjectId && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                      {p.id === selectedProjectId && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
                     </button>
                   ))}
                 </div>
@@ -286,7 +286,7 @@ export default function InteriorReportsAnalyticsPage() {
             </button>
 
             {showScopeDropdown && (
-              <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 text-xs">
+              <div className="absolute right-0 mt-1.5 w-64 max-h-72 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1.5 text-xs">
                 {[{ id: '', name: 'Tất cả dự án', code: '' }, ...data.availableProjects].map((project) => (
                   <button
                     key={project.id || 'all'}
@@ -296,12 +296,12 @@ export default function InteriorReportsAnalyticsPage() {
                       setSelectedProjectId(project.id);
                       setShowScopeDropdown(false);
                     }}
-                    className={`w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center justify-between ${
+                    className={`w-full text-left px-3.5 py-2 hover:bg-slate-50 flex items-center justify-between gap-2 ${
                       project.id === selectedProjectId ? 'bg-emerald-50 text-emerald-800 font-bold' : 'text-slate-700'
                     }`}
                   >
                     <span className="truncate">{project.name}{project.code ? ` (${project.code})` : ''}</span>
-                    {project.id === selectedProjectId && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                    {project.id === selectedProjectId && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
                   </button>
                 ))}
               </div>

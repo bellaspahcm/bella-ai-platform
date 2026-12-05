@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/database.types';
 import { interiorRbacRpcClient, isInteriorRbacRecord } from '../lib/rbac-api';
 import type { InteriorQueryClient, RawInteriorProject } from '../domain/interior-query.types';
+import { SupabaseInteriorRepository } from '../repositories/supabase.repository';
+import { InteriorProjectProgressAggregatorService } from './interior-project-progress-aggregator.service';
+import type { ProjectAnalyticalSnapshot } from '../domain/project-progress.types';
 import {
   ReportsOverviewResponse,
   ReportKpis,
@@ -483,6 +486,15 @@ export class InteriorReportsAnalyticsService {
     }
     const scopedWarranties = projectId ? warranties.filter((w) => w.project_id === projectId) : warranties;
 
+    const snapshotResult = await InteriorProjectProgressAggregatorService.buildTenantSnapshot(
+      tenantId,
+      new SupabaseInteriorRepository(supabaseClient as SupabaseClient<Database>),
+      { ...(projectId ? { projectId } : {}), includeFinancials: false },
+    ).catch(() => null);
+    const snapshotByProjectId = new Map<string, ProjectAnalyticalSnapshot>(
+      (snapshotResult?.projects ?? []).map((item) => [item.projectId, item]),
+    );
+
     let totalContractValue = 0;
     let totalCogs = 0;
 
@@ -512,6 +524,9 @@ export class InteriorReportsAnalyticsService {
       totalContractValue += contractVal;
       if (cogsVal !== null) totalCogs += cogsVal;
       const isDelayed = p.status === 'delayed';
+      const snap = snapshotByProjectId.get(p.id);
+      const hasProgress = snap && snap.progressPercent !== null;
+      const isGoodProgress = hasProgress && (snap.progressPercent === 100 || snap.stage === 'handover');
 
       return {
         id: p.code || p.id.slice(0, 8),
@@ -523,10 +538,22 @@ export class InteriorReportsAnalyticsService {
         collectedFormatted: collectedVal === null ? 'Chưa đủ dữ liệu thu tiền'
           : `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(collectedVal)} đ`,
         grossMarginFormatted: 'Chưa đủ dữ liệu chi phí thực tế',
-        status: isDelayed ? 'delayed' : 'warning',
-        statusLabel: isDelayed ? 'Chậm tiến độ' : 'Chưa đủ dữ liệu tiến độ',
-        statusBadgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-        statusDotClass: 'bg-amber-500',
+        status: isDelayed ? 'delayed' : isGoodProgress ? 'on_schedule' : 'warning',
+        statusLabel: isDelayed
+          ? 'Chậm tiến độ'
+          : hasProgress
+          ? `${snap.stageLabel} · ${snap.progressPercent}%`
+          : 'Chưa đủ dữ liệu tiến độ',
+        statusBadgeClass: isDelayed
+          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+          : isGoodProgress
+          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+          : 'bg-amber-50 text-amber-700 border border-amber-200',
+        statusDotClass: isDelayed
+          ? 'bg-rose-500'
+          : isGoodProgress
+          ? 'bg-emerald-500'
+          : 'bg-amber-500',
       };
     });
 
@@ -620,17 +647,33 @@ export class InteriorReportsAnalyticsService {
           iconBgClass: 'bg-sky-50',
           sparklineType: 'wave',
         },
-        onTimeRate: {
-          rawValue: 'unverified',
-          formattedValue: 'Chưa có dữ liệu tiến độ',
-          label: 'Tỷ lệ đúng tiến độ',
-          subLabel: 'Chưa đối chiếu kế hoạch với tiến độ thực tế',
-          subLabelClass: 'text-slate-500 font-medium',
-          iconName: 'check-circle',
-          iconClass: 'text-amber-500',
-          iconBgClass: 'bg-amber-50',
-          sparklineType: 'donut',
-        },
+        onTimeRate: snapshotResult && snapshotResult.trackedProjectCount > 0
+          ? (() => {
+              const delayedCount = scopedProjects.filter((p) => p.status === 'delayed').length;
+              const rate = Math.round(((scopedProjects.length - delayedCount) / Math.max(1, scopedProjects.length)) * 100);
+              return {
+                rawValue: rate,
+                formattedValue: `${rate}%`,
+                label: 'Tỷ lệ đúng tiến độ',
+                subLabel: `${scopedProjects.length - delayedCount}/${scopedProjects.length} dự án không chậm tiến độ`,
+                subLabelClass: delayedCount === 0 ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold',
+                iconName: 'check-circle',
+                iconClass: 'text-emerald-600',
+                iconBgClass: 'bg-emerald-50',
+                sparklineType: 'donut',
+              };
+            })()
+          : {
+              rawValue: 'unverified',
+              formattedValue: 'Chưa có dữ liệu tiến độ',
+              label: 'Tỷ lệ đúng tiến độ',
+              subLabel: 'Chưa đối chiếu kế hoạch với tiến độ thực tế',
+              subLabelClass: 'text-slate-500 font-medium',
+              iconName: 'check-circle',
+              iconClass: 'text-amber-500',
+              iconBgClass: 'bg-amber-50',
+              sparklineType: 'donut',
+            },
         punchListErrors: {
           rawValue: hasQcEvidence ? criticalOpenQc : 'unverified',
           formattedValue: hasQcEvidence ? `${criticalOpenQc} lỗi chí mạng` : 'Chưa đủ dữ liệu',
