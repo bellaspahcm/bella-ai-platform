@@ -72,8 +72,12 @@ export async function GET(request: Request): Promise<NextResponse> {
         revisionName: revision.title,
         revisionNumber: `R${revision.versionNumber}.0`,
         status,
-        designedByUserId: revision.submittedBy,
-        approvedByUserId: typeof revision.approvedBy === 'string' ? revision.approvedBy : null,
+        designedByUserId: typeof revision.submittedByUserId === 'string' ? revision.submittedByUserId : revision.submittedBy,
+        approvedByUserId: typeof revision.approvedByUserId === 'string'
+          ? revision.approvedByUserId
+          : typeof revision.approvedBy === 'string'
+          ? revision.approvedBy
+          : null,
         approvedAt: typeof revision.approvedAt === 'string' ? revision.approvedAt : null,
         createdAt: revision.submittedAt,
         updatedAt: typeof revision.approvedAt === 'string' ? revision.approvedAt : revision.submittedAt,

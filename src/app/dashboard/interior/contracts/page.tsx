@@ -9,6 +9,7 @@ import CommercialWorkflowModal from './commercial-workflow-modal';
 import CreateAddendumModal from './create-addendum-modal';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
 import OperationalAuditTrailCard from '@/components/interior/OperationalAuditTrailCard';
+import { ProductionReleaseDialog } from '@/components/interior/ProductionReleaseDialog';
 import { computeOperationalLeadTime, type OperationalStatusHistoryEntry } from '@/products/bella-interior/lib/operational-audit-trail';
 import {
   Handshake,
@@ -86,7 +87,7 @@ export default function InteriorContractsPage() {
   const [paymentNotes, setPaymentNotes] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
   const [releaseSuccessOrder, setReleaseSuccessOrder] = useState<string | null>(null);
-  const [releasing, setReleasing] = useState<boolean>(false);
+  const [showProductionReleaseDialog, setShowProductionReleaseDialog] = useState<boolean>(false);
 
   // Warranty issuance
   const [issuingWarranty, setIssuingWarranty] = useState<boolean>(false);
@@ -265,34 +266,9 @@ export default function InteriorContractsPage() {
     commands?.createQuotationAvailable || commands?.requestCustomerApprovalAvailable || commands?.createContractAvailable,
   );
 
-  const handleConfirmWorkshopRelease = async () => {
-    if (!data) return;
-    try {
-      setReleasing(true);
-      const res = await fetch('/api/interior/contracts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'release-to-workshop',
-          projectId: data.header.projectId,
-        }),
-      });
-      if (!res.ok) {
-        const error = await res.json().catch(() => null);
-        throw new Error(typeof error?.error === 'string' ? error.error : 'Chưa lưu được lệnh chuyển xưởng.');
-      }
-      const json = await res.json();
-      if (json.success && json.orderCode) {
-        setReleaseSuccessOrder(json.orderCode);
-      } else {
-        toast.error('Lệnh chuyển xưởng chưa được lưu.');
-      }
-    } catch (err) {
-      console.error('Failed to release to workshop', err);
-      toast.error(err instanceof Error ? err.message : 'Không thể lưu lệnh chuyển xưởng.');
-    } finally {
-      setReleasing(false);
-    }
+  const handleOpenWorkshopRelease = () => {
+    if (!data?.header.projectId) return;
+    setShowProductionReleaseDialog(true);
   };
 
   /**
@@ -800,7 +776,7 @@ export default function InteriorContractsPage() {
               disabled={!data.workflowCommands?.releaseProductionAvailable || !data.workshopReleaseGating.isEligible}
               title={
                 !data.workflowCommands?.releaseProductionAvailable
-                  ? 'Chức năng chuyển lệnh xưởng đang chờ cấu hình mục tiêu sản xuất từ máy chủ'
+                  ? 'Bạn cần quyền phát lệnh sản xuất để chuyển lệnh sang xưởng'
                   : !data.workshopReleaseGating.isEligible
                     ? `Chưa đủ điều kiện chuyển xưởng (${data.workshopReleaseGating.criteria.filter((c) => !c.satisfied).length} điều kiện chưa đạt)`
                     : 'Phát hành lệnh chuyển xưởng sản xuất'
@@ -1411,30 +1387,36 @@ export default function InteriorContractsPage() {
           )}
 
           {/* Tab 3: Lịch sử hoạt động & Dấu vết phê duyệt */}
-          {activeTab === 'audit' && (
-            <div className="p-6">
-              <OperationalAuditTrailCard
-                createdAt={data.contractSummary?.signedDate || null}
-                createdByName={data.contractSummary?.clientRepresentative || 'Phòng Hợp Đồng & Pháp Chế'}
-                startedAt={data.contractSummary?.signedDate || null}
-                startedByName="Đại diện kinh doanh"
-                completedAt={data.contractSummary?.status === 'completed' ? data.contractSummary.signedDate : null}
-                completedByName="Ban Giám Đốc Phê Duyệt"
-                executionDuration={computeOperationalLeadTime(data.contractSummary?.signedDate, data.contractSummary?.status === 'completed' ? data.contractSummary.signedDate : null)}
-                statusHistory={detailedTabs.auditLogs.map((log): OperationalStatusHistoryEntry => ({
-                  action: log.action.toLowerCase().includes('duyệt') || log.action.toLowerCase().includes('ký') ? 'approved' : 'updated',
-                  fromStatus: null,
-                  toStatus: log.action,
-                  timestamp: log.timestamp,
-                  actorId: log.id,
-                  actorName: log.actor,
-                  note: log.action,
-                }))}
-                status={data.contractSummary?.status || 'draft'}
-                title="Dấu vết thời gian & Lịch sử vòng đời hợp đồng"
-              />
-            </div>
-          )}
+          {activeTab === 'audit' && (() => {
+            const firstAuditActor = detailedTabs.auditLogs[0]?.actor?.trim() || null;
+            const latestAuditActor = detailedTabs.auditLogs[detailedTabs.auditLogs.length - 1]?.actor?.trim() || null;
+            const clientRep = data.contractSummary?.clientRepresentative?.trim() || null;
+            return (
+              <div className="p-6">
+                <OperationalAuditTrailCard
+                  missingDataLabel="Chưa ghi nhận"
+                  createdAt={data.contractSummary?.signedDate || detailedTabs.auditLogs[0]?.timestamp || null}
+                  createdByName={firstAuditActor || clientRep || 'Chưa ghi nhận'}
+                  startedAt={data.contractSummary?.signedDate || null}
+                  startedByName={clientRep || firstAuditActor || 'Chưa ghi nhận'}
+                  completedAt={data.contractSummary?.status === 'completed' ? data.contractSummary.signedDate : null}
+                  completedByName={data.contractSummary?.status === 'completed' ? (latestAuditActor || 'Chưa ghi nhận') : 'Chưa ghi nhận'}
+                  executionDuration={computeOperationalLeadTime(data.contractSummary?.signedDate, data.contractSummary?.status === 'completed' ? data.contractSummary.signedDate : null)}
+                  statusHistory={detailedTabs.auditLogs.map((log): OperationalStatusHistoryEntry => ({
+                    action: log.action.toLowerCase().includes('duyệt') || log.action.toLowerCase().includes('ký') ? 'approved' : 'updated',
+                    fromStatus: null,
+                    toStatus: log.action,
+                    timestamp: log.timestamp,
+                    actorId: log.id,
+                    actorName: log.actor,
+                    note: log.action,
+                  }))}
+                  status={data.contractSummary?.status || 'draft'}
+                  title="Dấu vết thời gian & Lịch sử vòng đời hợp đồng"
+                />
+              </div>
+            );
+          })()}
 
           {/* Tab 4: Phân tích hiệu quả */}
           {activeTab === 'analysis' && (
@@ -1791,18 +1773,32 @@ export default function InteriorContractsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={handleConfirmWorkshopRelease}
-                    disabled={releasing || !data.workflowCommands?.releaseProductionAvailable || !workshopReleaseGating.isEligible}
+                    onClick={handleOpenWorkshopRelease}
+                    disabled={!data.workflowCommands?.releaseProductionAvailable || !workshopReleaseGating.isEligible}
                     className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{releasing ? 'Đang chuyển...' : 'Xác nhận Chuyển Lệnh Sang Xưởng'}</span>
+                    <span>Chọn Xưởng &amp; Chuyển Lệnh Sang Xưởng</span>
                   </button>
                 </div>
               </>
             )}
           </div>
         </div>
+      )}
+
+      {showProductionReleaseDialog && data?.header.projectId && (
+        <ProductionReleaseDialog
+          key={`${data.header.projectId}:${data.commercialWorkflow?.contractId ?? ''}`}
+          projectId={data.header.projectId}
+          initialContractId={data.commercialWorkflow?.contractId}
+          onClose={() => setShowProductionReleaseDialog(false)}
+          onReleased={(orderNumber) => {
+            setShowProductionReleaseDialog(false);
+            setReleaseSuccessOrder(orderNumber || 'Đã phát lệnh');
+            if (selectedProjectId) void loadData(selectedProjectId);
+          }}
+        />
       )}
 
       {/* ─── MODAL 3: XEM HỢP ĐỒNG CHI TIẾT ────────────────────────────────────── */}

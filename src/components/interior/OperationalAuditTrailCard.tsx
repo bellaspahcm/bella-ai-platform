@@ -82,7 +82,7 @@ export default function OperationalAuditTrailCard({
             <span>Người khởi tạo</span>
           </div>
           <div className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">
-            {createdByName || 'Quản lý vận hành'}
+            {createdByName || missingDataLabel || 'Quản lý vận hành'}
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <Clock className="w-2.5 h-2.5 text-slate-400 shrink-0" />
@@ -97,7 +97,7 @@ export default function OperationalAuditTrailCard({
             <span>Người tiếp nhận / Bắt đầu</span>
           </div>
           <div className="font-bold text-xs text-slate-800 dark:text-slate-200 truncate">
-            {startedByName || (startedAt ? 'Nhân sự phụ trách' : '— (Theo quy trình)')}
+            {startedByName || (startedAt ? (missingDataLabel || 'Nhân sự phụ trách') : '— (Theo quy trình)')}
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <Clock className="w-2.5 h-2.5 text-amber-500 shrink-0" />

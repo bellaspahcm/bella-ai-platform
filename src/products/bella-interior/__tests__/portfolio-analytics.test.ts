@@ -416,7 +416,7 @@ describe('InteriorPortfolioAnalyticsService', () => {
       const p3 = overview.projects.find((p) => p.id === proj3Id);
       expect(p3).toBeDefined();
       expect(p3?.stage).toBe('handover');
-      expect(p3?.progressPercent).toBeNull();
+      expect(p3?.progressPercent).toBe(100);
 
       // ─── 3. Commercial Analytics Verification ─────────────────────────
       expect(overview.commercialAnalytics).toBeDefined();

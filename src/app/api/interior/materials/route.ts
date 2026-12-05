@@ -16,6 +16,19 @@ function databaseFailure(error: InteriorRbacRpcError) {
   return fail('MATERIAL_SERVICE_UNAVAILABLE', 503);
 }
 const text = (value: unknown) => typeof value === 'string' ? value : '';
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function displayApproverName(
+  value: unknown,
+  actor: { id: string; full_name?: string | null; email?: string | null },
+): string {
+  const raw = text(value).trim();
+  if (!raw) return '';
+  if (!UUID_PATTERN.test(raw)) return raw;
+  if (raw.toLowerCase() === actor.id.toLowerCase()) {
+    return actor.full_name?.trim() || actor.email?.trim() || '';
+  }
+  return '';
+}
 function categoryToFrontend(cat: string): string {
   const map: Record<string, string> = {
     'Gỗ & Bề mặt': 'wood',
@@ -49,6 +62,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // Editing always follows the latest revision, including an empty draft after approval.
     const revision = data.filter(isInteriorRbacRecord).sort((a, b) => Number(b.versionNumber) - Number(a.versionNumber))[0];
     const rows = revision ? revision.materialSpecs as unknown[] : [];
+    const resolvedApprover = displayApproverName(revision?.approvedBy, ctx.actor);
     if (rows.some(row => !isInteriorRbacRecord(row) || typeof row.id !== 'string' || typeof row.code !== 'string' || typeof row.name !== 'string')) return fail('MATERIAL_SERVICE_UNAVAILABLE', 503);
     const materials = rows.filter(isInteriorRbacRecord).map(row => {
       const meta = parseMaterialSpecDescription(text(row.specDescription), text(row.brand));
@@ -64,13 +78,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         imageUrl: typeof row.imageObjectKey === 'string' && isMaterialImageKey(row.imageObjectKey, ctx.tenantId, project.projectId, text(row.id)) ? `/api/interior/materials/${row.id}/image?projectId=${project.projectId}` : '',
         unit: meta.unit, standard: meta.standard, origin: meta.origin, supplyType: meta.supplyType,
         approvedDate: typeof revision?.approvedAt === 'string' ? new Date(revision.approvedAt).toLocaleDateString('vi-VN') : '',
-        approvedBy: text(revision?.approvedBy), sampleStatus: confirmed ? 'Hàng mẫu đạt kiểm định xưởng' : 'Chưa xác nhận mẫu thực tế',
+        approvedBy: resolvedApprover, sampleStatus: confirmed ? 'Hàng mẫu đạt kiểm định xưởng' : 'Chưa xác nhận mẫu thực tế',
       };
     });
     const base = computeMaterialsKpiStats(materials);
     const approved = materials.filter(item => item.sampleStatus === 'Hàng mẫu đạt kiểm định xưởng').length;
     const stats = { ...base, approved, approvalPercent: base.total ? Math.round(approved * 100 / base.total) : 0 };
-    return NextResponse.json({ success: true, materials, totalCount: stats.total, approvedCount: stats.approved, approvalPercent: stats.approvalPercent, domesticCount: stats.domestic, importCount: stats.imported, domesticPercent: stats.domesticPercent, importedPercent: stats.importedPercent, revisionId: revision?.id ?? null, revisionVersion: revision?.versionNumber ?? null, revisionStatus: revision?.status ?? null, approvedBy: revision?.approvedBy ?? null, approvedAt: revision?.approvedAt ?? null }, { headers: PRIVATE_HEADERS });
+    return NextResponse.json({ success: true, materials, totalCount: stats.total, approvedCount: stats.approved, approvalPercent: stats.approvalPercent, domesticCount: stats.domestic, importCount: stats.imported, domesticPercent: stats.domesticPercent, importedPercent: stats.importedPercent, revisionId: revision?.id ?? null, revisionVersion: revision?.versionNumber ?? null, revisionStatus: revision?.status ?? null, approvedBy: resolvedApprover || null, approvedAt: revision?.approvedAt ?? null }, { headers: PRIVATE_HEADERS });
   } catch { return fail('MATERIAL_SERVICE_UNAVAILABLE', 503); }
 }
 

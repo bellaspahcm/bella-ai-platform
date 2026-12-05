@@ -10,6 +10,7 @@ jest.mock('../lib/server-context', () => ({
     contractWrite: 'interior:contract:write',
     paymentRecord: 'interior:payment:record',
     contractAmend: 'interior:contract:amend',
+    productionRelease: 'interior:production_order:release',
   },
   resolveInteriorContext: jest.fn(),
 }));
@@ -50,7 +51,7 @@ describe('Interior contract read RBAC route', () => {
     } as unknown as Awaited<ReturnType<typeof resolveInteriorContext>>);
   });
 
-  it('returns financial overview only when the scoped RPC confirms finance access and keeps release fail-closed', async () => {
+  it('returns financial overview only when the scoped RPC confirms finance access and reflects production release grant', async () => {
     const rpc = jest.fn().mockResolvedValue({ data: {
       hasContract: true, financeAccess: true,
       project: { id: projectId, code: 'INT-001', name: 'Project 1' },
@@ -64,7 +65,7 @@ describe('Interior contract read RBAC route', () => {
     expect(response.status).toBe(200);
     expect(rpc).toHaveBeenCalledWith('interior_read_contract_project', { p_project_id: projectId });
     expect(body.data.overview).toEqual(expect.objectContaining({ hasContract: true, financeAccess: true }));
-    expect((body.data.overview['workflowCommands'] as Record<string, unknown>).releaseProductionAvailable).toBe(false);
+    expect((body.data.overview['workflowCommands'] as Record<string, unknown>).releaseProductionAvailable).toBe(true);
     expect(((body.data.overview['workshopReleaseGating'] as Record<string, unknown>).isEligible)).toBe(false);
   });
 
@@ -94,6 +95,10 @@ describe('Interior contract read RBAC route', () => {
   });
 
   it('supports unsigned contracts with no finance fields and keeps the UI release gate closed', async () => {
+    authorizationAuthorizeMock.mockImplementation(async ({ permissionId }: { permissionId: string }) => ({
+      status: permissionId === 'interior:production_order:release' ? 'DENY' : 'ALLOW',
+      reason: permissionId === 'interior:production_order:release' ? 'NO_GRANT' : 'AUTHORIZED',
+    }));
     const rpc = jest.fn().mockResolvedValue({ data: {
       hasContract: true, financeAccess: true,
       project: { id: projectId, code: 'INT-001', name: 'Project 1' },

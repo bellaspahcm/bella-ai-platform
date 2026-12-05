@@ -282,28 +282,71 @@ describe('Bella Interior OS — Post-Go-Live Operational Validation (Priorities 
       await interiorRepo.saveRoomZone(TENANT_ID, zone);
 
       revisionId = randomUUID();
-      const revision: DesignRevision = {
+      const drawingId = randomUUID();
+      const draftRevision: DesignRevision = {
         id: revisionId,
         tenantId: TENANT_ID,
         projectId: projectId,
         versionNumber: 1,
         title: 'Bản vẽ phối cảnh 3D & hồ sơ kỹ thuật thi công đợt 1',
-        status: 'approved',
+        status: 'draft',
         changeSummary: 'Phát hành chính thức hồ sơ thi công',
         submittedBy: STAFF_USER_ID,
         submittedAt: new Date().toISOString(),
-        approvedBy: STAFF_USER_ID,
-        approvedAt: new Date().toISOString(),
         clientSignoffName: 'Bà Lê Hoàng Phương',
         clientSignoffDate: '2026-11-22',
-        assets: [],
+        assets: [
+          {
+            id: drawingId,
+            tenantId: TENANT_ID,
+            revisionId,
+            roomZoneId,
+            type: 'technical_2d',
+            title: 'Bản vẽ kỹ thuật mặt bằng & tủ bếp',
+            fileUrl: 'https://e2e.invalid/opval-technical-drawing.pdf',
+            notes: 'DET-OPVAL-01',
+          },
+        ],
         materialSpecs: [],
       };
-      await interiorRepo.saveDesignRevision(TENANT_ID, revision);
+      await interiorRepo.saveDesignRevision(TENANT_ID, draftRevision);
+
+      const anonKey =
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      expect(anonKey).toBeDefined();
+
+      const { data: linkData, error: linkErr } = await supabase.auth.admin.generateLink({
+        type: 'magiclink',
+        email: 'demo.interior@bellaspa.vn',
+      });
+      expect(linkErr).toBeNull();
+      const tokenHash = linkData?.properties?.hashed_token;
+      expect(tokenHash).toBeDefined();
+
+      const actorClient = createClient(supabaseUrl, anonKey!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      const { error: otpErr } = await actorClient.auth.verifyOtp({
+        token_hash: tokenHash!,
+        type: 'email',
+      });
+      expect(otpErr).toBeNull();
+
+      const { data: approveRows, error: approveErr } = await actorClient.rpc(
+        'interior_approve_design_revision',
+        {
+          p_revision_id: revisionId,
+          p_approval_notes: 'Phát hành chính thức hồ sơ thi công',
+        },
+      );
+      expect(approveErr).toBeNull();
+      expect(approveRows?.[0]?.status).toBe('COMMITTED');
 
       const savedRev = await interiorRepo.getDesignRevision(TENANT_ID, revisionId);
       expect(savedRev).not.toBeNull();
       expect(savedRev?.status).toBe('approved');
+      expect(savedRev?.approvedBy).toBe('Bella Interior Demo Manager');
     });
 
     test('2.3: BOQ creation with items passes atomic persistence (save_interior_boq_atomic)', async () => {

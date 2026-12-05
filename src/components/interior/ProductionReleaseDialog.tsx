@@ -7,12 +7,22 @@ interface Revision { id: string; factoryId: string; boqId: string; boqItemName: 
 interface Contract { id: string; contractNumber: string; boqId: string; status: string }
 interface SelectionData { factories: Choice[]; warehouses: Choice[]; revisions: Revision[]; contracts: Contract[]; canRelease: boolean }
 
-export function ProductionReleaseDialog({ projectId, onClose, onReleased }: { projectId: string; onClose(): void; onReleased(): void }) {
+export function ProductionReleaseDialog({
+  projectId,
+  initialContractId,
+  onClose,
+  onReleased,
+}: {
+  projectId: string;
+  initialContractId?: string;
+  onClose(): void;
+  onReleased(orderNumber?: string): void;
+}) {
   const [data,setData] = useState<SelectionData | null>(null);
   const [factoryId,setFactory] = useState('');
   const [warehouseId,setWarehouse] = useState('');
   const [bomRevisionId,setBom] = useState('');
-  const [contractId,setContract] = useState('');
+  const [contractId,setContract] = useState(initialContractId || '');
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [released,setReleased] = useState(false);
@@ -51,7 +61,8 @@ export function ProductionReleaseDialog({ projectId, onClose, onReleased }: { pr
           INTERIOR_PERMISSION_DENIED:'Bạn không có quyền phát lệnh cho dự án hoặc xưởng này.' };
         throw new Error(labels[result.error] || 'Chưa xác nhận được kết quả phát lệnh. Hãy thử lại cùng yêu cầu để đối chiếu kết quả đã lưu.');
       }
-      setReleased(true);setMessage(`Đã phát lệnh ${result.data.manufacturingOrderNumber}.`);onReleased();
+      const orderNumber = typeof result.data.manufacturingOrderNumber === 'string' ? result.data.manufacturingOrderNumber : '';
+      setReleased(true);setMessage(`Đã phát lệnh ${orderNumber}.`);onReleased(orderNumber || undefined);
     } catch(error){setMessage(error instanceof Error?error.message:'Chưa phát lệnh được.');}
     finally{setBusy(false);}
   }
@@ -64,7 +75,7 @@ export function ProductionReleaseDialog({ projectId, onClose, onReleased }: { pr
       {!data.canRelease&&<p className="text-sm text-amber-700">Chỉ Admin/Owner có quyền duyệt workflow được phát lệnh.</p>}
       <PremiumSelect label="Xưởng nhận lệnh" value={factoryId} disabled={busy||released} onChange={value=>{change(setFactory)(value);setBom('');setContract('');}} options={data.factories.map(item=>({value:item.id,label:item.name}))}/>
       <PremiumSelect label="Kho xuất vật tư" value={warehouseId} disabled={busy||released} onChange={change(setWarehouse)} options={data.warehouses.map(item=>({value:item.id,label:item.name}))}/>
-      <PremiumSelect label="Hạng mục và BOM đã duyệt" value={bomRevisionId} disabled={busy||released} onChange={value=>{change(setBom)(value);setContract('');}} options={data.revisions.filter(item=>item.factoryId===factoryId&&item.status==='approved').map(item=>({value:item.id,label:`${item.boqItemName} · ${item.revisionCode}`}))}/>
+      <PremiumSelect label="Hạng mục và BOM đã duyệt" value={bomRevisionId} disabled={busy||released} onChange={value=>{change(setBom)(value);const nextRev=data.revisions.find(item=>item.id===value);const matchingInitial=initialContractId&&nextRev&&data.contracts.some(c=>c.id===initialContractId&&c.boqId===nextRev.boqId&&['signed','active'].includes(c.status));setContract(matchingInitial?initialContractId:'');}} options={data.revisions.filter(item=>item.factoryId===factoryId&&item.status==='approved').map(item=>({value:item.id,label:`${item.boqItemName} · ${item.revisionCode}`}))}/>
       <PremiumSelect label="Hợp đồng đã ký" value={contractId} disabled={busy||released} onChange={change(setContract)} options={data.contracts.filter(item=>item.boqId===revision?.boqId&&['signed','active'].includes(item.status)).map(item=>({value:item.id,label:item.contractNumber}))}/>
     </div>}
     <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2">Đóng</button><button type="button" disabled={busy||released||!data?.canRelease||!revision||!factoryId||!warehouseId||!contractId} onClick={()=>void release()} className="rounded-lg bg-emerald-700 px-4 py-2 text-white disabled:opacity-40">{busy?'Đang phát lệnh…':'Phát lệnh'}</button></div>
