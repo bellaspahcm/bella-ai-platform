@@ -600,7 +600,7 @@ describeWithE2e('Bella Interior Commercial customer chain on isolated E2E Postgr
          WHERE tenant_id=$1::uuid AND contract_id=$2::uuid) AS outstanding,
         (SELECT count(*)::integer FROM public.interior_finance_outbox
          WHERE tenant_id=$1::uuid AND event_type='INTERIOR_PAYMENT_TRANSACTION_RECORDED'
-           AND payload->>'contractId'=($2::uuid)::text) AS outbox_count
+           AND coalesce(payload->>'contractId', payload->>'contract_id')=($2::uuid)::text) AS outbox_count
        FROM public.interior_payment_transactions WHERE tenant_id=$1::uuid AND contract_id=$2::uuid`,
       [tenantId, contractId],
     );
