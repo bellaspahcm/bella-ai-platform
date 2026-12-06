@@ -308,6 +308,7 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   if (pathname === '/api/interior/portfolio/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.financeRead;
   if (pathname === '/api/interior/analytics/snapshot' && method === 'GET') return INTERIOR_PERMISSIONS.projectRead;
   if (pathname === '/api/interior/finance' && method === 'GET') return INTERIOR_PERMISSIONS.financeRead;
+  if (pathname === '/api/interior/finance/reconcile' && method === 'POST') return INTERIOR_PERMISSIONS.financeWrite;
   if (pathname === '/api/interior/reports/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.reportsRead;
   if (pathname === '/api/interior/schedule') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.scheduleRead;

@@ -4,6 +4,7 @@ import { resolveInteriorContext } from '@/products/bella-interior/lib/server-con
 import { readOperationalFinance } from '@/products/bella-interior/services/operational-finance.service';
 jest.mock('@/products/bella-interior/lib/server-context', () => ({ resolveInteriorContext: jest.fn() }));
 jest.mock('@/products/bella-interior/services/operational-finance.service', () => ({ readOperationalFinance: jest.fn() }));
+jest.mock('@/products/bella-interior/adapters/accounting-readback.adapter', () => ({ readInteriorAccounting: jest.fn().mockResolvedValue({ status: 'available', rows: [] }) }));
 const context = jest.mocked(resolveInteriorContext), read = jest.mocked(readOperationalFinance);
 describe('Finance authenticated read route', () => {
   beforeEach(() => jest.resetAllMocks());

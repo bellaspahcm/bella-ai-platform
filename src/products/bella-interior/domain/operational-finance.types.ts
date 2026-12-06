@@ -1,4 +1,5 @@
 export interface OperationalFinanceOverview {
+  accounting?: import('./accounting-readback.types').InteriorAccountingReadback;
   kind: 'persisted_operational_finance';
   generatedAt: string;
   period: { from: string; to: string; label: string };
