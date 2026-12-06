@@ -55,6 +55,7 @@ END;
 $$;
 
 -- Enforce source identity even if another trusted owning writer uses a different request key.
+-- zero-downtime: allow blocking-index - owner-reviewed historical Production migration already applied; valid unique index verified; recorded Production version is not replayed; isolated E2E replay only
 CREATE UNIQUE INDEX idx_interior_accounting_document_once ON public.journal_entries(tenant_id,reference_type,reference_id)
  WHERE reference_type IN('INTERIOR_PAYMENT','INTERIOR_RECLASSIFICATION','INTERIOR_HANDOVER') AND reference_id IS NOT NULL AND status<>'CANCELED';
 -- Retain the active-account decision until journal lines and POSTED status commit.

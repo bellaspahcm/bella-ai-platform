@@ -37,3 +37,11 @@ Three review concerns were checked sequentially by this agent because the user p
 Chrome on the new localhost production build showed all eight signed-scope receipts matched to journals, actual revenue zero, and customer credit amounts matching receipts. The preview action returned zero new documents and zero issues. No browser mutation was needed after the scoped DB correction.
 
 Runtime source changes are not deemed deployed merely because migrations or local build pass. Record PR and Production deployment separately. CI is left to run normally without continuous polling, as requested.
+
+## PR 666 CI follow-up
+
+At head 46ef59dd7c1a56762bc37a8faccf3a7589c3827f, Migration Gates and Real Database Business E2E both stopped at the same blocking-index check for the historical migration 20261206125220. The aggregate required-gates failure was downstream; this E2E job did not reach business execution. Build, unit tests, typecheck, lint and security checks passed in that observed run.
+
+The owner separately approved the exact per-statement historical index exception in proposal-interior-historical-index-ci-exception.md. Live Production catalog confirms the existing index is unique, valid and ready and its migration version is recorded. Added only the supported review comment; executable SQL, DB state, migration version, guard and workflows remain unchanged. Raw file/comment equality to the earlier recorded SQL is no longer asserted for this file; removing the approved single comment reproduces the original executed SQL exactly.
+
+Verification after the approved comment: zero-downtime gate PASS for all six PR migrations; 2 migration-control suites / 60 tests PASS; original unannotated index and a separate unreviewed blocking index remain denied. Removing the single approved comment exactly reproduces the prior source SQL after line-ending normalization. No application rebuild or DB write was needed for this comment-only correction. A new CI pass is not claimed until observed; user will monitor the fresh run.
