@@ -48,7 +48,8 @@ Use canonical Manufacturing execution/routing/BOM and Logistics stock contracts 
 - Run `47611992411` failed in isolated Real Database E2E while applying `20261206010448`: the E2E schema lacked `public.logistics_warehouse_bins`. The Migration Gates drift failure followed because the earlier apply step stopped before recording the remaining PR migrations.
 - Run `47611992432` had one Gitleaks `generic-api-key` finding on a fixed QA actor UUID in `scripts/qa/interior-delivery-runtime-probe.ts`; the finding was a non-secret fixture identity, not a credential.
 - Follow-up source fix: the guarded E2E applier now creates the canonical warehouse baseline only when all six warehouse tables are absent, verifies tenant RLS/policy after setup, and refuses partial or unprotected baselines. The QA probe now takes its expected actor ID from `E2E_ADMIN_USER_ID` instead of embedding it in source.
-- Focused applier Jest: 32/32 PASS; `git diff --check`: PASS. The next CI run has not been checked; the user is monitoring CI.
+- The next Gitleaks scan still reported that same fingerprint from commit `1347f2b`, because the scanner examines every commit in the PR range. A single exact `commit:file:rule:line` allowlist entry records the verified non-secret historical fixture; no detector rule, path, or commit-wide exclusion was added.
+- Run `47621688167` was inspected once. Gitleaks failed on that historical fingerprint; migration/E2E jobs were still in progress at inspection. Focused applier Jest: 32/32 PASS; ESLint and `git diff --check`: PASS. No further CI polling; the user is monitoring.
 
 ## Remaining operational acceptance
 

@@ -75,3 +75,7 @@ b202bf0cb0cb4e24e63ef219e236656f5d09dd6e:docs/audits/preschool-main-20261101/att
 3248c8056bbebec341b45d68f8ba91780e18f5fb:src/products/bella-interior/__tests__/takeoff-service.test.ts:generic-api-key:720
 56a98fc526ab29a68f80560ae245452c0a6b505c:src/products/bella-interior/__tests__/takeoff-service.test.ts:generic-api-key:711
 56a98fc526ab29a68f80560ae245452c0a6b505c:src/products/bella-interior/__tests__/takeoff-service.test.ts:generic-api-key:720
+
+# PR #664: verified fixed test-tenant actor UUID in an Interior QA probe, not a credential; current source reads E2E_ADMIN_USER_ID.
+# Exact historical finding only; no rule-wide, path-wide, or whole-commit suppression.
+1347f2b02aa1fbf31ff33a179bf12b75a2e0799d:scripts/qa/interior-delivery-runtime-probe.ts:generic-api-key:14
