@@ -6,6 +6,8 @@ const { Client } = require('pg');
 const MIGRATION_PATH = /^supabase\/migrations\/(\d{14})_(.+)\.sql$/;
 const EXPECTED_INTERIOR_E2E_PROJECT_REF = 'bmnbqbcdbuklhopfbopv';
 const PRODUCTION_PROJECT_REF = 'lvnvkpyxtuilhrabtlwv';
+const ACCOUNTING_JOURNAL_IDEMPOTENCY_BASELINE =
+  'migrations/20260817_o10_journal_idempotency.sql';
 const INTERIOR_TRIGGER_HARDENING_MIGRATION =
   'supabase/migrations/20261112230707_interior_trigger_function_hardening.sql';
 const INTERIOR_BOQ_HISTORY_MIGRATION =
@@ -727,6 +729,39 @@ function needsLogisticsWarehouseBaseline(migrations) {
   ));
 }
 
+function needsInteriorAccountingBaseline(migrations) {
+  return migrations.some((migration) => (
+    /^supabase\/migrations\/\d{14}_interior_accounting_/.test(migration.file || '')
+    && ((migration.sql.includes('public.journal_entries') && /\bidempotency_key\b/.test(migration.sql))
+      || /\bcron\.(?:schedule|alter_job)\b/.test(migration.sql))
+  ));
+}
+
+async function ensureInteriorAccountingBaseline(client) {
+  if (!(await relationExists(client, 'public', 'journal_entries'))) {
+    throw new Error('INTERIOR_ACCOUNTING_JOURNAL_BASELINE_MISSING');
+  }
+  // Reuse the existing O10 migration verbatim. Do not recreate a ledger, change
+  // RLS/grants, or record a fabricated Supabase version for this legacy file.
+  if (!(await columnExists(client, 'public', 'journal_entries', 'idempotency_key'))) {
+    console.log(`Repairing isolated E2E Accounting prerequisite from ${ACCOUNTING_JOURNAL_IDEMPOTENCY_BASELINE}.`);
+    await client.query(readFileSync(ACCOUNTING_JOURNAL_IDEMPOTENCY_BASELINE, 'utf8'));
+    if (!(await columnExists(client, 'public', 'journal_entries', 'idempotency_key'))) {
+      throw new Error('INTERIOR_ACCOUNTING_IDEMPOTENCY_BASELINE_NOT_APPLIED');
+    }
+  }
+  const installed = await client.query('SELECT 1 FROM pg_extension WHERE extname=$1', ['pg_cron']);
+  if (installed.rowCount === 0) {
+    // The real extension is required by the source migration's scheduler calls.
+    // No cron stubs, skipped schedules, or new role grants are substituted.
+    console.log('Enabling the pg_cron prerequisite for the isolated E2E Interior worker.');
+    await client.query('CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog');
+    if (!(await schemaExists(client, 'cron'))) {
+      throw new Error('INTERIOR_ACCOUNTING_CRON_BASELINE_NOT_APPLIED');
+    }
+  }
+}
+
 async function inspectLogisticsWarehouseBaseline(client) {
   const result = await client.query(
     `SELECT candidate.name, c.oid IS NOT NULL AS present,
@@ -1034,6 +1069,9 @@ async function ensureLogisticsDomainKernelBaseline(client) {
 }
 
 async function ensureRequiredE2eBaseline(client, migrations) {
+  if (needsInteriorAccountingBaseline(migrations)) {
+    await ensureInteriorAccountingBaseline(client);
+  }
   if (needsLogisticsWarehouseBaseline(migrations)) {
     await ensureLogisticsWarehouseBaseline(client);
   }
@@ -1200,6 +1238,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  needsInteriorAccountingBaseline,
+  ensureInteriorAccountingBaseline,
   applyMigration,
   assertIsolatedE2eTarget,
   canonicalMigrationIsNeeded,
