@@ -156,12 +156,16 @@ export class InteriorProductionAnalyticsService {
         stageCounts.set(key, (stageCounts.get(key) ?? 0) + 1);
       }
       const currentStageName = [...stageCounts].map(([key, count]) =>
-        `${STAGES.find(s => s.key === key)?.label ?? 'Chưa xác định'} (${count})`).join(', ') || NO_DATA;
+        `${orderItems.flatMap(item => item.routing_stages ?? []).find(stage => stage.key === key)?.label ?? STAGES.find(s => s.key === key)?.label ?? 'Chưa xác định'} (${count})`).join(', ') || NO_DATA;
       const roomCategory = [...new Set(orderItems.map(item => item.room_zone_name?.trim()).filter(Boolean))].join(', ') || NO_DATA;
+      const total = order.routing_total_operations;
+      const done = order.routing_completed_operations;
+      const progressPercent = typeof total === 'number' && total > 0 && typeof done === 'number' && done >= 0 && done <= total
+        ? Math.round(done / total * 100) : null;
       return {
         ...(order.manufacturing_order_id ? { sourceKind: 'manufacturing' as const } : {}),
         id: order.order_number || order.id, recordId: order.id, project: activeProject?.name ?? NO_DATA,
-        roomCategory, currentStageName, progressPercent: null, progressFormatted: NO_DATA, progressBarColor: '#2D7A4F',
+        roomCategory, currentStageName, progressPercent, progressFormatted: progressPercent === null ? NO_DATA : `${progressPercent}% công đoạn`, progressBarColor: '#2D7A4F',
         deadlineFormatted: deadline ? deadline.split('-').reverse().join('/') : '—',
         status, isDelayed, statusLabel: STATUS_LABELS[status],
         statusBadgeClass: status === 'completed' ? 'bg-blue-100 text-blue-700' : status === 'cancelled'
@@ -178,13 +182,21 @@ export class InteriorProductionAnalyticsService {
     const delayedRows = rows.filter(r => r.isDelayed);
     const inProductionCount = rows.filter(r => r.status === 'in_production').length;
     const completedCount = rows.filter(r => r.status === 'completed' || r.status === 'manufacturing_completed').length;
-    const stageCounts = new Map<string, number>();
-    for (const item of items) stageCounts.set(item.current_stage || 'unknown', (stageCounts.get(item.current_stage || 'unknown') ?? 0) + 1);
-    const unknownCount = items.filter(item => !STAGES.some(s => s.key === item.current_stage)).length;
-    const workflowStages: ProductionWorkflowStage[] = STAGES.map((s, i) => {
-      const count = stageCounts.get(s.key) ?? 0;
+    const routed = items.flatMap(item => item.routing_stages ?? []);
+    const legacy = items.filter(item => !item.routing_stages?.length);
+    const definitions = routed.length ? [...new Map([
+      ...routed.map(stage => [stage.key, {key: stage.key, label: stage.label, icon: STAGES.find(s => s.key === stage.key)?.icon ?? 'settings'}] as const),
+      ...STAGES.filter(stage => legacy.some(item => item.current_stage === stage.key)).map(stage => [stage.key, stage] as const),
+    ]).values()] : STAGES;
+    const unknownCount = legacy.filter(item => !definitions.some(s => s.key === item.current_stage)).length;
+    const workflowStages: ProductionWorkflowStage[] = definitions.map((s, i) => {
+      const entries = routed.filter(stage => stage.key === s.key);
+      const legacyCount = legacy.filter(item => item.current_stage === s.key).length;
+      const completed = entries.filter(stage => stage.status === 'completed').length;
+      const count = entries.length + legacyCount;
+      const status = count > 0 && completed === count ? 'completed' : legacyCount > 0 || entries.some(stage => ['in_progress','blocked','ready'].includes(stage.status)) ? 'in_progress' : 'pending';
       return { stageNumber: i + 1, key: s.key, label: s.label, itemCount: count,
-        status: count > 0 ? 'in_progress' : 'pending', statusBadge: `${count} hạng mục`, iconName: s.icon,
+        status, statusBadge: entries.length ? `${completed}/${count} hoàn tất${entries.some(stage => stage.status === 'blocked') ? ' · Có vướng mắc' : ''}` : `${count} hạng mục`, iconName: s.icon,
         iconBgClass: count > 0 ? 'bg-green-100' : 'bg-slate-50', iconColorClass: count > 0 ? 'text-green-700' : 'text-slate-400',
         borderClass: count > 0 ? 'border-green-200' : 'border-slate-200' };
     });

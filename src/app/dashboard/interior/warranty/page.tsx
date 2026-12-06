@@ -37,6 +37,7 @@ import {
 } from '@/products/bella-interior/domain/warranty-overview.types';
 import OperationalAuditTrailCard from '@/components/interior/OperationalAuditTrailCard';
 import { computeOperationalLeadTime, type OperationalStatusHistoryEntry } from '@/products/bella-interior/lib/operational-audit-trail';
+import { toWarrantyTicketUpdateStatus } from '@/products/bella-interior/lib/warranty-ticket-status';
 
 // ─── Ticket form state ────────────────────────────────────────────────────────
 
@@ -104,7 +105,7 @@ export default function WarrantyDashboardPage() {
   const [ticketsLoading, setTicketsLoading] = useState<boolean>(false);
   const [editingTicket, setEditingTicket] = useState<WarrantyTicketItem | null>(null);
   const [ticketUpdateForm, setTicketUpdateForm] = useState<TicketUpdateFormState>({
-    status: 'assigned',
+    status: 'submitted',
     assignedTechnician: '',
     scheduledFixDate: '',
     resolutionDetails: '',
@@ -719,7 +720,7 @@ export default function WarrantyDashboardPage() {
                             onClick={() => {
                               setEditingTicket(t);
                               setTicketUpdateForm({
-                                status: t.status === 'open' ? 'assigned' : t.status,
+                                status: toWarrantyTicketUpdateStatus(t.status),
                                 assignedTechnician: t.assignedTechnician || '',
                                 scheduledFixDate: t.scheduledFixDate || '',
                                 resolutionDetails: t.resolutionDetails || '',

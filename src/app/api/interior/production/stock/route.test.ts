@@ -1,14 +1,14 @@
 import { GET, POST } from './route';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { interiorRbacRpcClient } from '@/products/bella-interior/lib/rbac-api';
-import { changeLinkedLegacyStock } from '@/platform/logistics/warehouse/legacy-stock.adapter';
+import { changeLinkedLegacyStock, returnLinkedProductionMaterial } from '@/platform/logistics/warehouse/legacy-stock.adapter';
 
 jest.mock('@/products/bella-interior/lib/server-context', () => ({ resolveInteriorContext: jest.fn() }));
 jest.mock('@/products/bella-interior/lib/rbac-api', () => ({
   ...jest.requireActual('@/products/bella-interior/lib/rbac-api'),
   interiorRbacRpcClient: jest.fn(),
 }));
-jest.mock('@/platform/logistics/warehouse/legacy-stock.adapter', () => ({ changeLinkedLegacyStock: jest.fn() }));
+jest.mock('@/platform/logistics/warehouse/legacy-stock.adapter', () => ({ changeLinkedLegacyStock: jest.fn(), returnLinkedProductionMaterial: jest.fn() }));
 
 const resolve = jest.mocked(resolveInteriorContext);
 const rpcClient = jest.mocked(interiorRbacRpcClient);
@@ -24,6 +24,23 @@ function setup(rpc: jest.Mock) {
 
 describe('Interior stock adapter API', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('returns only through the order and project bound Logistics command', async () => {
+    setup(jest.fn());
+    jest.mocked(returnLinkedProductionMaterial).mockResolvedValue({ handled: true, newStock: 12 });
+    const projectId='123e4567-e89b-42d3-a456-426614174008';
+    const request=(quantity:number)=>new Request('https://bella.example/api/interior/production/stock',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        action:'return',projectId,orderId,itemId,quantity,idempotencyKey:'return-1',notes:'Vật tư dư',
+      }),
+    });
+    expect((await POST(request(-1))).status).toBe(400);
+    expect(returnLinkedProductionMaterial).not.toHaveBeenCalled();
+    expect((await POST(request(1))).status).toBe(200);
+    expect(returnLinkedProductionMaterial).toHaveBeenCalledWith({}, {
+      projectId,orderId,itemId,quantity:1,commandKey:'return-1',notes:'Vật tư dư',
+    });
+  });
 
   it('reads current source stock through the guarded Logistics RPC', async () => {
     const rpc = jest.fn().mockResolvedValue({ data: { items: [] }, error: null });
