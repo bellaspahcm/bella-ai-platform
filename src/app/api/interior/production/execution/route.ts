@@ -86,7 +86,7 @@ export async function GET(request:Request) {
 export async function POST(request:Request) {
   let execution:Runtime|undefined;
   try {
-    const body=await interiorJsonBody(request);if(!body)return NextResponse.json({success:false,error:'INVALID_BODY'},{status:400,headers});
+    const body=await interiorJsonBody(request.clone());if(!body)return NextResponse.json({success:false,error:'INVALID_BODY'},{status:400,headers});
     const resolved=await resolve(request,body);if('response' in resolved)return resolved.response;
     execution=resolved.execution;const {actor,service,repository}=execution;const orderId=resolved.scope.orderId;
     const commandId=uuid(body,'commandId');const key=`${orderId}:${commandId}`;const action=text(body,'action');

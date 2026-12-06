@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
-import { InteriorFinanceAnalyticsService } from '@/products/bella-interior/services/interior-finance-analytics.service';
+import { readOperationalFinance, type FinanceReader } from '@/products/bella-interior/services/operational-finance.service';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,13 +8,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const ctx = await resolveInteriorContext(request);
   if (!ctx.ok) return ctx.response;
 
-  const quarter = request.nextUrl.searchParams.get('quarter') || 'Quý 4/2026';
+  const quarter = request.nextUrl.searchParams.get('quarter') || undefined;
   const periodParam = request.nextUrl.searchParams.get('period');
   const period: '3_months' | '6_months' | '1_year' =
     periodParam === '6_months' || periodParam === '1_year' ? periodParam : '3_months';
 
   try {
-    const overview = await InteriorFinanceAnalyticsService.getFinanceOverview(quarter, period, ctx.tenantId, ctx.supabase);
+    const overview = await readOperationalFinance(ctx.supabase as unknown as FinanceReader, ctx.tenantId, quarter, period, request.nextUrl.searchParams.get('projectId') || request.nextUrl.searchParams.get('project_id') || undefined);
     return NextResponse.json(
       {
         success: true,
@@ -37,8 +37,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       });
     }
     return NextResponse.json(
-      { success: false, error: 'INTERIOR_FINANCE_READ_FAILED', message: msg },
-      { status: 500 }
+      { success: false, error: 'INTERIOR_FINANCE_READ_FAILED' },
+      { status: msg === 'INTERIOR_FINANCE_PERIOD_INVALID' ? 400 : 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
 }

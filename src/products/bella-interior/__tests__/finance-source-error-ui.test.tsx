@@ -6,7 +6,17 @@ import InteriorProjectFinancePage from '@/app/dashboard/interior/finance/page';
 
 describe('Interior finance unavailable state', () => {
   const originalFetch = globalThis.fetch;
-  afterEach(() => { globalThis.fetch = originalFetch; });
+  afterEach(() => { globalThis.fetch = originalFetch; window.history.replaceState({}, '', '/'); });
+
+  it('preserves the selected project alias in the Finance API request', async () => {
+    window.history.replaceState({}, '', '/dashboard/interior/finance?project_id=123e4567-e89b-42d3-a456-426614174001');
+    const fetchMock = jest.fn().mockResolvedValue({ ok: false, status: 403 });
+    globalThis.fetch = fetchMock as typeof fetch;
+    render(<InteriorProjectFinancePage />);
+    await screen.findByRole('alert');
+    const url = new URL(String(fetchMock.mock.calls[0][0]), 'https://bella.example');
+    expect(url.searchParams.get('projectId')).toBe('123e4567-e89b-42d3-a456-426614174001');
+  });
 
   it('distinguishes a network failure from an unverified finance source and supports retry', async () => {
     const fetchMock = jest.fn()

@@ -57,3 +57,20 @@ describe('Interior production execution boundary',()=>{
     expect(response.status).toBe(503);expect(JSON.stringify(await response.json())).not.toContain('do-not-expose');expect(execution.close).toHaveBeenCalled();
   });
 });
+
+describe('execution original Request authorization integration',()=>{
+  beforeEach(()=>jest.clearAllMocks());
+  it.each([['quality','interior:qc:approve'],['approve_routing','interior:production_order:release'],['complete','interior:production_order:release'],['stage','interior:production:update']])('preserves project and action for %s',async(action,permission)=>{
+    setup();
+    const actual=jest.requireActual('@/products/bella-interior/lib/server-context');
+    resolve.mockImplementationOnce(async(req:Request)=>{
+      const scope=await actual.requestedProjectScope(req);
+      expect(scope.projectId).toBe(projectId);
+      expect(actual.requiredInteriorPermission(req,scope.body)).toBe(permission);
+      return {ok:false,response:NextResponse.json({success:false},{status:403})};
+    });
+    const response=await POST(request({action}));
+    expect(response.status).toBe(403);
+    expect(runtime).not.toHaveBeenCalled();
+  });
+});

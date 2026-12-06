@@ -1,3 +1,5 @@
+import { readOperationalFinance, type FinanceReader } from './operational-finance.service';
+import type { OperationalFinanceOverview } from '../domain/operational-finance.types';
 /**
  * Bella Interior OS — Canonical Project Finance Analytics Service
  *
@@ -200,12 +202,11 @@ export class InteriorFinanceAnalyticsService {
     period: '3_months' | '6_months' | '1_year' = '3_months',
     tenantId: string = 'tenant-bella-interior-001',
     supabaseClient?: unknown,
-  ): Promise<FinanceOverviewResponse> {
-    void quarter;
-    void period;
-    void tenantId;
-    void supabaseClient;
-    throw new Error('INTERIOR_FINANCE_SOURCE_NOT_AUTHORITATIVE: Chưa có nguồn sổ cái đã đối soát để hiển thị P&L, công nợ và dòng tiền đáng tin cậy.');
+  ): Promise<OperationalFinanceOverview> {
+    if (!supabaseClient || !tenantId || tenantId === 'tenant-bella-interior-001') {
+      throw new Error('INTERIOR_FINANCE_CONTEXT_REQUIRED');
+    }
+    return readOperationalFinance(supabaseClient as FinanceReader, tenantId, quarter, period);
   }
 
   public static getFinanceOverview(
@@ -217,13 +218,13 @@ export class InteriorFinanceAnalyticsService {
     period: '3_months' | '6_months' | '1_year',
     tenantId: string | undefined,
     supabaseClient: SupabaseClient<Database>
-  ): Promise<FinanceOverviewResponse>;
+  ): Promise<OperationalFinanceOverview>;
   public static getFinanceOverview(
     quarter = 'Quý 4/2026',
     period: '3_months' | '6_months' | '1_year' = '3_months',
     tenantId?: string,
     supabaseClient?: SupabaseClient<Database>
-  ): FinanceOverviewResponse | Promise<FinanceOverviewResponse> {
+  ): FinanceOverviewResponse | Promise<OperationalFinanceOverview> {
     if (!supabaseClient) {
       return this.getMockFinanceOverview(quarter, period);
     }

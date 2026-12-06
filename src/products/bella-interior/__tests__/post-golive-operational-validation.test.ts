@@ -1,3 +1,4 @@
+import { liveVerificationEnabled } from './helpers/live-verification';
 import { randomUUID } from 'node:crypto';
 import https from 'node:https';
 import { createClient } from '@supabase/supabase-js';
@@ -14,11 +15,7 @@ import type { AcceptanceCampaign, AcceptanceSession, AcceptanceNoteItem } from '
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://lvnvkpyxtuilhrabtlwv.supabase.co';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const isLiveVerificationEnabled = Boolean(
-  supabaseKey &&
-  !process.env.CI &&
-  process.env.ENABLE_PROD_LIVE_VERIFICATION !== 'false'
-);
+const isLiveVerificationEnabled = liveVerificationEnabled(process.env, true);
 
 function httpsGet(urlStr: string): Promise<{ statusCode: number; headers: Record<string, string | string[] | undefined>; body: string }> {
   return new Promise((resolve, reject) => {

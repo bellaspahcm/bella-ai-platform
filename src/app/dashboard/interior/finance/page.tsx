@@ -36,12 +36,15 @@ import type {
   ProjectPLItem,
 } from '@/products/bella-interior/domain/finance-overview.types';
 
+import { OperationalFinanceView } from '@/components/interior/OperationalFinanceView';
+import type { OperationalFinanceOverview } from '@/products/bella-interior/domain/operational-finance.types';
+
 export default function InteriorProjectFinancePage() {
-  const [data, setData] = useState<FinanceOverviewResponse | null>(null);
+  const [data, setData] = useState<FinanceOverviewResponse | OperationalFinanceOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('Không thể tải dữ liệu tài chính. Vui lòng thử lại.');
-  const [selectedQuarter] = useState('Quý 4/2026');
+  const [selectedQuarter] = useState(() => { const now = new Date(); return `Quý ${Math.floor(now.getUTCMonth() / 3) + 1}/${now.getUTCFullYear()}`; });
   const [selectedPeriod, setSelectedPeriod] = useState<'3_months' | '6_months' | '1_year'>('3_months');
   const [selectedCashFlowRange] = useState('6 tháng');
 
@@ -56,8 +59,12 @@ export default function InteriorProjectFinancePage() {
     try {
       setRefreshing(true);
       setLoadError('Không thể tải dữ liệu tài chính. Vui lòng thử lại.');
+      const params = new URLSearchParams({ quarter: selectedQuarter, period: selectedPeriod });
+      const scope = new URLSearchParams(window.location.search);
+      const projectId = scope.get('projectId') || scope.get('project_id');
+      if (projectId) params.set('projectId', projectId);
       const res = await fetch(
-        `/api/interior/finance?quarter=${encodeURIComponent(selectedQuarter)}&period=${selectedPeriod}`,
+        `/api/interior/finance?${params.toString()}`,
         { cache: 'no-store' },
       );
       if (res.ok) {
@@ -112,6 +119,11 @@ export default function InteriorProjectFinancePage() {
       </div>
     );
   }
+
+  if ('kind' in data) {
+    return <OperationalFinanceView data={data} refreshing={refreshing} onRefresh={() => void fetchData()} period={selectedPeriod} onPeriod={setSelectedPeriod} />;
+  }
+
 
   const {
     kpis,
