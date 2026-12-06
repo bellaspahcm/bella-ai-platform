@@ -1,4 +1,4 @@
-/** Explicit authenticated API probe. Credentials are input-only; never print sessions/cookies. */
+/** Explicit authenticated API probe. Supply E2E_ADMIN_USER_ID with E2E_ADMIN_*; never print sessions/cookies. */
 import assert from 'node:assert/strict';
 import {createServerClient} from '@supabase/ssr';
 import {readFileSync} from 'node:fs';
@@ -9,9 +9,11 @@ const client=createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.en
   cookies:{getAll:()=>[...jar].map(([name,value])=>({name,value})),setAll:cookies=>cookies.forEach(({name,value})=>jar.set(name,value))},
 });
 async function main(){
+  const expectedUserId=process.env.E2E_ADMIN_USER_ID;
+  if(!expectedUserId)throw Error('E2E_ADMIN_USER_ID_REQUIRED');
   const auth=await client.auth.signInWithPassword({email:process.env.E2E_ADMIN_EMAIL!,password:process.env.E2E_ADMIN_PASSWORD!});
   if(auth.error)throw Error(`AUTH_FAILED:${auth.error.code}`);
-  assert.equal(auth.data.user.id,'9077b10b-ee20-4058-907b-7a3e918b84c3');
+  assert.equal(auth.data.user.id,expectedUserId);
   const profile=await client.rpc('platform_current_actor_profile');assert(!profile.error);
   const actor=Array.isArray(profile.data)?profile.data[0]:profile.data;
   assert.equal(actor?.tenant_id,'686884d2-6a4a-4581-ac8f-6ae69666b31d');

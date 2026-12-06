@@ -41,7 +41,14 @@ Use canonical Manufacturing execution/routing/BOM and Logistics stock contracts 
 - `npm run logistics:verify`: PASS, Architecture Guard plus 15 suites / 547 tests (run before this final source-only warranty update; sealed Logistics kernel files were not changed).
 - `git diff --check`: PASS before final commit preparation.
 - Migration guard Jest: 21/21 PASS. E2E aliases are accepted only when isolated E2E mode is enabled and normalized stored SQL exactly matches one local migration; static aliases are reserved for Production records with recorded provenance. Production contains none of the five E2E alias versions.
-- CI has not been monitored, by user instruction. No commit, push, PR, merge or source deployment has been completed yet.
+- The user asked not to monitor CI continuously. On the user's report that CI was failing, the reported PR run was inspected once; details and the local follow-up fix are recorded below.
+
+## CI failure follow-up (2026-12-06)
+
+- Run `47611992411` failed in isolated Real Database E2E while applying `20261206010448`: the E2E schema lacked `public.logistics_warehouse_bins`. The Migration Gates drift failure followed because the earlier apply step stopped before recording the remaining PR migrations.
+- Run `47611992432` had one Gitleaks `generic-api-key` finding on a fixed QA actor UUID in `scripts/qa/interior-delivery-runtime-probe.ts`; the finding was a non-secret fixture identity, not a credential.
+- Follow-up source fix: the guarded E2E applier now creates the canonical warehouse baseline only when all six warehouse tables are absent, verifies tenant RLS/policy after setup, and refuses partial or unprotected baselines. The QA probe now takes its expected actor ID from `E2E_ADMIN_USER_ID` instead of embedding it in source.
+- Focused applier Jest: 32/32 PASS; `git diff --check`: PASS. The next CI run has not been checked; the user is monitoring CI.
 
 ## Remaining operational acceptance
 
