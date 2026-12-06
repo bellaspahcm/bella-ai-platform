@@ -33,3 +33,7 @@ Contract and milestone totals are lifetime obligations of signed/active/complete
 ## Source review
 
 Checked request stream lifetime, context-based action permissions, authenticated client usage, tenant filters on every paginated read, project scoping, receipt-to-contract/milestone lineage, draft exclusion, error sanitization, unavailable-vs-zero UI, and live suite default denial. No shared Kernel or protection waiver was introduced. Legacy mock Finance fixture generation remains for existing isolated unit consumers; the authenticated Finance route uses the persisted reader exclusively.
+
+## PR #665 CI follow-up
+
+At head 9952ea83, Type Check, Architecture Guard/Gate, Quality and Security, Quality Gates, Scope and No-New-Debt passed. Static Analysis run 47631304606 failed in Semgrep job 146024238329: SCANNER_WARNING_ON_CHANGED_OR_UNKNOWN_FILE at OperationalFinanceView.tsx:15, unexpected raw JSX text '& phiếu thu'. The source now escapes this ampersand as &amp;, preserving rendered text. No scanner rule, selector, baseline or warning gate changed. After correction, Finance UI 2 suites / 4 tests and ESLint passed; diff-check passed. Semgrep was not run locally (not installed; Docker Linux daemon unavailable). The new CI run is left to execute unattended, not reported as passing.
