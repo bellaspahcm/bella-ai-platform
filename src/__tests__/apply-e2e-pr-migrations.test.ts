@@ -2,10 +2,13 @@ const {
   applyMigration,
   assertIsolatedE2eTarget,
   createE2eMigrationClient,
+  ensureLogisticsWarehouseBaseline,
+  ensureRequiredE2eBaseline,
   ensureInteriorHistoryHardeningBaseline,
   assertInteriorTriggerHelpersHardened,
   inspectInteriorTriggerHardeningBaseline,
   needsInteriorTriggerHardeningDiagnostic,
+  needsLogisticsWarehouseBaseline,
 } = require('../../scripts/apply-e2e-pr-migrations.cjs');
 
 describe('isolated E2E migration target', () => {
@@ -86,6 +89,79 @@ describe('isolated E2E migration target', () => {
     expect(ClientConstructor).toHaveBeenCalledWith({ connectionString: direct });
     createE2eMigrationClient('local-fixture', {}, ClientConstructor);
     expect(ClientConstructor).toHaveBeenLastCalledWith({ connectionString: 'local-fixture' });
+  });
+});
+
+describe('isolated E2E Logistics warehouse baseline', () => {
+  const warehouseTables = [
+    'logistics_warehouse_skus',
+    'logistics_warehouse_bins',
+    'logistics_warehouse_receipts',
+    'logistics_warehouse_receipt_line_items',
+    'logistics_warehouse_inventory_on_hand',
+    'logistics_warehouse_movements',
+  ];
+
+  it('selects the baseline when a changed migration references the canonical warehouse catalog', () => {
+    expect(needsLogisticsWarehouseBaseline([{
+      file: 'supabase/migrations/20261206010448_interior_manufacturing_backend_runtime.sql',
+      sql: 'INSERT INTO public.logistics_warehouse_bins(id) VALUES (gen_random_uuid());',
+    }])).toBe(true);
+    expect(needsLogisticsWarehouseBaseline([{ sql: 'SELECT * FROM logistics.inventory;' }])).toBe(false);
+    expect(needsLogisticsWarehouseBaseline([])).toBe(false);
+  });
+
+  it('fails closed on a partially present warehouse schema without issuing DDL', async () => {
+    const client = {
+      query: jest.fn().mockResolvedValue({
+        rows: warehouseTables.map((name, index) => ({
+          name,
+          present: index === 0,
+          rls_enabled: index === 0,
+          tenant_policy_present: index === 0,
+        })),
+      }),
+    };
+
+    await expect(ensureLogisticsWarehouseBaseline(client)).rejects.toThrow(
+      'LOGISTICS_WAREHOUSE_BASELINE_PARTIAL',
+    );
+    expect(client.query).toHaveBeenCalledTimes(1);
+    expect(String(client.query.mock.calls[0][0])).not.toContain('CREATE TABLE');
+  });
+
+  it('wires the canonical schema repair for Interior migrations and verifies tenant RLS', async () => {
+    let schemaApplied = false;
+    const client = {
+      query: jest.fn(async (sql: string) => {
+        const query = String(sql);
+        if (query.includes('FROM unnest($1::text[])')) {
+          return {
+            rows: warehouseTables.map((name) => ({
+              name,
+              present: schemaApplied,
+              rls_enabled: schemaApplied,
+              tenant_policy_present: schemaApplied,
+            })),
+          };
+        }
+        if (query.includes('SELECT to_regclass($1) IS NOT NULL AS exists')) {
+          return { rows: [{ exists: true }] };
+        }
+        if (query.includes('CREATE TABLE IF NOT EXISTS logistics_warehouse_skus')) {
+          schemaApplied = true;
+          return { rows: [] };
+        }
+        throw new Error(`Unexpected baseline query: ${query.slice(0, 80)}`);
+      }),
+    };
+
+    await expect(ensureRequiredE2eBaseline(client, [{
+      file: 'supabase/migrations/20261206010448_interior_manufacturing_backend_runtime.sql',
+      sql: 'INSERT INTO public.logistics_warehouse_bins(id) VALUES (gen_random_uuid());',
+    }])).resolves.toBeUndefined();
+    expect(schemaApplied).toBe(true);
+    expect(client.query).toHaveBeenCalledTimes(4);
   });
 });
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { interiorJsonBody, interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
-import { changeLinkedLegacyStock } from '@/platform/logistics/warehouse/legacy-stock.adapter';
+import { changeLinkedLegacyStock, returnLinkedProductionMaterial } from '@/platform/logistics/warehouse/legacy-stock.adapter';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'no-store' };
@@ -23,6 +23,16 @@ export async function POST(request: Request) {
   const body = await interiorJsonBody(request);
   if (!body) return fail(400);
   try {
+    if(body.action==='return') {
+      if(!validInteriorUuid(body.projectId)||!validInteriorUuid(body.orderId)||!validInteriorUuid(body.itemId)
+        ||typeof body.quantity!=='number'||!Number.isFinite(body.quantity)||body.quantity<=0
+        ||typeof body.idempotencyKey!=='string'||!body.idempotencyKey||body.idempotencyKey.length>160)return fail(400);
+      const result=await returnLinkedProductionMaterial(ctx.supabase,{
+        projectId:body.projectId,orderId:body.orderId,itemId:body.itemId,quantity:body.quantity,
+        notes:typeof body.notes==='string'?body.notes:'',commandKey:body.idempotencyKey,
+      });
+      return NextResponse.json({success:true,data:result},{headers});
+    }
     if (body.action === 'move') {
       if (!validInteriorUuid(body.itemId) || !validInteriorUuid(body.orderId) || typeof body.quantity !== 'number' || !Number.isFinite(body.quantity) || body.quantity <= 0
         || typeof body.idempotencyKey !== 'string' || !body.idempotencyKey || body.idempotencyKey.length > 160) return fail(400);

@@ -328,9 +328,13 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
   }
   if (pathname === '/api/interior/production/stock') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
-    if (method === 'POST') return body?.action === 'move' ? INTERIOR_PERMISSIONS.productionUpdate : INTERIOR_PERMISSIONS.branchManage;
+    if (method === 'POST') return ['move','return'].includes(String(body?.action)) ? INTERIOR_PERMISSIONS.productionUpdate : INTERIOR_PERMISSIONS.branchManage;
   }
   if (pathname === '/api/interior/production/materials' && method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
+  if(pathname==='/api/interior/production/execution') {
+    if(method==='GET')return INTERIOR_PERMISSIONS.productionUpdate;
+    if(method==='POST')return body?.action==='quality'?INTERIOR_PERMISSIONS.qcApprove:['approve_routing','complete'].includes(String(body?.action))?INTERIOR_PERMISSIONS.productionRelease:INTERIOR_PERMISSIONS.productionUpdate;
+  }
   if (pathname === '/api/interior/production/orders') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
     // This endpoint issues an actual production order; draft preparation must

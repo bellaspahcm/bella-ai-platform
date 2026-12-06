@@ -35,7 +35,24 @@ function database(tables: Record<string, Row[]> = {}, failTable?: string) {
 
 describe('production analytics persisted read model', () => {
   beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(new Date('2026-11-30T12:00:00Z')); });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {jest.useRealTimers();jest.restoreAllMocks();});
+
+  it('uses persisted routing completion counts and timestamps, without showing completed operations as active', async () => {
+    const db=database({interior_production_orders:[],interior_production_order_items:[]});
+    jest.mocked(db.client.rpc).mockResolvedValue({error:null,count:null,status:200,statusText:'OK',data:{orders:[{
+      id:'123e4567-e89b-42d3-a456-426614174007',tenant_id:'tenant-a',project_id:'project-a',order_number:'MFG-1',
+      status:'manufacturing_completed',started_at:'2026-11-30T01:00:00Z',completed_at:'2026-11-30T03:00:00Z',
+      routing_total_operations:2,routing_completed_operations:2,
+    }],items:[{id:'123e4567-e89b-42d3-a456-426614174008',tenant_id:'tenant-a',production_order_id:'123e4567-e89b-42d3-a456-426614174007',room_zone_name:'Bếp',item_name:'Tủ',current_stage:'packed',
+      routing_stages:[{key:'cutting_cnc',label:'Cắt CNC',status:'completed',startedAt:'2026-11-30T01:00:00Z',completedAt:'2026-11-30T02:00:00Z'},
+        {key:'packed',label:'Đóng gói',status:'completed',startedAt:'2026-11-30T02:00:00Z',completedAt:'2026-11-30T03:00:00Z'}]}]}} as never);
+    const result=await Service.getProductionOverview('tenant-a','project-a',db.client);
+    expect(result.ordersTable.rows[0]).toMatchObject({progressPercent:100,progressFormatted:'100% công đoạn',startedAt:'2026-11-30T01:00:00Z'});
+    expect(result.workflowStages).toHaveLength(2);
+    expect(result.workflowStages.every(stage=>stage.status==='completed')).toBe(true);
+    expect(result.kpis.completedOrders.rawValue).toBe(1);
+    expect(result.timelineChart.points).toEqual([]);
+  });
 
   it('requires an authenticated database context; never returns samples', async () => {
     await expect(Service.getProductionOverview()).rejects.toThrow('CONTEXT_REQUIRED');

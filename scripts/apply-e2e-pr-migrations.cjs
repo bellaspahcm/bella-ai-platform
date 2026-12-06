@@ -41,6 +41,16 @@ const USER_ORG_UNIT_ACCESS_PROJECTION_MIGRATION =
   'supabase/migrations/20260914_create_user_org_unit_access_projection.sql';
 const LOGISTICS_DOMAIN_KERNEL_MIGRATION =
   'migrations/logistics/20260822_logistics_os_domain_kernel.sql';
+const LOGISTICS_WAREHOUSE_SCHEMA_MIGRATION =
+  'migrations/logistics/20260821_warehouse_schema.sql';
+const LOGISTICS_WAREHOUSE_TABLES = [
+  'logistics_warehouse_skus',
+  'logistics_warehouse_bins',
+  'logistics_warehouse_receipts',
+  'logistics_warehouse_receipt_line_items',
+  'logistics_warehouse_inventory_on_hand',
+  'logistics_warehouse_movements',
+];
 const LOGISTICS_RUNTIME_PRIVILEGES_MIGRATION =
   'supabase/migrations/20261007090000_platform_logistics_runtime_privileges.sql';
 const F2_V1_V2_BRIDGE_MIGRATION =
@@ -711,6 +721,79 @@ function needsLogisticsRuntimeBaseline(migrations) {
   ));
 }
 
+function needsLogisticsWarehouseBaseline(migrations) {
+  return migrations.some((migration) => (
+    /\bpublic\.logistics_warehouse_(?:bins|skus)\b/i.test(migration.sql)
+  ));
+}
+
+async function inspectLogisticsWarehouseBaseline(client) {
+  const result = await client.query(
+    `SELECT candidate.name, c.oid IS NOT NULL AS present,
+            CASE WHEN c.oid IS NULL THEN NULL ELSE c.relrowsecurity END AS rls_enabled,
+            CASE WHEN c.oid IS NULL THEN false ELSE EXISTS (
+              SELECT 1
+              FROM pg_policies p
+              WHERE p.schemaname = 'public'
+                AND p.tablename = c.relname
+                AND p.policyname = c.relname || '_tenant_isolation'
+                AND p.cmd = 'ALL'
+                AND COALESCE(p.qual, '') ILIKE '%tenant_id%'
+                AND COALESCE(p.qual, '') ILIKE '%app.tenant_id%'
+            ) END AS tenant_policy_present
+       FROM unnest($1::text[]) AS candidate(name)
+       LEFT JOIN pg_namespace n ON n.nspname = 'public'
+       LEFT JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = candidate.name
+                            AND c.relkind IN ('r', 'p')
+      ORDER BY candidate.name`,
+    [LOGISTICS_WAREHOUSE_TABLES],
+  );
+  return result.rows;
+}
+
+async function ensureLogisticsWarehouseBaseline(client) {
+  const baseline = await inspectLogisticsWarehouseBaseline(client);
+  const present = baseline.filter((table) => table.present === true);
+  if (present.length === LOGISTICS_WAREHOUSE_TABLES.length) {
+    const protectedTables = baseline.every((table) => (
+      table.rls_enabled === true && table.tenant_policy_present === true
+    ));
+    if (!protectedTables) {
+      throw new Error(
+        'LOGISTICS_WAREHOUSE_BASELINE_NOT_ISOLATED: expected RLS and tenant policies on every warehouse table.',
+      );
+    }
+    return;
+  }
+
+  if (present.length > 0) {
+    throw new Error(
+      'LOGISTICS_WAREHOUSE_BASELINE_PARTIAL: refusing to repair a partially present public warehouse schema.',
+    );
+  }
+
+  if (!(await relationExists(client, 'public', 'tenants'))) {
+    throw new Error('LOGISTICS_WAREHOUSE_TENANT_TABLE_REQUIRED: public.tenants is missing.');
+  }
+
+  console.log(
+    `Repairing isolated E2E baseline with canonical warehouse schema ${LOGISTICS_WAREHOUSE_SCHEMA_MIGRATION}: `
+    + 'required by Interior Manufacturing catalog references.',
+  );
+  await client.query(readFileSync(LOGISTICS_WAREHOUSE_SCHEMA_MIGRATION, 'utf8'));
+
+  const repaired = await inspectLogisticsWarehouseBaseline(client);
+  const repairedAndProtected = repaired.length === LOGISTICS_WAREHOUSE_TABLES.length
+    && repaired.every((table) => (
+      table.present === true && table.rls_enabled === true && table.tenant_policy_present === true
+    ));
+  if (!repairedAndProtected) {
+    throw new Error(
+      'LOGISTICS_WAREHOUSE_BASELINE_INVALID: canonical schema did not produce all RLS-protected warehouse tables.',
+    );
+  }
+}
+
 async function logisticsRuntimePrivilegesAreNeeded(client) {
   const requiredTables = [
     'items',
@@ -951,6 +1034,10 @@ async function ensureLogisticsDomainKernelBaseline(client) {
 }
 
 async function ensureRequiredE2eBaseline(client, migrations) {
+  if (needsLogisticsWarehouseBaseline(migrations)) {
+    await ensureLogisticsWarehouseBaseline(client);
+  }
+
   if (needsEducationRuntimeBaseline(migrations)) {
     await applyCanonicalBaselineMigration(
       client,
@@ -1117,6 +1204,7 @@ module.exports = {
   assertIsolatedE2eTarget,
   canonicalMigrationIsNeeded,
   createE2eMigrationClient,
+  ensureLogisticsWarehouseBaseline,
   ensureRequiredE2eBaseline,
   ensureInteriorHistoryHardeningBaseline,
   assertInteriorTriggerHelpersHardened,
@@ -1124,6 +1212,7 @@ module.exports = {
   isPristineInteriorHistoryBaseline,
   inspectInteriorTriggerHardeningBaseline,
   needsInteriorTriggerHardeningDiagnostic,
+  needsLogisticsWarehouseBaseline,
   normalizeMigrationSql,
   normalizeRecordedMigrationStatements,
   listChangedMigrationFiles,

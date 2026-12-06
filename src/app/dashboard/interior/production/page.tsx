@@ -22,7 +22,7 @@ import { PremiumSelect } from '@/components/ui/PremiumSelect';
 import { FactoryManagement } from '@/components/interior/FactoryManagement';
 import { StockSetupPanel } from '@/components/interior/StockSetupPanel';
 import { ProductionReleaseDialog } from '@/components/interior/ProductionReleaseDialog';
-import { ProductionMaterialIssuePanel } from '@/components/interior/ProductionMaterialIssuePanel';
+import { ProductionExecutionPanel } from '@/components/interior/ProductionExecutionPanel';
 
 // ─── Icon Components (inline SVG, zero deps) ─────────────────────────────────
 
@@ -799,7 +799,7 @@ export default function ProductionDashboardPage() {
               title="Dấu vết thời gian &amp; Lịch sử sản xuất xưởng"
             />
             {!selectedAuditOrder.statusHistory?.length && <p className="text-xs text-slate-500">Chưa có lịch sử chuyển trạng thái được ghi nhận.</p>}
-            {selectedAuditOrder.sourceKind==='manufacturing'&&<ProductionMaterialIssuePanel key={selectedAuditOrder.recordId} projectId={data.projectHeader.id} orderId={selectedAuditOrder.recordId} onChanged={()=>void refresh()}/>}
+            {selectedAuditOrder.sourceKind==='manufacturing'&&<ProductionExecutionPanel key={selectedAuditOrder.recordId} projectId={data.projectHeader.id} orderId={selectedAuditOrder.recordId} refreshToken={data} onChanged={()=>void refresh()}/>}
 
             <div className="pt-2 flex justify-end">
               <button

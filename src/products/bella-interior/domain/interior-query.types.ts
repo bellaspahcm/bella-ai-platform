@@ -58,6 +58,8 @@ export interface RawInteriorPunchListItem {
 }
 
 export interface RawInteriorProductionOrder {
+  routing_total_operations?: number | null;
+  routing_completed_operations?: number | null;
   manufacturing_order_id?: string;
   id: string;
   tenant_id?: string;
@@ -82,6 +84,7 @@ export interface RawInteriorProductionOrder {
 }
 
 export interface RawInteriorProductionOrderItem {
+  routing_stages?: Array<{ key: string; label: string; status: string; startedAt: string | null; completedAt: string | null }>;
   id: string;
   tenant_id: string;
   production_order_id: string;

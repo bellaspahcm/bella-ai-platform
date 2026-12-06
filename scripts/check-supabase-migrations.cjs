@@ -10,25 +10,15 @@ const {
 
 const MIGRATION_FILE_PATTERN = /^(\d{8}|\d{14})_.+\.sql$/;
 
-// The isolated Construction and Interior E2E database recorded these exact migrations
-// under earlier versions before the repository timestamps were normalized. The
-// stored SQL was read back and matches the local migrations after the same
-// newline/comment normalization used by the E2E migration applier.
+// Production-only migration ledger aliases. E2E history must be resolved from
+// stored SQL by resolveContentVerifiedMigrationAliases and must never be accepted
+// through this static map.
 const MIGRATION_VERSION_ALIASES = new Map([
-  ['20261104223802', '20261104135713'],
-  ['20261110161823', '20261110190000'],
-  ['20261110162223', '20261110220000'],
   // Production DB recorded this version when the migration was applied via
   // codex/commercial-transaction-engine-20261113 before the file timestamp was
   // normalized to 20261114120000 in Git (commit 03b852bd8, PR #538).
   // Content verified: interior_customer_evidenced_handover — exact SQL match.
   ['20261115085708', '20261114120000'],
-  // E2E database applied initial BOQ approval fix under 20261117144000 before
-  // version was aligned to applied Supabase version 20261117150604.
-  ['20261117144000', '20261117150604'],
-  // E2E database applied initial design revision audit action fix under 20261117195500
-  // before version was aligned to applied Supabase version 20261117131034 (PR #550).
-  ['20261117195500', '20261117131034'],
   // Production applied the PR #642 migration via Supabase MCP and assigned this ledger version.
   // The SQL was supplied from the exact local migration and its function/ACL were read back.
   ['20261201222033', '20261201163412'],
@@ -193,7 +183,7 @@ function analyzeMigrationState(
     // known timestamp mismatches between Production DB and Git filenames.
     // contentVerifiedAliases (E2E content-verified) are only applied when the
     // allowVerifiedE2eVersionAliases flag is set.
-    const localAlias = contentAliasByRemote.get(remoteVersion)
+    const localAlias = (allowVerifiedE2eVersionAliases ? contentAliasByRemote.get(remoteVersion) : null)
       || MIGRATION_VERSION_ALIASES.get(remoteVersion)
       || null;
     if (localAlias && localSet.has(localAlias)) {

@@ -155,23 +155,35 @@ A new version of Supabase CLI is available.`;
     expect(state.remoteOnly).toEqual(['20260606104500']);
   });
 
-  it('keeps the verified Construction migration version alias strict by default', () => {
+  it.each([
+    ['20261104223802', '20261104135713'],
+    ['20261110161823', '20261110190000'],
+    ['20261110162223', '20261110220000'],
+    ['20261117144000', '20261117150604'],
+    ['20261117195500', '20261117131034'],
+  ])('keeps E2E migration alias %s strict by default', (remoteVersion, localVersion) => {
     const state = analyzeMigrationState(
-      ['20261104135713', '20261106042111'],
-      ['20261104223802', '20261106042111']
+      [localVersion, '20261106042111'],
+      [remoteVersion, '20261106042111']
     );
 
     expect(state.isSynced).toBe(false);
-    expect(state.remoteOnly).toEqual(['20261104223802']);
+    expect(state.remoteOnly).toEqual([remoteVersion]);
     expect(state.recognizedRemoteAliases).toEqual([]);
   });
 
   it('recognizes the verified Construction E2E migration version alias in isolated E2E mode', () => {
+    const sql = 'CREATE TABLE construction_alias_probe (id uuid);';
+    const aliases = resolveContentVerifiedMigrationAliases(
+      [{ version: '20261104135713', sql }],
+      [{ version: '20261104223802', statements: ['CREATE TABLE construction_alias_probe (id uuid)'] }],
+    );
     const state = analyzeMigrationState(
       ['20261104135713', '20261106042111'],
       ['20261104223802', '20261106042111'],
       null,
       true,
+      aliases,
     );
 
     expect(state.isSynced).toBe(true);
@@ -180,6 +192,21 @@ A new version of Supabase CLI is available.`;
     expect(state.recognizedRemoteAliases).toEqual([
       { remote: '20261104223802', local: '20261104135713' },
     ]);
+  });
+
+  it('does not apply an E2E content alias when isolated E2E verification is disabled', () => {
+    const aliases = [{ remote: '20261104223802', local: '20261104135713' }];
+    const state = analyzeMigrationState(
+      ['20261104135713', '20261106042111'],
+      ['20261104223802', '20261106042111'],
+      null,
+      false,
+      aliases,
+    );
+
+    expect(state.isSynced).toBe(false);
+    expect(state.remoteOnly).toEqual(['20261104223802']);
+    expect(state.recognizedRemoteAliases).toEqual([]);
   });
 
   it('resolves remote-only versions only when normalized SQL matches one local migration exactly', () => {
