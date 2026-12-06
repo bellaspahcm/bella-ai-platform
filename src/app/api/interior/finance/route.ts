@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { readOperationalFinance, type FinanceReader } from '@/products/bella-interior/services/operational-finance.service';
+import { readInteriorAccounting } from '@/products/bella-interior/adapters/accounting-readback.adapter';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   try {
     const overview = await readOperationalFinance(ctx.supabase as unknown as FinanceReader, ctx.tenantId, quarter, period, request.nextUrl.searchParams.get('projectId') || request.nextUrl.searchParams.get('project_id') || undefined);
+    overview.accounting = await readInteriorAccounting(ctx.supabase, ctx.tenantId, overview,
+      request.nextUrl.searchParams.get('projectId') || request.nextUrl.searchParams.get('project_id') || undefined);
     return NextResponse.json(
       {
         success: true,

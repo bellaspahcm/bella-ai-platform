@@ -43,6 +43,25 @@ function getAdminClient(): AdminClient {
 }
 
 export class AccountingEngineService {
+  /** Atomic owner contract; same source and changed payload is rejected by the DB. */
+  static async postIdempotentJournalEntry(entry: {
+    tenantId: string; sourceKey: string; description: string;
+    referenceType: 'INTERIOR_PAYMENT' | 'INTERIOR_HANDOVER' | 'INTERIOR_RECLASSIFICATION';
+    referenceId: string; entryDate: string; actorId: string;
+    lines: Array<{ accountCode: string; debit: number; credit: number }>;
+  }): Promise<string> {
+    const client = getAdminClient() as unknown as {
+      rpc(name: 'accounting_post_idempotent_journal', args: Record<string, unknown>): Promise<{ data: unknown; error: DbErrorLike }>;
+    };
+    const { data, error } = await client.rpc('accounting_post_idempotent_journal', {
+      p_tenant_id: entry.tenantId, p_source_key: entry.sourceKey, p_description: entry.description,
+      p_reference_type: entry.referenceType, p_reference_id: entry.referenceId,
+      p_entry_date: entry.entryDate, p_actor_id: entry.actorId, p_lines: entry.lines,
+    });
+    if (error || typeof data !== 'string') throw new Error(errorMessage(error, 'ACCOUNTING_POST_FAILED'));
+    return data;
+  }
+
   static async postJournalEntry(entry: JournalEntryInput): Promise<string> {
     const supabase = getAdminClient();
 

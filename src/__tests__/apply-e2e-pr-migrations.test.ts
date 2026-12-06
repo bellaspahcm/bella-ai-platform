@@ -9,7 +9,67 @@ const {
   inspectInteriorTriggerHardeningBaseline,
   needsInteriorTriggerHardeningDiagnostic,
   needsLogisticsWarehouseBaseline,
+  needsInteriorAccountingBaseline,
+  ensureInteriorAccountingBaseline,
 } = require('../../scripts/apply-e2e-pr-migrations.cjs');
+
+describe('Interior accounting canonical E2E prerequisite', () => {
+  const migration = { file: 'supabase/migrations/20261206122855_interior_accounting_atomic_posting.sql',
+    sql: 'SELECT e.idempotency_key FROM public.journal_entries e;' };
+  it('selects only Interior accounting migrations that consume the legacy column', () => {
+    expect(needsInteriorAccountingBaseline([migration])).toBe(true);
+    expect(needsInteriorAccountingBaseline([{ ...migration, file: 'supabase/migrations/20261206122855_other_product.sql' }])).toBe(false);
+    expect(needsInteriorAccountingBaseline([{ ...migration, sql: 'SELECT 1;' }])).toBe(false);
+    expect(needsInteriorAccountingBaseline([{ ...migration, sql: "SELECT cron.schedule('worker','* * * * *','SELECT 1');" }])).toBe(true);
+    expect(needsInteriorAccountingBaseline([])).toBe(false);
+  });
+  it('does not bootstrap an absent Accounting ledger or change privileges', async () => {
+    const client = { query: jest.fn().mockResolvedValue({ rows: [{ exists: false }] }) };
+    await expect(ensureInteriorAccountingBaseline(client)).rejects.toThrow('INTERIOR_ACCOUNTING_JOURNAL_BASELINE_MISSING');
+    expect(client.query).toHaveBeenCalledTimes(1);
+  });
+  it('leaves an existing prerequisite unchanged', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({ rows: [{ exists: true }] }).mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rowCount: 1 }) };
+    await expect(ensureInteriorAccountingBaseline(client)).resolves.toBeUndefined();
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+  it('loads the exact canonical O10 migration before applying Interior RPCs and verifies it persisted', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({ rows: [{ exists: true }] })
+      .mockResolvedValueOnce({ rowCount: 0 }).mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rowCount: 1 }) };
+    await expect(ensureRequiredE2eBaseline(client, [migration])).resolves.toBeUndefined();
+    const canonical = require('fs').readFileSync('migrations/20260817_o10_journal_idempotency.sql', 'utf8');
+    expect(client.query.mock.calls[2][0]).toBe(canonical);
+    expect(canonical).not.toMatch(/\bGRANT\b|\bREVOKE\b|\bDROP\b/i);
+    expect(client.query).toHaveBeenCalledTimes(5);
+  });
+  it('enables the real scheduler only when missing and verifies the installed schema', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({ rows: [{ exists: true }] })
+      .mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ exists: true }] }) };
+    await expect(ensureInteriorAccountingBaseline(client)).resolves.toBeUndefined();
+    expect(client.query.mock.calls[3][0]).toBe('CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog');
+    expect(client.query).toHaveBeenCalledTimes(5);
+  });
+  it('fails closed when the real scheduler could not be installed', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({ rows: [{ exists: true }] })
+      .mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rowCount: 0 })
+      .mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ exists: false }] }) };
+    await expect(ensureInteriorAccountingBaseline(client)).rejects.toThrow('INTERIOR_ACCOUNTING_CRON_BASELINE_NOT_APPLIED');
+  });
+  it('does not report success after a failed or ineffective prerequisite write', async () => {
+    const client = { query: jest.fn().mockResolvedValueOnce({ rows: [{ exists: true }] })
+      .mockResolvedValueOnce({ rowCount: 0 }).mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rowCount: 0 }) };
+    await expect(ensureInteriorAccountingBaseline(client)).rejects.toThrow('INTERIOR_ACCOUNTING_IDEMPOTENCY_BASELINE_NOT_APPLIED');
+    const failing = { query: jest.fn().mockResolvedValueOnce({ rows: [{ exists: true }] })
+      .mockResolvedValueOnce({ rowCount: 0 }).mockRejectedValueOnce(new Error('DDL rejected')) };
+    await expect(ensureInteriorAccountingBaseline(failing)).rejects.toThrow('DDL rejected');
+  });
+  it('does not touch prerequisites for an unrelated migration', async () => {
+    const client = { query: jest.fn() };
+    await ensureRequiredE2eBaseline(client, [{ file: 'supabase/migrations/20261206122855_other_product.sql', sql: 'SELECT 1;' }]);
+    expect(client.query).not.toHaveBeenCalled();
+  });
+});
 
 describe('isolated E2E migration target', () => {
   const expectedRef = 'bmnbqbcdbuklhopfbopv';

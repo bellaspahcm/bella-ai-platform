@@ -66,7 +66,10 @@ export type AccountingReferenceType =
   | 'REFUND'
   | 'INTER_BRANCH_CLEARING'
   | 'REVERSAL'
-  | 'MANUAL';
+  | 'MANUAL'
+  | 'INTERIOR_PAYMENT'
+  | 'INTERIOR_HANDOVER'
+  | 'INTERIOR_RECLASSIFICATION';
 
 export interface EnqueueAccountingEventParams {
   tenantId: string;

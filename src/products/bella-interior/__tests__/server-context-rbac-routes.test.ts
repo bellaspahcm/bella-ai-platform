@@ -6,6 +6,11 @@ import {
 } from '../lib/server-context';
 
 describe('Interior route action and scope mapping', () => {
+  it('requires finance write for accounting reconciliation and rejects other methods', () => {
+    const url = 'https://bella.example/api/interior/finance/reconcile';
+    expect(requiredInteriorPermission(new Request(url, { method: 'POST' }), { dryRun: true })).toBe(INTERIOR_PERMISSIONS.financeWrite);
+    expect(requiredInteriorPermission(new Request(url), null)).toBeNull();
+  });
   it('maps portfolio reads to finance permission and rejects unconfigured methods', () => {
     const url = 'https://bella.example/api/interior/portfolio/analytics';
     expect(requiredInteriorPermission(new Request(url), null)).toBe(INTERIOR_PERMISSIONS.financeRead);

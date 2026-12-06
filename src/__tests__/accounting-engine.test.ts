@@ -73,6 +73,23 @@ const EXPENSE_ID = 'acct-6421';
 const COGS_ID = 'acct-632';
 const PAYABLE_ID = 'acct-334';
 
+describe('Accounting atomic owner contract', () => {
+  const input = { tenantId: TENANT_ID, sourceKey: 'receipt:r', description: 'Persisted Interior receipt',
+    referenceType: 'INTERIOR_PAYMENT' as const, referenceId: 'outbox', entryDate: '2026-12-06', actorId: 'actor',
+    lines: [{ accountCode: '1121', debit: 100, credit: 0 }, { accountCode: '131', debit: 0, credit: 100 }] };
+  it('delegates one transaction to the owning RPC and returns its persisted identity', async () => {
+    mockClient.rpc.mockResolvedValue({ data: 'posted-id', error: null });
+    await expect(AccountingEngineService.postIdempotentJournalEntry(input)).resolves.toBe('posted-id');
+    expect(mockClient.rpc).toHaveBeenCalledWith('accounting_post_idempotent_journal', expect.objectContaining({ p_source_key: 'receipt:r', p_lines: input.lines }));
+    expect(fromHandler).not.toHaveBeenCalled();
+  });
+  it('preserves owner conflict rejection instead of attempting a separate fallback write', async () => {
+    mockClient.rpc.mockResolvedValue({ data: null, error: { message: 'ACCOUNTING_IDEMPOTENCY_CONFLICT' } });
+    await expect(AccountingEngineService.postIdempotentJournalEntry(input)).rejects.toThrow('ACCOUNTING_IDEMPOTENCY_CONFLICT');
+    expect(fromHandler).not.toHaveBeenCalled();
+  });
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
 
