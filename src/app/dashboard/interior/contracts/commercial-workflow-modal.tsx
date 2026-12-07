@@ -472,7 +472,7 @@ export default function CommercialWorkflowModal({
                           disabled={savingAction !== null}
                           className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-400 px-3 py-1.5 text-[11px] font-semibold text-amber-800 disabled:opacity-50 dark:border-amber-700 dark:text-amber-300">
                           {savingAction === `approval:${contract.id}` ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                          Thu hồi & gửi link mới cho khách
+                          Thu hồi &amp; gửi link mới cho khách
                         </button>
                       </div>
                     ) : (
