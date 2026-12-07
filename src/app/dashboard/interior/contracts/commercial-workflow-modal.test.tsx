@@ -53,6 +53,7 @@ describe('Commercial workflow UI handoff', () => {
     render(
       <CommercialWorkflowModal
         projectId={PROJECT_ID}
+        initialBoqId={BOQ_ID}
         permissions={{ createQuotationAvailable: true, requestCustomerApprovalAvailable: true, createContractAvailable: true }}
         onClose={jest.fn()}
         onChanged={onChanged}
@@ -60,7 +61,7 @@ describe('Commercial workflow UI handoff', () => {
     );
 
     const select = await screen.findByRole('combobox', { name: 'BOQ đã duyệt' });
-    fireEvent.change(select, { target: { value: BOQ_ID } });
+    expect(select).toHaveValue(BOQ_ID);
     fireEvent.click(screen.getByRole('button', { name: 'Tạo bản nháp báo giá' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
@@ -68,6 +69,36 @@ describe('Commercial workflow UI handoff', () => {
     expect(createCall).toBeDefined();
     expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({ projectId: PROJECT_ID, boqId: BOQ_ID });
     expect(JSON.parse(String(createCall?.[1]?.body))).not.toHaveProperty('grandTotal');
+  });
+
+  it('does not fall back to another BOQ when the deep-linked revision is unavailable', async () => {
+    const otherBoqId = '123e4567-e89b-42d3-a456-426614174041';
+    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/interior/boq?')) {
+        return mockResponse({ success: true, data: { boqs: [{
+          id: otherBoqId, boqNumber: 'BOQ-OTHER', versionNumber: 2, status: 'approved',
+          designRevisionId: '123e4567-e89b-42d3-a456-426614174060', totalClientPrice: 950000,
+        }] } });
+      }
+      return mockResponse({ success: true, data: [] });
+    });
+    Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchMock });
+
+    render(
+      <CommercialWorkflowModal
+        projectId={PROJECT_ID}
+        initialBoqId={BOQ_ID}
+        permissions={{ createQuotationAvailable: true, requestCustomerApprovalAvailable: true, createContractAvailable: true }}
+        onClose={jest.fn()}
+        onChanged={jest.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('combobox', { name: 'BOQ đã duyệt' })).toHaveValue('');
+    expect(screen.getByRole('alert')).toHaveTextContent('không còn đủ điều kiện');
+    expect(screen.getByRole('button', { name: 'Tạo bản nháp báo giá' })).toBeDisabled();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   });
 
   it('does not expose a write action when the permission resolver has not granted it', async () => {

@@ -54,6 +54,7 @@ interface PendingApprovalRecord {
 
 interface CommercialWorkflowModalProps {
   projectId: string;
+  initialBoqId?: string;
   permissions: CommercialWorkflowPermissions;
   contract?: ContractWorkflowContext;
   onClose: () => void;
@@ -146,6 +147,7 @@ function customerPageUrl(approvalId: unknown, apiEndpoint: unknown): string | nu
 
 export default function CommercialWorkflowModal({
   projectId,
+  initialBoqId,
   permissions,
   contract,
   onClose,
@@ -153,7 +155,7 @@ export default function CommercialWorkflowModal({
 }: CommercialWorkflowModalProps) {
   const [boqs, setBoqs] = useState<BoqOption[]>([]);
   const [quotations, setQuotations] = useState<QuotationOption[]>([]);
-  const [selectedBoqId, setSelectedBoqId] = useState('');
+  const [selectedBoqId, setSelectedBoqId] = useState(initialBoqId ?? '');
   const [loading, setLoading] = useState(true);
   const [savingAction, setSavingAction] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -243,8 +245,9 @@ export default function CommercialWorkflowModal({
 
   const availableBoqs = useMemo(() => boqs.filter((boq) =>
     (boq.status === 'approved' || boq.status === 'locked_for_contract')
-    && !quotations.some((quotation) => quotation.boqId === boq.id),
-  ), [boqs, quotations]);
+    && !quotations.some((quotation) => quotation.boqId === boq.id)
+    && (!initialBoqId || boq.id === initialBoqId),
+  ), [boqs, initialBoqId, quotations]);
 
   const saveJson = async (url: string, body: JsonRecord): Promise<JsonRecord> => {
     const response = await fetch(url, {
@@ -261,7 +264,7 @@ export default function CommercialWorkflowModal({
   };
 
   const createQuotation = async () => {
-    if (!selectedBoqId) return;
+    if (!availableBoqs.some((boq) => boq.id === selectedBoqId)) return;
     setSavingAction('quotation');
     try {
       await saveJson('/api/interior/quotations', { projectId, boqId: selectedBoqId });
@@ -393,12 +396,18 @@ export default function CommercialWorkflowModal({
                     ))}
                   </select>
                   <button type="button" onClick={() => void createQuotation()}
-                    disabled={!permissions.createQuotationAvailable || !selectedBoqId || savingAction !== null}
+                    disabled={!permissions.createQuotationAvailable
+                      || !availableBoqs.some((boq) => boq.id === selectedBoqId) || savingAction !== null}
                     className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
                     {savingAction === 'quotation' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : null}
                     Tạo bản nháp báo giá
                   </button>
                 </div>
+                {initialBoqId && !loading && !loadError && availableBoqs.length === 0 ? (
+                  <p role="alert" className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                    BOQ từ liên kết trước không còn đủ điều kiện trong dự án này. Hãy quay lại BOQ để chọn revision hợp lệ.
+                  </p>
+                ) : null}
                 {!permissions.createQuotationAvailable ? <p className="mt-2 text-xs text-slate-500">Không có quyền báo giá hoặc quyền chưa xác minh được.</p> : null}
               </section>
             ) : null}
@@ -463,7 +472,7 @@ export default function CommercialWorkflowModal({
                           disabled={savingAction !== null}
                           className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-400 px-3 py-1.5 text-[11px] font-semibold text-amber-800 disabled:opacity-50 dark:border-amber-700 dark:text-amber-300">
                           {savingAction === `approval:${contract.id}` ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
-                          Thu hồi & gửi link mới cho khách
+                          Thu hồi &amp; gửi link mới cho khách
                         </button>
                       </div>
                     ) : (
