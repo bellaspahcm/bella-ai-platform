@@ -60,8 +60,10 @@ interface InteriorProjectOption {
 export default function InteriorContractsPage() {
   const searchParams = useSearchParams();
   const initialProjectId = searchParams.get('projectId');
+  const initialBoqId = searchParams.get('boqId');
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [linkedBoqId, setLinkedBoqId] = useState<string | null>(initialBoqId);
   const [projectOptions, setProjectOptions] = useState<InteriorProjectOption[]>([]);
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export default function InteriorContractsPage() {
   // Modals & Panels
   const [selectedMilestone, setSelectedMilestone] = useState<MilestoneTableItem | null>(null);
   const [showReleaseModal, setShowReleaseModal] = useState<boolean>(false);
-  const [showNewContractModal, setShowNewContractModal] = useState<boolean>(false);
+  const [showNewContractModal, setShowNewContractModal] = useState<boolean>(initialBoqId !== null);
   const [showAddendumModal, setShowAddendumModal] = useState<boolean>(false);
   const [showContractDocModal, setShowContractDocModal] = useState<boolean>(false);
   const [showPaymentHistoryModal, setShowPaymentHistoryModal] = useState<boolean>(false);
@@ -154,7 +156,16 @@ export default function InteriorContractsPage() {
           setLoading(false);
           return;
         }
-        const selected = projects.find((project) => project.id === initialProjectId) ?? projects[0];
+        const selected = initialProjectId === null
+          ? projects[0]
+          : projects.find((project) => project.id === initialProjectId);
+        if (!selected) {
+          setSelectedProjectId(null);
+          setData(null);
+          setFetchError('Dự án trong liên kết không còn khả dụng. Hãy quay lại BOQ và chọn lại dự án.');
+          setLoading(false);
+          return;
+        }
         setSelectedProjectId(selected.id);
       } catch {
         if (!active) return;
@@ -190,6 +201,8 @@ export default function InteriorContractsPage() {
     // Update URL param without hard navigation
     const url = new URL(window.location.href);
     url.searchParams.set('projectId', id);
+    url.searchParams.delete('boqId');
+    setLinkedBoqId(null);
     window.history.replaceState({}, '', url.toString());
   };
 
@@ -578,6 +591,7 @@ export default function InteriorContractsPage() {
         {showNewContractModal && selectedProjectId && (
           <CommercialWorkflowModal
             projectId={selectedProjectId}
+            initialBoqId={linkedBoqId ?? undefined}
             permissions={{
               createQuotationAvailable: data?.workflowCommands?.createQuotationAvailable === true,
               requestCustomerApprovalAvailable: data?.workflowCommands?.requestCustomerApprovalAvailable === true,
