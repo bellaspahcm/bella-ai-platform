@@ -47,7 +47,7 @@ async function verifyProductionFunction(client) {
   const result = await client.query([
     'SELECT p.oid IS NOT NULL AS function_exists,',
     "      p.prosecdef AS security_definer, p.prorettype = 'uuid'::regtype AS returns_uuid,",
-    "      coalesce(p.proconfig, ARRAY[]::text[]) @> ARRAY['search_path=\"\"'] AS pinned_search_path,"
+    "      coalesce(p.proconfig, ARRAY[]::text[]) @> ARRAY['search_path=\"\"'] AS pinned_search_path,",
     '      pg_get_userbyid(p.proowner) = pg_get_userbyid(d.datdba) AS owner_is_database_owner,',
     "      NOT has_function_privilege('anon', p.oid, 'EXECUTE')",
     "        AND has_function_privilege('authenticated', p.oid, 'EXECUTE')",
