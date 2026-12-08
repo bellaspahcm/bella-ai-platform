@@ -373,7 +373,7 @@ async function main() {
   }
 
   if (!isSynced) {
-    console.error('Apply new migrations to the E2E database before deploy. Historical pending-local drift must stay tracked as a baseline boundary.');
+    console.error('Apply the new migration to the configured Supabase target before deploy. Historical pending-local drift must stay tracked as a baseline boundary.');
     process.exit(1);
   }
 

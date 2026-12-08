@@ -146,6 +146,10 @@ jobs:
         run: node scripts/apply-bella-interior-hq-onboarding-migration.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior quotation snapshot migration
+        run: node scripts/apply-interior-quotation-snapshot-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Verify Production migration ledger
         run: npm run db:migration:check
         env:
