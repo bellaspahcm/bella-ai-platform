@@ -10,7 +10,8 @@ const { normalizeMigrationSql, normalizeRecordedMigrationStatements } = require(
 
 const EXPECTED_VERSION = '20261208100000';
 const EXPECTED_NAME = 'interior_quotation_snapshot_derive_lines_from_boq';
-const EXPECTED_SHA256 = '5A9482B6E37EE5D93D0F7A88C45D4CDFA67BFB7E36903EA8CBFE5B23D8F3A460';
+// Pin the SHA-256 of the exact committed Git blob bytes for the migration.
+const EXPECTED_SHA256 = '7BE66E202A1C845A3BFEDD824DED257A71AEFF17C4DD5B2EEBBF213D41766A30';
 const MIGRATION_PATH = join(process.cwd(), 'supabase', 'migrations', EXPECTED_VERSION + '_' + EXPECTED_NAME + '.sql');
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
