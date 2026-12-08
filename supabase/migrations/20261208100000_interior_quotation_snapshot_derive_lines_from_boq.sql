@@ -1,7 +1,8 @@
 -- Keep quotation line snapshots tied to the approved BOQ in the database.
--- The API supplies only each source BOQ item id, its proposed client unit price,
--- and its optional costing breakdown. All source-owned fields and derived
--- amounts are rebuilt here so application/DB serialization cannot drift.
+-- The RPC trusts only each source BOQ item id, proposed client unit price,
+-- and optional costing breakdown from the application payload. All
+-- source-owned fields and derived amounts are rebuilt here so serialization
+-- differences in the other mapped fields cannot reject a valid BOQ.
 CREATE OR REPLACE FUNCTION public.interior_create_quotation_snapshot(
   p_quotation JSONB,
   p_items JSONB
