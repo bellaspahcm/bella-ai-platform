@@ -445,6 +445,12 @@ interface WarrantyServiceTicketRow {
 // Mapper helpers — DB row → Domain type
 // ---------------------------------------------------------------------------
 
+function errorWithCause(message: string, cause: unknown): Error {
+  const error = new Error(message);
+  Object.defineProperty(error, 'cause', { value: cause });
+  return error;
+}
+
 function toNum(v: string | number | null | undefined): number {
   if (v === null || v === undefined) return 0;
   return typeof v === 'number' ? v : parseFloat(v);
@@ -1734,7 +1740,7 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
       'interior_read_boq_for_commercial',
       { p_boq_id: boqId },
     );
-    if (error) throw new Error(`[InteriorRepo] getBOQ failed: ${error.message}`);
+    if (error) throw errorWithCause('[InteriorRepo] getBOQ failed', error);
     if (!isInteriorRbacRecord(data) || !isInteriorRbacRecord(data.boq)) return null;
     const items = Array.isArray(data.items)
       ? data.items.filter(isInteriorRbacRecord).map((item) => mapRowToBOQItem(item as unknown as BOQItemRow))
@@ -1787,8 +1793,11 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
         p_items: quotation.items.map((item) => mapQuotationItemToRow(item, tenantId)),
       },
     );
-    if (error || data !== quotation.id) {
-      throw new Error(`[InteriorRepo] atomic quotation snapshot creation failed: ${error?.message ?? 'unexpected result'}`);
+    if (error) {
+      throw errorWithCause('[InteriorRepo] atomic quotation snapshot creation failed', error);
+    }
+    if (data !== quotation.id) {
+      throw new Error('[InteriorRepo] atomic quotation snapshot creation returned an unexpected result');
     }
   }
 
@@ -1816,7 +1825,7 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
       'interior_read_quotations_by_project',
       { p_project_id: projectId },
     );
-    if (error) throw new Error(`[InteriorRepo] listQuotationsByProject failed: ${error.message}`);
+    if (error) throw errorWithCause('[InteriorRepo] listQuotationsByProject failed', error);
     if (!Array.isArray(data)) return [];
     return data.filter(isInteriorRbacRecord).map((row) => mapRowToQuotation(row as unknown as InteriorQuotationRow));
   }
