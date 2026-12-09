@@ -285,3 +285,35 @@ export interface ReviseQuotationInput {
   }>;
 }
 
+
+/** Safe projection used to inspect a saved customer quotation before approval-link creation. */
+export interface InteriorQuotationClientPreview {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly projectId: string;
+  readonly quotationNumber: string;
+  readonly versionNumber: number;
+  readonly status: QuotationStatus;
+  readonly subtotal: number;
+  readonly discountAmount: number;
+  readonly vatPercent: number;
+  readonly vatAmount: number;
+  readonly grandTotal: number;
+  readonly paymentTerms: string;
+  readonly validityDays: number;
+  readonly createdAt: string;
+  readonly items: ReadonlyArray<InteriorQuotationClientPreviewItem>;
+}
+
+/** Customer-visible quotation snapshot fields only; never includes internal costing. */
+export interface InteriorQuotationClientPreviewItem {
+  readonly itemNumber: number;
+  readonly roomZoneName: string;
+  readonly itemCode: string;
+  readonly itemName: string;
+  readonly specifications: string;
+  readonly unit: string;
+  readonly quantity: number;
+  readonly clientUnitPrice: number;
+  readonly clientTotalPrice: number;
+}

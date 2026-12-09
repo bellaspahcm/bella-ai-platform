@@ -27,6 +27,7 @@ import type {
   PaymentMilestone,
   ContractAddendum,
 } from '../domain/commercial-costing/types';
+import type { InteriorQuotationClientPreview } from '../domain/commercial-costing/quotation.types';
 import type { PaymentTransaction } from '../domain/commercial-costing/contract.types';
 import type {
   CustomerApproval,
@@ -1817,6 +1818,74 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
     if (error) throw new Error(`[InteriorRepo] getQuotation failed: ${error.message}`);
     if (!isInteriorRbacRecord(data)) return null;
     return mapRowToQuotation(data as unknown as InteriorQuotationRow);
+  }
+
+  async getQuotationClientPreview(tenantId: string, quotationId: string): Promise<InteriorQuotationClientPreview | null> {
+    if (!tenantId) throw new Error('[InteriorRepo] Tenant isolation violation');
+    const { data, error } = await interiorRbacRpcClient(this.supabase).rpc(
+      'interior_read_quotation_client_preview',
+      { p_quotation_id: quotationId },
+    );
+    if (error) throw new Error(`[InteriorRepo] getQuotationClientPreview failed: ${error.message}`);
+    if (data === null) return null;
+    if (!isInteriorRbacRecord(data) || data.tenant_id !== tenantId || !Array.isArray(data.items)) {
+      throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+    }
+
+    const numberField = (value: unknown): number | null => {
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      if (typeof value === 'string' && value.trim() === '') return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const requiredNumber = (value: unknown): number => {
+      const parsed = numberField(value);
+      if (parsed === null) throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      return parsed;
+    };
+    const requiredText = (value: unknown): string => {
+      if (typeof value !== 'string') throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      return value;
+    };
+    const status = data.status;
+    const statuses: readonly InteriorQuotation['status'][] = ['draft', 'sent_to_client', 'negotiating', 'accepted', 'rejected'];
+    if (typeof status !== 'string' || !statuses.includes(status as InteriorQuotation['status'])) {
+      throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+    }
+    const items = data.items.map((value): InteriorQuotationClientPreview['items'][number] => {
+      if (!isInteriorRbacRecord(value)) throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      const itemNumber = requiredNumber(value.itemNumber);
+      if (!Number.isInteger(itemNumber) || itemNumber < 1) throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      return {
+        itemNumber,
+        roomZoneName: requiredText(value.roomZoneName),
+        itemCode: requiredText(value.itemCode),
+        itemName: requiredText(value.itemName),
+        specifications: typeof value.specifications === 'string' ? value.specifications : '',
+        unit: requiredText(value.unit),
+        quantity: requiredNumber(value.quantity),
+        clientUnitPrice: requiredNumber(value.clientUnitPrice),
+        clientTotalPrice: requiredNumber(value.clientTotalPrice),
+      };
+    });
+
+    return {
+      id: requiredText(data.id),
+      tenantId,
+      projectId: requiredText(data.project_id),
+      quotationNumber: requiredText(data.quotation_number),
+      versionNumber: requiredNumber(data.version_number),
+      status: status as InteriorQuotation['status'],
+      subtotal: requiredNumber(data.subtotal),
+      discountAmount: requiredNumber(data.discount_amount),
+      vatPercent: requiredNumber(data.vat_percent),
+      vatAmount: requiredNumber(data.vat_amount),
+      grandTotal: requiredNumber(data.grand_total),
+      paymentTerms: requiredText(data.payment_terms),
+      validityDays: requiredNumber(data.validity_days),
+      createdAt: requiredText(data.created_at),
+      items,
+    };
   }
 
   async listQuotationsByProject(tenantId: string, projectId: string): Promise<InteriorQuotation[]> {
