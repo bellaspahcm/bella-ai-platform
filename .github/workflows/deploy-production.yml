@@ -150,6 +150,10 @@ jobs:
         run: node scripts/apply-interior-quotation-snapshot-migration.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior quotation client preview migration
+        run: node scripts/apply-interior-quotation-client-preview-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Verify Production migration ledger
         run: npm run db:migration:check
         env:
