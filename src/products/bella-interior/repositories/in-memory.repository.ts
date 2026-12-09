@@ -32,6 +32,7 @@ import type {
   ContractAddendum,
   PaymentMilestone,
 } from '../domain/commercial-costing/types';
+import type { InteriorQuotationClientPreview } from '../domain/commercial-costing/quotation.types';
 import type { PaymentTransaction } from '../domain/commercial-costing/contract.types';
 import type { CustomerApproval } from '../domain/commercial-costing/approval.types';
 import type {
@@ -410,6 +411,42 @@ export class InMemoryInteriorRepository implements IInteriorRepository, IInterio
 
   async getQuotation(tenantId: string, quotationId: string): Promise<InteriorQuotation | null> {
     return this.quotations.get(this.makeKey(tenantId, quotationId)) ?? null;
+  }
+  async getQuotationClientPreview(tenantId: string, quotationId: string): Promise<InteriorQuotationClientPreview | null> {
+    if (!tenantId) throw new TenantIsolationViolationError();
+    const quotation = await this.getQuotation(tenantId, quotationId);
+    if (!quotation) return null;
+    if (quotation.tenantId !== tenantId) throw new TenantIsolationViolationError();
+    const items = [...(quotation.items ?? [])]
+      .sort((left, right) => left.itemCode.localeCompare(right.itemCode) || left.id.localeCompare(right.id))
+      .map((item, index) => ({
+        itemNumber: index + 1,
+        roomZoneName: item.roomZoneName,
+        itemCode: item.itemCode,
+        itemName: item.itemName,
+        specifications: item.specifications,
+        unit: item.unit,
+        quantity: item.quantity,
+        clientUnitPrice: item.clientUnitPrice,
+        clientTotalPrice: item.clientTotalPrice,
+      }));
+    return {
+      id: quotation.id,
+      tenantId: quotation.tenantId,
+      projectId: quotation.projectId,
+      quotationNumber: quotation.quotationNumber,
+      versionNumber: quotation.versionNumber,
+      status: quotation.status,
+      subtotal: quotation.subtotal,
+      discountAmount: quotation.discountAmount,
+      vatPercent: quotation.vatPercent,
+      vatAmount: quotation.vatAmount,
+      grandTotal: quotation.grandTotal,
+      paymentTerms: quotation.paymentTerms,
+      validityDays: quotation.validityDays,
+      createdAt: quotation.createdAt,
+      items,
+    };
   }
 
   async listQuotationsByProject(tenantId: string, projectId: string): Promise<InteriorQuotation[]> {
@@ -1187,4 +1224,3 @@ export class InMemoryInteriorRepository implements IInteriorRepository, IInterio
     );
   }
 }
-

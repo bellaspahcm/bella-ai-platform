@@ -301,6 +301,9 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
     if (method === 'GET') return INTERIOR_PERMISSIONS.contractRead;
     if (method === 'POST') return INTERIOR_PERMISSIONS.contractCreate;
   }
+  if (/^\/api\/interior\/quotations\/[^/]+\/preview$/.test(pathname) && method === 'GET') {
+    return INTERIOR_PERMISSIONS.contractRead;
+  }
   if (pathname === '/api/interior/customer-approvals') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.contractRead;
     if (method === 'POST') return INTERIOR_PERMISSIONS.contractWrite;
@@ -724,5 +727,3 @@ export async function resolveInteriorContext(
     return { ok: false, response: interiorFailure('INTERIOR_UNAVAILABLE', 503) };
   }
 }
-
-

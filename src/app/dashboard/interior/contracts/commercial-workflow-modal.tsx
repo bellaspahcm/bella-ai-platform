@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Copy, ExternalLink, LoaderCircle, RefreshCw, Send, X } from 'lucide-react';
+import { CheckCircle2, Copy, Eye, ExternalLink, LoaderCircle, RefreshCw, Send, X } from 'lucide-react';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -25,6 +25,40 @@ interface QuotationOption {
   grandTotal: number;
 }
 
+interface QuotationClientPreviewItem {
+  itemNumber: number;
+  roomZoneName: string;
+  itemCode: string;
+  itemName: string;
+  specifications: string;
+  unit: string;
+  quantity: number;
+  clientUnitPrice: number;
+  clientTotalPrice: number;
+}
+
+interface QuotationClientPreview {
+  id: string;
+  projectId: string;
+  quotationNumber: string;
+  versionNumber: number;
+  status: string;
+  subtotal: number;
+  discountAmount: number;
+  vatPercent: number;
+  vatAmount: number;
+  grandTotal: number;
+  paymentTerms: string;
+  validityDays: number;
+  items: QuotationClientPreviewItem[];
+}
+
+interface ApprovalLink {
+  url: string;
+  label: string;
+  subjectType: 'quotation' | 'contract';
+  expiresAt: string | null;
+}
 interface ApprovalSummary {
   status: string;
 }
@@ -106,6 +140,57 @@ function parseQuotation(value: unknown): QuotationOption | null {
   };
 }
 
+function parseQuotationClientPreview(value: unknown): QuotationClientPreview | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.projectId !== 'string'
+    || typeof value.quotationNumber !== 'string' || typeof value.status !== 'string'
+    || typeof value.paymentTerms !== 'string' || !Array.isArray(value.items)) return null;
+  const versionNumber = numberValue(value.versionNumber);
+  const subtotal = numberValue(value.subtotal);
+  const discountAmount = numberValue(value.discountAmount);
+  const vatPercent = numberValue(value.vatPercent);
+  const vatAmount = numberValue(value.vatAmount);
+  const grandTotal = numberValue(value.grandTotal);
+  const validityDays = numberValue(value.validityDays);
+  if (versionNumber === null || !Number.isInteger(versionNumber) || subtotal === null || discountAmount === null
+    || vatPercent === null || vatAmount === null || grandTotal === null || validityDays === null) return null;
+  const items = value.items.map((row: unknown): QuotationClientPreviewItem | null => {
+    if (!isRecord(row) || typeof row.roomZoneName !== 'string' || typeof row.itemCode !== 'string'
+      || typeof row.itemName !== 'string' || typeof row.unit !== 'string') return null;
+    const itemNumber = numberValue(row.itemNumber);
+    const quantity = numberValue(row.quantity);
+    const clientUnitPrice = numberValue(row.clientUnitPrice);
+    const clientTotalPrice = numberValue(row.clientTotalPrice);
+    if (itemNumber === null || !Number.isInteger(itemNumber) || quantity === null
+      || clientUnitPrice === null || clientTotalPrice === null) return null;
+    return {
+      itemNumber,
+      roomZoneName: row.roomZoneName,
+      itemCode: row.itemCode,
+      itemName: row.itemName,
+      specifications: typeof row.specifications === 'string' ? row.specifications : '',
+      unit: row.unit,
+      quantity,
+      clientUnitPrice,
+      clientTotalPrice,
+    };
+  });
+  if (items.some((item) => item === null)) return null;
+  return {
+    id: value.id,
+    projectId: value.projectId,
+    quotationNumber: value.quotationNumber,
+    versionNumber,
+    status: value.status,
+    subtotal,
+    discountAmount,
+    vatPercent,
+    vatAmount,
+    grandTotal,
+    paymentTerms: value.paymentTerms,
+    validityDays,
+    items: items.filter((item): item is QuotationClientPreviewItem => item !== null),
+  };
+}
 function errorMessage(code: unknown): string {
   if (typeof code !== 'string') return 'Không thể hoàn tất thao tác. Dữ liệu chưa được thay đổi nếu máy chủ từ chối yêu cầu.';
   const messages: Record<string, string> = {
@@ -113,8 +198,10 @@ function errorMessage(code: unknown): string {
     INTERIOR_AUTHORIZATION_UNAVAILABLE: 'Không xác minh được quyền hiện tại; yêu cầu đã bị từ chối an toàn.',
     INTERIOR_QUOTATION_REQUIRES_APPROVED_BOQ: 'Báo giá chỉ được tạo từ BOQ đã duyệt hoặc đã khóa theo hợp đồng.',
     INTERIOR_QUOTATION_ALREADY_EXISTS_FOR_BOQ: 'BOQ này đã có báo giá. Hãy dùng phiên bản báo giá hiện có.',
+    INTERIOR_QUOTATION_NOT_FOUND: 'Không tìm thấy báo giá trong dự án hiện tại.',
+    INTERIOR_QUOTATION_PREVIEW_UNAVAILABLE: 'Không tải được bản xem trước báo giá. Hãy thử tải lại dữ liệu.',
     INTERIOR_QUOTATION_SOURCE_NOT_FOUND: 'Không tìm thấy BOQ trong đúng dự án hoặc tenant hiện tại.',
-    INTERIOR_CUSTOMER_CONTACT_REQUIRED: 'Hồ sơ dự án chưa có số liên hệ khách hàng để gửi yêu cầu duyệt.',
+    INTERIOR_CUSTOMER_CONTACT_REQUIRED: 'Hồ sơ dự án thiếu số điện thoại khách hàng để tạo yêu cầu duyệt.',
     INTERIOR_APPROVAL_SUBJECT_NOT_READY: 'Báo giá/hợp đồng hiện không ở trạng thái có thể gửi khách hàng.',
     INTERIOR_APPROVAL_SUBJECT_VERSION_MISMATCH: 'Phiên bản nguồn đã thay đổi; hãy tải lại dữ liệu trước khi tiếp tục.',
     INTERIOR_ACCEPTED_QUOTATION_REQUIRED: 'Cần có báo giá được khách hàng chấp thuận trước khi lập hợp đồng.',
@@ -123,6 +210,17 @@ function errorMessage(code: unknown): string {
     INTERIOR_CONTRACT_PRECONDITION_FAILED: 'Không thể tạo hợp đồng do điều kiện nguồn hoặc lineage chưa hợp lệ.',
   };
   return messages[code] ?? 'Thao tác chưa hoàn tất. Tải lại dữ liệu và kiểm tra điều kiện nghiệp vụ trước khi thử lại.';
+}
+
+function quotationStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    draft: 'Bản nháp',
+    sent_to_client: 'Yêu cầu duyệt đã tạo · chưa xác nhận khách đã nhận',
+    negotiating: 'Đang thương lượng',
+    accepted: 'Khách hàng đã chấp thuận',
+    rejected: 'Khách hàng đã từ chối',
+  };
+  return labels[status] ?? 'Trạng thái chưa xác định';
 }
 
 function currency(value: number | null): string {
@@ -160,7 +258,12 @@ export default function CommercialWorkflowModal({
   const [savingAction, setSavingAction] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const [contractApprovalCheck, setContractApprovalCheck] = useState<ContractApprovalCheck>(contract ? 'checking' : 'not_applicable');
-  const [approvalLink, setApprovalLink] = useState<{ url: string; label: string } | null>(null);
+  const [approvalLink, setApprovalLink] = useState<ApprovalLink | null>(null);
+  const [activeQuotationPreviewId, setActiveQuotationPreviewId] = useState<string | null>(null);
+  const [quotationPreview, setQuotationPreview] = useState<QuotationClientPreview | null>(null);
+  const [quotationPreviewLoading, setQuotationPreviewLoading] = useState(false);
+  const [quotationPreviewError, setQuotationPreviewError] = useState('');
+  const [reissueQuotationId, setReissueQuotationId] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApprovalRecord | null>(null);
   const [staffSignNotes, setStaffSignNotes] = useState('');
   const [showStaffSignPanel, setShowStaffSignPanel] = useState(false);
@@ -278,20 +381,54 @@ export default function CommercialWorkflowModal({
     }
   };
 
+  const openQuotationPreview = async (quotationId: string) => {
+    setActiveQuotationPreviewId(quotationId);
+    setQuotationPreview(null);
+    setQuotationPreviewError('');
+    setQuotationPreviewLoading(true);
+    setReissueQuotationId(null);
+    try {
+      const response = await fetch(`/api/interior/quotations/${encodeURIComponent(quotationId)}/preview?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok || !isRecord(result) || result.success !== true || !isRecord(result.data)) {
+        throw new Error(errorMessage(isRecord(result) ? result.error : null));
+      }
+      const preview = parseQuotationClientPreview(result.data);
+      if (!preview || preview.id !== quotationId || preview.projectId !== projectId) {
+        throw new Error('Bản xem trước không khớp dự án hoặc dữ liệu báo giá chưa đầy đủ.');
+      }
+      setQuotationPreview(preview);
+    } catch (error) {
+      setQuotationPreviewError(error instanceof Error ? error.message : 'Không tải được bản xem trước báo giá.');
+    } finally {
+      setQuotationPreviewLoading(false);
+    }
+  };
   const requestApproval = async (subjectType: 'quotation' | 'contract', subjectId: string, label: string) => {
     setSavingAction(`approval:${subjectId}`);
     try {
       const result = await saveJson('/api/interior/customer-approvals', { projectId, subjectType, subjectId });
       const url = customerPageUrl(result.approvalId, result.customerApprovalEndpoint);
       if (!url) throw new Error('Máy chủ không trả về liên kết chấp thuận hợp lệ.');
-      setApprovalLink({ url, label });
+      const expiresAt = typeof result.expiresAt === 'string' && Number.isFinite(Date.parse(result.expiresAt))
+        ? result.expiresAt
+        : null;
+      setApprovalLink({ url, label, subjectType, expiresAt });
+      setReissueQuotationId(null);
+      if (subjectType === 'quotation') {
+        setQuotationPreview((current) => current?.id === subjectId
+          ? { ...current, status: current.status === 'draft' ? 'sent_to_client' : current.status }
+          : current);
+      }
       if (subjectType === 'contract') {
         setContractApprovalCheck('pending');
         if (typeof result.approvalId === 'string') {
           setPendingApproval({ id: result.approvalId, status: 'pending', expiresAt: null, sentByActorName: null });
         }
       }
-      toast.success('Đã tạo yêu cầu. Chưa có chấp thuận nào được ghi nhận từ thao tác này.');
+      toast.success(subjectType === 'quotation'
+        ? 'Đã tạo link duyệt báo giá. Chưa gửi email; hãy sao chép và chia sẻ thủ công.'
+        : 'Đã tạo link ký hợp đồng để chia sẻ thủ công. Chưa ghi nhận khách hàng chấp thuận.');
       await loadCommercialRecords();
       await onChanged();
     } catch (error) {
@@ -345,7 +482,7 @@ export default function CommercialWorkflowModal({
     if (!approvalLink) return;
     try {
       await navigator.clipboard.writeText(approvalLink.url);
-      toast.success('Đã sao chép liên kết. Chỉ gửi cho khách hàng được chỉ định qua kênh được duyệt.');
+      toast.success('Đã sao chép liên kết. Chưa gửi email; hãy chia sẻ thủ công cho đúng khách hàng.');
     } catch {
       toast.error('Trình duyệt không cấp quyền sao chép. Hãy chọn và sao chép liên kết đang hiển thị.');
     }
@@ -414,6 +551,7 @@ export default function CommercialWorkflowModal({
 
             {!contract ? <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Báo giá trong dự án</h3>
+              <p className="mt-1 text-xs text-slate-500">Mở xem trước trước khi tạo link. Link không tự gửi email; bạn cần chia sẻ thủ công.</p>
               {quotations.length === 0 ? <p className="mt-2 text-xs text-slate-500">Chưa có báo giá được lưu.</p> : (
                 <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
                   {quotations.map((quotation) => {
@@ -423,23 +561,21 @@ export default function CommercialWorkflowModal({
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-slate-900 dark:text-white">{quotation.quotationNumber} · v{quotation.versionNumber}</p>
                           <p className="mt-1 text-[11px] text-slate-500">BOQ {quotation.boqId} · v{quotation.boqVersionNumber} · {currency(quotation.grandTotal)}</p>
-                          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">Trạng thái: {quotation.status}</p>
+                          <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">Trạng thái: {quotationStatusLabel(quotation.status)}</p>
                         </div>
                         <div className="flex shrink-0 flex-wrap gap-2">
-                          {!contract && quotation.status === 'draft' && permissions.requestCustomerApprovalAvailable ? (
-                            <button type="button" onClick={() => void requestApproval('quotation', quotation.id, `${quotation.quotationNumber} v${quotation.versionNumber}`)} disabled={busy || savingAction !== null}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 px-3 py-2 text-[11px] font-semibold text-emerald-700 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-300">
-                              <Send className="h-3.5 w-3.5" /> Gửi khách duyệt
-                            </button>
-                          ) : null}
-                          {!contract && quotation.status === 'accepted' && permissions.createContractAvailable ? (
+                          <button type="button" onClick={() => void openQuotationPreview(quotation.id)} disabled={busy || savingAction !== null || quotationPreviewLoading}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 px-3 py-2 text-[11px] font-semibold text-emerald-700 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-300">
+                            {activeQuotationPreviewId === quotation.id && quotationPreviewLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+                            Xem trước báo giá
+                          </button>
+                          {quotation.status === 'accepted' && permissions.createContractAvailable ? (
                             <button type="button" onClick={() => void createContract(quotation)} disabled={busy || savingAction !== null}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-[11px] font-semibold text-white disabled:opacity-50">
                               {busy ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                               Tạo hợp đồng nháp
                             </button>
                           ) : null}
-                          {quotation.status === 'sent_to_client' ? <span className="self-center text-[11px] text-amber-700 dark:text-amber-300">Đang chờ khách hàng phản hồi</span> : null}
                         </div>
                       </li>
                     );
@@ -448,6 +584,93 @@ export default function CommercialWorkflowModal({
               )}
             </section> : null}
 
+            {!contract && activeQuotationPreviewId ? (
+              <section className="rounded-xl border border-emerald-200 bg-white p-4 dark:border-emerald-900 dark:bg-slate-900" aria-labelledby="quotation-preview-title">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 id="quotation-preview-title" className="text-sm font-semibold text-slate-900 dark:text-white">Xem trước nội dung báo giá</h3>
+                    <p className="mt-1 text-xs text-slate-500">Dữ liệu lấy từ snapshot báo giá đã lưu; xem trước chưa tạo liên kết và chưa gửi thông tin cho khách.</p>
+                  </div>
+                  <button type="button" onClick={() => { setActiveQuotationPreviewId(null); setQuotationPreview(null); setQuotationPreviewError(''); setReissueQuotationId(null); }} aria-label="Đóng xem trước báo giá"
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><X className="h-4 w-4" /></button>
+                </div>
+                {quotationPreviewLoading ? <div className="flex items-center gap-2 py-6 text-xs text-slate-500"><LoaderCircle className="h-4 w-4 animate-spin" />Đang tải snapshot báo giá…</div> : null}
+                {quotationPreviewError ? <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">{quotationPreviewError}</p> : null}
+                {!quotationPreviewLoading && !quotationPreviewError && quotationPreview && quotationPreview.id === activeQuotationPreviewId ? (
+                  <div className="mt-4 space-y-4">
+                    <div className="grid gap-3 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800/70 sm:grid-cols-2">
+                      <p><span className="text-slate-500">Báo giá:</span> <strong>{quotationPreview.quotationNumber} · v{quotationPreview.versionNumber}</strong></p>
+                      <p><span className="text-slate-500">Trạng thái:</span> <strong>{quotationStatusLabel(quotationPreview.status)}</strong></p>
+                      <p><span className="text-slate-500">Số dòng snapshot:</span> <strong>{quotationPreview.items.length}</strong></p>
+                      <p><span className="text-slate-500">Hiệu lực:</span> <strong>{quotationPreview.validityDays} ngày</strong></p>
+                    </div>
+                    {quotationPreview.items.length === 0 ? (
+                      <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300">Snapshot báo giá không có dòng hàng; hãy kiểm tra dữ liệu trước khi tạo liên kết duyệt.</p>
+                    ) : (
+                      <ol className="space-y-2">
+                        {quotationPreview.items.map((item) => (
+                          <li key={`${item.itemNumber}-${item.itemCode}`} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                            <div className="flex flex-col justify-between gap-2 sm:flex-row">
+                              <div className="min-w-0">
+                                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">{item.itemNumber}. {item.roomZoneName} · {item.itemCode}</p>
+                                <p className="mt-1 text-xs font-semibold text-slate-900 dark:text-white">{item.itemName}</p>
+                                {item.specifications ? <p className="mt-1 text-[11px] text-slate-500">{item.specifications}</p> : null}
+                              </div>
+                              <div className="shrink-0 text-left text-[11px] text-slate-600 dark:text-slate-300 sm:text-right">
+                                <p>{item.quantity} {item.unit} × {currency(item.clientUnitPrice)}</p>
+                                <p className="mt-1 font-semibold text-slate-900 dark:text-white">{currency(item.clientTotalPrice)}</p>
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    <dl className="grid gap-x-6 gap-y-2 border-t border-slate-200 pt-3 text-xs dark:border-slate-800 sm:grid-cols-2">
+                      <div className="flex justify-between gap-2"><dt className="text-slate-500">Tạm tính</dt><dd>{currency(quotationPreview.subtotal)}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-slate-500">Chiết khấu</dt><dd>{currency(quotationPreview.discountAmount)}</dd></div>
+                      <div className="flex justify-between gap-2"><dt className="text-slate-500">VAT ({quotationPreview.vatPercent}%)</dt><dd>{currency(quotationPreview.vatAmount)}</dd></div>
+                      <div className="flex justify-between gap-2 font-bold"><dt>Tổng thanh toán</dt><dd>{currency(quotationPreview.grandTotal)}</dd></div>
+                    </dl>
+                    <div className="rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-800/70">
+                      <p className="font-semibold text-slate-800 dark:text-slate-200">Điều khoản thanh toán</p>
+                      <p className="mt-1 whitespace-pre-wrap text-slate-600 dark:text-slate-300">{quotationPreview.paymentTerms}</p>
+                    </div>
+                    {permissions.requestCustomerApprovalAvailable && quotationPreview.status === 'draft' ? (
+                      <button type="button" onClick={() => void requestApproval('quotation', quotationPreview.id, `${quotationPreview.quotationNumber} v${quotationPreview.versionNumber}`)} disabled={savingAction !== null || quotationPreview.items.length === 0}
+                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                        {savingAction === `approval:${quotationPreview.id}` ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                        Tạo liên kết duyệt cho khách
+                      </button>
+                    ) : null}
+                    {permissions.requestCustomerApprovalAvailable && quotationPreview.items.length > 0 && (quotationPreview.status === 'sent_to_client' || quotationPreview.status === 'negotiating') ? (
+                      reissueQuotationId === quotationPreview.id ? (
+                        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+                          <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">Nếu đang có yêu cầu duyệt chờ phản hồi, yêu cầu cũ sẽ bị thay thế và link cũ mất hiệu lực.</p>
+                          <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-300">Link mới chỉ được tạo trong Bella; chưa gửi email. Bạn cần chia sẻ link mới thủ công cho đúng khách hàng.</p>
+                          <div className="mt-3 flex flex-wrap justify-end gap-2">
+                            <button type="button" onClick={() => setReissueQuotationId(null)} disabled={savingAction !== null}
+                              className="rounded-lg border border-slate-300 px-3 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200">Hủy</button>
+                            <button type="button" onClick={() => void requestApproval('quotation', quotationPreview.id, `${quotationPreview.quotationNumber} v${quotationPreview.versionNumber}`)} disabled={savingAction !== null}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50">
+                              {savingAction === `approval:${quotationPreview.id}` ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
+                              Xác nhận tạo link mới
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setReissueQuotationId(quotationPreview.id)} disabled={savingAction !== null}
+                          className="inline-flex items-center gap-2 rounded-lg border border-amber-400 px-4 py-2 text-xs font-semibold text-amber-800 disabled:opacity-50 dark:border-amber-700 dark:text-amber-300">
+                          <RefreshCw className="h-3.5 w-3.5" /> Tạo lại liên kết duyệt
+                        </button>
+                      )
+                    ) : null}
+                    {!permissions.requestCustomerApprovalAvailable && quotationPreview.status !== 'accepted' && quotationPreview.status !== 'rejected' ? (
+                      <p className="text-[11px] text-slate-500">Không có quyền tạo liên kết duyệt hoặc quyền chưa xác minh được.</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
             {contract ? (
               <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Chữ ký hợp đồng</h3>
@@ -548,7 +771,8 @@ export default function CommercialWorkflowModal({
             {approvalLink ? (
               <section role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
                 <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Liên kết khách hàng · {approvalLink.label}</p>
-                <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">Token chỉ được trả một lần. Chỉ gửi cho khách hàng được chỉ định qua kênh được duyệt; việc tạo liên kết chưa ghi nhận chấp thuận.</p>
+                <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">{approvalLink.subjectType === 'quotation' ? 'Link vừa được tạo trong Bella, chưa gửi email/SMS và chưa xác nhận khách đã nhận. Hãy sao chép để chia sẻ thủ công cho đúng khách hàng. Token chỉ được trả một lần; nếu mất link, hãy tạo link mới.' : 'Link vừa được tạo trong Bella, chưa gửi email và chưa ghi nhận khách hàng chấp thuận. Hãy sao chép để chia sẻ thủ công. Token chỉ được trả một lần.'}</p>
+                <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-300">Hạn hiệu lực: {approvalLink.expiresAt ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(approvalLink.expiresAt)) : 'Máy chủ chưa trả về; hãy xác minh trước khi chia sẻ.'}</p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <input aria-label="Liên kết chấp thuận khách hàng" readOnly value={approvalLink.url}
                     onFocus={(event) => event.currentTarget.select()}
