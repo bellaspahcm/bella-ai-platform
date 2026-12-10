@@ -19,7 +19,7 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     tenantId: ctx.tenantId,
     projectId,
   });
-  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend, productionRelease] = await Promise.all([
+  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend, productionRelease, contractSign] = await Promise.all([
     authorize(INTERIOR_PERMISSIONS.boqRead),
     authorize(INTERIOR_PERMISSIONS.financeRead),
     authorize(INTERIOR_PERMISSIONS.contractCreate),
@@ -27,11 +27,13 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     authorize(INTERIOR_PERMISSIONS.paymentRecord),
     authorize(INTERIOR_PERMISSIONS.contractAmend),
     authorize(INTERIOR_PERMISSIONS.productionRelease),
+    authorize(INTERIOR_PERMISSIONS.contractSign),
   ]);
   const allowed = (decision: typeof boqRead) => decision.status === 'ALLOW';
   return {
     createQuotationAvailable: allowed(boqRead) && allowed(financeRead) && allowed(contractCreate),
     requestCustomerApprovalAvailable: allowed(contractWrite),
+    staffSignContractAvailable: allowed(contractSign),
     createContractAvailable: allowed(contractCreate),
     recordPaymentAvailable: allowed(paymentRecord),
     createAddendumAvailable: allowed(contractAmend),
@@ -700,48 +702,66 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
-  // Handle action: staff-sign-contract — internal approval on behalf of customer
+  // Handle action: staff-sign-contract — record authorized internal customer-consent evidence.
   if (body.action === 'staff-sign-contract') {
-    const STAFF_SIGN_ROLES = new Set(['owner', 'admin', 'director', 'pm']);
-    const actorRole = typeof ctx.actor.role === 'string' ? ctx.actor.role.toLowerCase() : '';
-    if (!STAFF_SIGN_ROLES.has(actorRole)) {
-      return NextResponse.json({ success: false, error: 'INTERIOR_PERMISSION_DENIED' }, { status: 403 });
-    }
-    if (!validInteriorUuid(body.contractId)) {
-      return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_ID_INVALID' }, { status: 400 });
+    if (!validInteriorUuid(body.projectId) || !validInteriorUuid(body.contractId)) {
+      return NextResponse.json({ success: false, error: 'INTERIOR_PROJECT_OR_CONTRACT_ID_INVALID' }, { status: 400 });
     }
     if (typeof body.internalNotes !== 'string' || !body.internalNotes.trim()) {
       return NextResponse.json({ success: false, error: 'INTERIOR_STAFF_SIGN_NOTES_REQUIRED' }, { status: 400 });
     }
     const repository = new SupabaseInteriorRepository(ctx.supabase as unknown as SupabaseClient);
     try {
-      const existing = await repository.getContract(ctx.tenantId, body.contractId as string);
-      if (!existing) {
-        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_FOUND' }, { status: 404 });
-      }
-      if (existing.status !== 'draft' && existing.status !== 'in_review') {
-        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_SIGNABLE' }, { status: 409 });
-      }
-      const now = new Date().toISOString();
-      const actorName = typeof ctx.actor.full_name === 'string' && ctx.actor.full_name.trim()
-        ? ctx.actor.full_name.trim() : String(ctx.actor.id);
-      const noteEntry = `[Duyệt nội bộ ${now.slice(0, 10)} bởi ${actorName}]: ${(body.internalNotes as string).trim()}`;
-      const updated = {
-        ...existing,
-        status: 'signed' as const,
-        signedDate: now.slice(0, 10),
-        notes: existing.notes ? `${existing.notes}\n\n${noteEntry}` : noteEntry,
-        updatedAt: now,
-      };
-      await repository.saveContract(ctx.tenantId, updated);
-      return NextResponse.json({ success: true, data: { contractId: existing.id, status: 'signed' } }, {
+      const signoffId = await repository.recordInternalContractSignoff(
+        body.projectId,
+        body.contractId,
+        body.internalNotes.trim(),
+      );
+      return NextResponse.json({
+        success: true,
+        data: { contractId: body.contractId, signoffId, status: 'signed' },
+      }, {
         status: 200,
         headers: { 'Cache-Control': 'no-store, max-age=0' },
       });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '';
-      if (message.includes('AuthorizationViolation')) {
-        return NextResponse.json({ success: false, error: 'INTERIOR_PERMISSION_DENIED' }, { status: 403 });
+      if (message.includes('INTERIOR_PERMISSION_DENIED')
+        || message.includes('INTERIOR_CONTRACT_SIGN_PERMISSION_DENIED')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_PERMISSION_DENIED' }, { status: 403 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_SIGN_SEPARATION_OF_DUTIES_REQUIRED')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_SEPARATION_OF_DUTIES_REQUIRED' }, { status: 403 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_CREATOR_UNKNOWN')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_CREATOR_UNKNOWN' }, { status: 403 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_NOT_FOUND')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_FOUND' }, { status: 404 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_NOT_SIGNABLE')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_SIGNABLE' }, { status: 409 });
+      }
+      if (message.includes('INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED' }, { status: 409 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_PROJECT_MISMATCH')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_PROJECT_MISMATCH' }, { status: 409 });
+      }
+      if (message.includes('INTERIOR_QUOTATION_APPROVAL_EVIDENCE_MISMATCH')
+        || message.includes('INTERIOR_CONTRACT_APPROVAL_SUBJECT_STALE')
+        || message.includes('INTERIOR_CONTRACT_SIGNATURE_EVIDENCE_REQUIRED')
+        || message.includes('INTERIOR_CONTRACT_SIGNATURE_EVIDENCE_INVALID')
+        || message.includes('INTERIOR_CONTRACT_LINEAGE_MISMATCH')
+        || message.includes('INTERIOR_CONTRACT_DESIGN_LINEAGE_MISMATCH')
+        || message.includes('INTERIOR_CONTRACT_BASELINE_MUST_MATCH_ACCEPTED_QUOTATION')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_EVIDENCE_MISMATCH' }, { status: 409 });
+      }
+      if (message.includes('PGRST202') || message.includes('42883') || message.includes('interior_record_contract_internal_signoff')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_FEATURE_NOT_DEPLOYED' }, { status: 503 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_SIGN_INPUT_INVALID')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_INPUT_INVALID' }, { status: 400 });
       }
       return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_FAILED' }, { status: 503 });
     }

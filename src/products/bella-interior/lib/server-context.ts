@@ -293,6 +293,7 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
         case 'release-to-workshop': return INTERIOR_PERMISSIONS.productionRelease;
         case 'record-payment': return INTERIOR_PERMISSIONS.paymentRecord;
         case 'create-addendum': return INTERIOR_PERMISSIONS.contractAmend;
+        case 'staff-sign-contract': return INTERIOR_PERMISSIONS.contractSign;
         default: return null;
       }
     }

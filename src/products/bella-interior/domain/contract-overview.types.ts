@@ -205,6 +205,7 @@ export interface ContractOverviewResponse {
   workflowCommands?: {
     createQuotationAvailable: boolean;
     requestCustomerApprovalAvailable: boolean;
+    staffSignContractAvailable: boolean;
     createContractAvailable: boolean;
     recordPaymentAvailable: boolean;
     createAddendumAvailable: boolean;

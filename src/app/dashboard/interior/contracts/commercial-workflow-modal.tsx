@@ -196,6 +196,19 @@ function errorMessage(code: unknown): string {
   if (typeof code !== 'string') return 'Không thể hoàn tất thao tác. Dữ liệu chưa được thay đổi nếu máy chủ từ chối yêu cầu.';
   const messages: Record<string, string> = {
     INTERIOR_PERMISSION_DENIED: 'Tài khoản hiện tại không có quyền thực hiện thao tác này trong dự án.',
+    INTERIOR_CONTRACT_SIGN_PERMISSION_DENIED: 'Bạn chưa được cấp quyền ký hợp đồng trong dự án này. Hãy nhờ Owner/Admin cấp quyền hoặc kiểm tra phạm vi dự án.',
+    INTERIOR_CONTRACT_SIGN_SEPARATION_OF_DUTIES_REQUIRED: 'Người tạo hợp đồng không thể tự duyệt. Hãy chuyển cho Owner/Admin hoặc một người duyệt khác.',
+    INTERIOR_CONTRACT_CREATOR_UNKNOWN: 'Hợp đồng cũ chưa lưu người tạo. Owner/Admin có thể xử lý; vai trò khác cần bổ sung lịch sử người tạo trước khi duyệt.',
+    INTERIOR_CONTRACT_NOT_FOUND: 'Không tìm thấy hợp đồng trong đúng dự án hiện tại.',
+    INTERIOR_CONTRACT_NOT_SIGNABLE: 'Hợp đồng không còn ở trạng thái chờ ký. Hãy tải lại dữ liệu.',
+    INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED: 'Báo giá chưa có xác nhận của khách hàng cho đúng phiên bản. Hoàn tất bước khách chấp thuận trước khi ký hợp đồng.',
+    INTERIOR_CONTRACT_SIGN_EVIDENCE_MISMATCH: 'Báo giá, phiên bản hoặc căn cứ xác nhận không còn khớp. Tải lại dự án và kiểm tra hồ sơ trước khi duyệt.',
+    INTERIOR_CONTRACT_PROJECT_MISMATCH: 'Hợp đồng không thuộc dự án đang chọn. Tải lại trang và mở đúng dự án trước khi thử lại.',
+    INTERIOR_CONTRACT_SIGN_FEATURE_NOT_DEPLOYED: 'Tính năng này chưa được triển khai trên máy chủ. Cần cập nhật ứng dụng và migration trước khi thử lại.',
+    INTERIOR_CONTRACT_SIGN_INPUT_INVALID: 'Căn cứ xác nhận không hợp lệ hoặc vượt quá 1.000 ký tự.',
+    INTERIOR_STAFF_SIGN_NOTES_REQUIRED: 'Hãy ghi rõ khách hàng đã đồng ý qua kênh nào, thời điểm và người xác nhận.',
+    INTERIOR_PROJECT_OR_CONTRACT_ID_INVALID: 'Mã dự án hoặc hợp đồng không hợp lệ. Tải lại hồ sơ rồi thử lại.',
+    INTERIOR_CONTRACT_SIGN_FAILED: 'Không ghi nhận được xác nhận nội bộ. Tải lại hồ sơ và thử lại.',
     INTERIOR_AUTHORIZATION_UNAVAILABLE: 'Không xác minh được quyền hiện tại; yêu cầu đã bị từ chối an toàn.',
     INTERIOR_QUOTATION_REQUIRES_APPROVED_BOQ: 'Báo giá chỉ được tạo từ BOQ đã duyệt hoặc đã khóa theo hợp đồng.',
     INTERIOR_QUOTATION_ALREADY_EXISTS_FOR_BOQ: 'BOQ này đã có báo giá. Hãy dùng phiên bản báo giá hiện có.',
@@ -470,7 +483,7 @@ export default function CommercialWorkflowModal({
         contractId: contract.id,
         internalNotes: staffSignNotes.trim(),
       });
-      toast.success('Đã ghi nhận ký kết thay mặt khách hàng. Hợp đồng chuyển sang trạng thái Đã ký.');
+      toast.success('Đã lưu căn cứ khách đồng ý; link ký khách đang chờ (nếu có) đã bị thu hồi. Hợp đồng chuyển sang Đã ký.');
       setShowStaffSignPanel(false);
       setStaffSignNotes('');
       onClose();
@@ -692,7 +705,7 @@ export default function CommercialWorkflowModal({
             {contract ? (
               <section className="rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Chữ ký hợp đồng</h3>
-                <p className="mt-1 text-xs text-slate-500">Hợp đồng chỉ chuyển sang đã ký sau khi khách hàng gửi quyết định kèm chứng từ chữ ký thật.</p>
+                <p className="mt-1 text-xs text-slate-500">Khách có thể ký qua liên kết kèm chữ ký thật, hoặc người có quyền có thể ghi nhận căn cứ khách đã đồng ý qua kênh khác.</p>
 
                 {/* Option 1: Gửi link cho khách ký */}
                 {contractCanRequestApproval && permissions.requestCustomerApprovalAvailable ? (
@@ -746,12 +759,12 @@ export default function CommercialWorkflowModal({
                         disabled={savingAction !== null}
                         className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300">
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Duyệt thay mặt khách (Option 2)
+                        Ghi nhận khách hàng đã đồng ý (Option 2)
                       </button>
                     ) : (
                       <div className="rounded-lg border border-slate-300 p-3 dark:border-slate-700">
-                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Xác nhận ký kết — duyệt nội bộ thay mặt khách hàng</p>
-                        <p className="mt-1 text-[11px] text-slate-500">Dùng khi khách hàng đã xác nhận bằng lời nói, email hoặc kênh khác. Ghi rõ cơ sở xác nhận bên dưới. Hành động này sẽ chuyển hợp đồng sang trạng thái Đã ký và được ghi lại vào audit log.</p>
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Ghi nhận xác nhận của khách — người có quyền thực hiện nội bộ</p>
+                        <p className="mt-1 text-[11px] text-slate-500">Chỉ dùng khi khách đã đồng ý qua lời nói, email hoặc kênh khác. Ghi rõ kênh, thời điểm và người xác nhận. Hệ thống lưu căn cứ vào audit; không tạo chữ ký số hoặc tệp chữ ký thay khách. Link ký hợp đồng đang chờ (nếu có) sẽ bị thu hồi. Hợp đồng sẽ chuyển sang Đã ký.</p>
                         <label className="mt-3 block text-xs font-medium text-slate-700 dark:text-slate-300">
                           Cơ sở xác nhận <span className="text-rose-500">*</span>
                           <textarea
@@ -759,7 +772,7 @@ export default function CommercialWorkflowModal({
                             onChange={(event) => setStaffSignNotes(event.target.value)}
                             maxLength={1000}
                             rows={3}
-                            placeholder="Ví dụ: Khách hàng Nguyễn Văn A xác nhận qua điện thoại ngày 24/11/2026, lúc 10:30. Đã lưu ghi âm #REC-001."
+                            placeholder="Ví dụ: Khách hàng [tên đại diện] xác nhận qua [điện thoại/email] ngày [ngày], người tiếp nhận [tên], tham chiếu [mã chứng từ nếu có]."
                             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                           />
                         </label>
@@ -772,7 +785,7 @@ export default function CommercialWorkflowModal({
                             disabled={savingAction !== null || !staffSignNotes.trim()}
                             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-slate-200 dark:text-slate-900">
                             {savingAction === 'staff-sign' ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
-                            Xác nhận ký — Duyệt nội bộ
+                            Ghi nhận khách đồng ý
                           </button>
                         </div>
                       </div>
