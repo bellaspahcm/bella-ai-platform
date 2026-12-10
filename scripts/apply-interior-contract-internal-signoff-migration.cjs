@@ -10,7 +10,8 @@ const { normalizeMigrationSql, normalizeRecordedMigrationStatements } = require(
 
 const EXPECTED_VERSION = '20261210130000';
 const EXPECTED_NAME = 'interior_internal_contract_signoff';
-const EXPECTED_SHA256 = '3C0C33F47E273D84B02F8A5DAE1DF66C71849AFA85B8FF3CAF3A0A92D21E3C1D';
+// Pin the canonical LF bytes so Windows CRLF checkouts and Linux CI verify the same reviewed SQL.
+const EXPECTED_SHA256 = '12EAC2B8BF02AAD3AE7D879AE9E776AE39816E3B53EB23D774BC7C49192C6416';
 const MIGRATION_PATH = join(process.cwd(), 'supabase', 'migrations', EXPECTED_VERSION + '_' + EXPECTED_NAME + '.sql');
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
@@ -303,7 +304,8 @@ async function main() {
   assertRunnerContext();
   executionStage = 'migration-integrity';
   const bytes = readFileSync(MIGRATION_PATH);
-  if (createHash('sha256').update(bytes).digest('hex').toUpperCase() !== EXPECTED_SHA256) {
+  const canonicalSql = bytes.toString('utf8').replace(/\r\n/g, '\n');
+  if (createHash('sha256').update(canonicalSql).digest('hex').toUpperCase() !== EXPECTED_SHA256) {
     throw new Error('Interior sign-off migration content does not match the reviewed SHA-256.');
   }
   const migrationText = bytes.toString('utf8');
