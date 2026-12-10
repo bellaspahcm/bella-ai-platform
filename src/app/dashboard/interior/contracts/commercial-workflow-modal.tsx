@@ -352,15 +352,17 @@ export default function CommercialWorkflowModal({
     void loadCommercialRecords();
   }, [loadCommercialRecords]);
 
-  const approvalLinkMatchesOpenSubject = approvalLink?.subjectType === 'quotation'
-    ? approvalLink.subjectId === activeQuotationPreviewId
-    : approvalLink?.subjectType === 'contract' && approvalLink.subjectId === contract?.id;
+  const visibleApprovalLink = approvalLink && (
+    (approvalLink.subjectType === 'quotation' && approvalLink.subjectId === activeQuotationPreviewId)
+    || (approvalLink.subjectType === 'contract' && approvalLink.subjectId === contract?.id)
+  ) ? approvalLink : null;
+  const approvalLinkMatchesOpenSubject = visibleApprovalLink !== null;
 
   useEffect(() => {
-    if (approvalLinkMatchesOpenSubject) {
+    if (visibleApprovalLink) {
       approvalLinkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
-  }, [approvalLink, approvalLinkMatchesOpenSubject, loading]);
+  }, [visibleApprovalLink, loading]);
 
   const availableBoqs = useMemo(() => boqs.filter((boq) =>
     (boq.status === 'approved' || boq.status === 'locked_for_contract')
@@ -784,20 +786,20 @@ export default function CommercialWorkflowModal({
               </section>
             ) : null}
 
-            {approvalLinkMatchesOpenSubject ? (
+            {visibleApprovalLink ? (
               <section ref={approvalLinkRef} role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
-                <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Liên kết khách hàng · {approvalLink.label}</p>
-                <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">{approvalLink.subjectType === 'quotation' ? 'Link vừa được tạo trong Bella, chưa gửi email/SMS và chưa xác nhận khách đã nhận. Hãy sao chép để chia sẻ thủ công cho đúng khách hàng. Token chỉ được trả một lần; nếu mất link, hãy tạo link mới.' : 'Link vừa được tạo trong Bella, chưa gửi email và chưa ghi nhận khách hàng chấp thuận. Hãy sao chép để chia sẻ thủ công. Token chỉ được trả một lần.'}</p>
-                <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-300">Hạn hiệu lực: {approvalLink.expiresAt ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(approvalLink.expiresAt)) : 'Máy chủ chưa trả về; hãy xác minh trước khi chia sẻ.'}</p>
+                <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Liên kết khách hàng · {visibleApprovalLink.label}</p>
+                <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">{visibleApprovalLink.subjectType === 'quotation' ? 'Link vừa được tạo trong Bella, chưa gửi email/SMS và chưa xác nhận khách đã nhận. Hãy sao chép để chia sẻ thủ công cho đúng khách hàng. Token chỉ được trả một lần; nếu mất link, hãy tạo link mới.' : 'Link vừa được tạo trong Bella, chưa gửi email và chưa ghi nhận khách hàng chấp thuận. Hãy sao chép để chia sẻ thủ công. Token chỉ được trả một lần.'}</p>
+                <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-300">Hạn hiệu lực: {visibleApprovalLink.expiresAt ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(visibleApprovalLink.expiresAt)) : 'Máy chủ chưa trả về; hãy xác minh trước khi chia sẻ.'}</p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <input aria-label="Liên kết chấp thuận khách hàng" readOnly value={approvalLink.url}
+                  <input aria-label="Liên kết chấp thuận khách hàng" readOnly value={visibleApprovalLink.url}
                     onFocus={(event) => event.currentTarget.select()}
                     className="min-w-0 flex-1 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-[11px] text-slate-700 dark:border-emerald-900 dark:bg-slate-900 dark:text-slate-200" />
                   <button type="button" onClick={() => void copyApprovalLink()}
                     className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-[11px] font-semibold text-white">
                     <Copy className="h-3.5 w-3.5" /> Sao chép
                   </button>
-                  <a href={approvalLink.url} target="_blank" rel="noreferrer"
+                  <a href={visibleApprovalLink.url} target="_blank" rel="noreferrer"
                     className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 px-3 py-2 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:text-emerald-300">
                     <ExternalLink className="h-3.5 w-3.5" /> Mở trang khách
                   </a>
