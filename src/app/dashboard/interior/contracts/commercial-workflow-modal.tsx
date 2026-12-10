@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle2, Copy, Eye, ExternalLink, LoaderCircle, RefreshCw, Send, X } from 'lucide-react';
 
@@ -57,6 +57,7 @@ interface ApprovalLink {
   url: string;
   label: string;
   subjectType: 'quotation' | 'contract';
+  subjectId: string;
   expiresAt: string | null;
 }
 interface ApprovalSummary {
@@ -256,9 +257,11 @@ export default function CommercialWorkflowModal({
   const [selectedBoqId, setSelectedBoqId] = useState(initialBoqId ?? '');
   const [loading, setLoading] = useState(true);
   const [savingAction, setSavingAction] = useState<string | null>(null);
+  const approvalRequestPending = savingAction?.startsWith('approval:') === true;
   const [loadError, setLoadError] = useState('');
   const [contractApprovalCheck, setContractApprovalCheck] = useState<ContractApprovalCheck>(contract ? 'checking' : 'not_applicable');
   const [approvalLink, setApprovalLink] = useState<ApprovalLink | null>(null);
+  const approvalLinkRef = useRef<HTMLElement | null>(null);
   const [activeQuotationPreviewId, setActiveQuotationPreviewId] = useState<string | null>(null);
   const [quotationPreview, setQuotationPreview] = useState<QuotationClientPreview | null>(null);
   const [quotationPreviewLoading, setQuotationPreviewLoading] = useState(false);
@@ -268,26 +271,29 @@ export default function CommercialWorkflowModal({
   const [staffSignNotes, setStaffSignNotes] = useState('');
   const [showStaffSignPanel, setShowStaffSignPanel] = useState(false);
 
-  const loadCommercialRecords = useCallback(async () => {
-    setLoading(true);
+  const contractId = contract?.id ?? null;
+
+  const loadCommercialRecords = useCallback(async (options?: { preserveView?: boolean }) => {
+    const preserveView = options?.preserveView === true;
+    if (!preserveView) setLoading(true);
     setLoadError('');
-    setContractApprovalCheck(contract ? 'checking' : 'not_applicable');
+    setContractApprovalCheck(contractId ? 'checking' : 'not_applicable');
     const results = await Promise.all([
-      contract ? Promise.resolve(null)
+      contractId ? Promise.resolve(null)
         : fetch(`/api/interior/boq?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' }).catch(() => null),
-      contract ? Promise.resolve(null)
+      contractId ? Promise.resolve(null)
         : fetch(`/api/interior/quotations?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' }).catch(() => null),
-      contract
-        ? fetch(`/api/interior/customer-approvals?subjectId=${encodeURIComponent(contract.id)}`, { cache: 'no-store' }).catch(() => null)
+      contractId
+        ? fetch(`/api/interior/customer-approvals?subjectId=${encodeURIComponent(contractId)}`, { cache: 'no-store' }).catch(() => null)
         : Promise.resolve(null),
     ]);
     const [boqResponse, quotationResponse, approvalsResponse] = results;
-    if (!contract && (!boqResponse || !quotationResponse)) {
+    if (!contractId && (!boqResponse || !quotationResponse)) {
       setLoadError('Không kết nối được tới dữ liệu thương mại của dự án.');
       setBoqs([]);
       setQuotations([]);
       setContractApprovalCheck('not_applicable');
-      setLoading(false);
+      if (!preserveView) setLoading(false);
       return;
     }
     const [boqBody, quotationBody, approvalsBody] = await Promise.all([
@@ -301,23 +307,23 @@ export default function CommercialWorkflowModal({
       ? quotationBody.data as unknown[] : null;
 
     let nextLoadError = '';
-    if (!contract && (!boqResponse?.ok || !isRecord(boqBody) || boqBody.success !== true || !boqRows)) {
+    if (!contractId && (!boqResponse?.ok || !isRecord(boqBody) || boqBody.success !== true || !boqRows)) {
       setBoqs([]);
       nextLoadError = errorMessage(isRecord(boqBody) ? boqBody.error : null);
-    } else if (!contract && boqRows) {
+    } else if (!contractId && boqRows) {
       const parsedBoqs = boqRows.map((item: unknown) => parseBoq(item)).filter((item): item is BoqOption => item !== null);
       setBoqs(parsedBoqs);
       setSelectedBoqId((current) => parsedBoqs.some((boq) => boq.id === current) ? current : '');
     }
 
-    if (!contract && (!quotationResponse?.ok || !isRecord(quotationBody) || quotationBody.success !== true || !quotationRows)) {
+    if (!contractId && (!quotationResponse?.ok || !isRecord(quotationBody) || quotationBody.success !== true || !quotationRows)) {
       setQuotations([]);
       if (!nextLoadError) nextLoadError = errorMessage(isRecord(quotationBody) ? quotationBody.error : null);
-    } else if (!contract && quotationRows) {
+    } else if (!contractId && quotationRows) {
       setQuotations(quotationRows.map((item: unknown) => parseQuotation(item)).filter((item): item is QuotationOption => item !== null));
     }
 
-    if (!contract) {
+    if (!contractId) {
       setContractApprovalCheck('not_applicable');
     } else if (approvalsResponse?.ok && isRecord(approvalsBody) && approvalsBody.success === true
       && Array.isArray(approvalsBody.data)) {
@@ -339,12 +345,22 @@ export default function CommercialWorkflowModal({
       nextLoadError = 'Không thể xác minh yêu cầu chấp thuận đang chờ; thao tác tạo liên kết ký đã bị khóa.';
     }
     setLoadError(nextLoadError);
-    setLoading(false);
-  }, [contract, projectId]);
+    if (!preserveView) setLoading(false);
+  }, [contractId, projectId]);
 
   useEffect(() => {
     void loadCommercialRecords();
   }, [loadCommercialRecords]);
+
+  const approvalLinkMatchesOpenSubject = approvalLink?.subjectType === 'quotation'
+    ? approvalLink.subjectId === activeQuotationPreviewId
+    : approvalLink?.subjectType === 'contract' && approvalLink.subjectId === contract?.id;
+
+  useEffect(() => {
+    if (approvalLinkMatchesOpenSubject) {
+      approvalLinkRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [approvalLink, approvalLinkMatchesOpenSubject, loading]);
 
   const availableBoqs = useMemo(() => boqs.filter((boq) =>
     (boq.status === 'approved' || boq.status === 'locked_for_contract')
@@ -413,7 +429,7 @@ export default function CommercialWorkflowModal({
       const expiresAt = typeof result.expiresAt === 'string' && Number.isFinite(Date.parse(result.expiresAt))
         ? result.expiresAt
         : null;
-      setApprovalLink({ url, label, subjectType, expiresAt });
+      setApprovalLink({ url, label, subjectType, subjectId, expiresAt });
       setReissueQuotationId(null);
       if (subjectType === 'quotation') {
         setQuotationPreview((current) => current?.id === subjectId
@@ -429,8 +445,8 @@ export default function CommercialWorkflowModal({
       toast.success(subjectType === 'quotation'
         ? 'Đã tạo link duyệt báo giá. Chưa gửi email; hãy sao chép và chia sẻ thủ công.'
         : 'Đã tạo link ký hợp đồng để chia sẻ thủ công. Chưa ghi nhận khách hàng chấp thuận.');
-      await loadCommercialRecords();
-      await onChanged();
+      void loadCommercialRecords({ preserveView: true });
+      void onChanged();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : errorMessage(null));
     } finally {
@@ -503,12 +519,12 @@ export default function CommercialWorkflowModal({
             <p className="mt-1 text-xs text-slate-500">Dữ liệu và giá trị lấy từ BOQ, báo giá và hợp đồng đã lưu.</p>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void loadCommercialRecords()} disabled={loading || savingAction !== null}
+            <button type="button" onClick={() => void loadCommercialRecords({ preserveView: approvalLinkMatchesOpenSubject === true })} disabled={loading || savingAction !== null}
               aria-label="Tải lại dữ liệu thương mại" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800">
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button type="button" onClick={onClose} aria-label="Đóng"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <button type="button" onClick={onClose} aria-label="Đóng" disabled={approvalRequestPending}
+              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-800">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -768,8 +784,8 @@ export default function CommercialWorkflowModal({
               </section>
             ) : null}
 
-            {approvalLink ? (
-              <section role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+            {approvalLinkMatchesOpenSubject ? (
+              <section ref={approvalLinkRef} role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
                 <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Liên kết khách hàng · {approvalLink.label}</p>
                 <p className="mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">{approvalLink.subjectType === 'quotation' ? 'Link vừa được tạo trong Bella, chưa gửi email/SMS và chưa xác nhận khách đã nhận. Hãy sao chép để chia sẻ thủ công cho đúng khách hàng. Token chỉ được trả một lần; nếu mất link, hãy tạo link mới.' : 'Link vừa được tạo trong Bella, chưa gửi email và chưa ghi nhận khách hàng chấp thuận. Hãy sao chép để chia sẻ thủ công. Token chỉ được trả một lần.'}</p>
                 <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-300">Hạn hiệu lực: {approvalLink.expiresAt ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(approvalLink.expiresAt)) : 'Máy chủ chưa trả về; hãy xác minh trước khi chia sẻ.'}</p>
@@ -791,7 +807,7 @@ export default function CommercialWorkflowModal({
           </div>
         )}
         <div className="mt-5 flex justify-end border-t border-slate-200 pt-4 dark:border-slate-800">
-          <button type="button" onClick={onClose} className="rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">Đóng</button>
+          <button type="button" onClick={onClose} disabled={approvalRequestPending} className="rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-800 dark:text-slate-200">Đóng</button>
         </div>
       </section>
     </div>

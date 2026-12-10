@@ -107,30 +107,39 @@ export default function InteriorContractsPage() {
   }, []);
 
   // Fetch contract data for the selected project
-  const loadData = useCallback(async (projectId: string) => {
+  const loadData = useCallback(async (projectId: string, options?: { preserveView?: boolean }) => {
+    const preserveView = options?.preserveView === true;
     try {
-      setLoading(true);
-      setFetchError(null);
+      if (!preserveView) {
+        setLoading(true);
+        setFetchError(null);
+      }
       const res = await fetch(`/api/interior/contracts?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
       if (!res.ok) {
-        setFetchError(`HTTP ${res.status}`);
-        setData(null);
+        if (!preserveView) {
+          setFetchError(`HTTP ${res.status}`);
+          setData(null);
+        }
         return;
       }
       const json = await res.json();
       if (json.success && json.data?.overview) {
         setData(json.data.overview);
-      } else {
+      } else if (!preserveView) {
         setData(null);
         setFetchError('Không thể tải dữ liệu hợp đồng');
       }
     } catch (err) {
       console.error('Failed to load contract overview', err);
-      setFetchError('Lỗi kết nối máy chủ');
-      setData(null);
+      if (!preserveView) {
+        setFetchError('Lỗi kết nối máy chủ');
+        setData(null);
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!preserveView) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -599,7 +608,7 @@ export default function InteriorContractsPage() {
               staffSignContractAvailable: data?.workflowCommands?.requestCustomerApprovalAvailable === true,
             }}
             onClose={() => setShowNewContractModal(false)}
-            onChanged={() => loadData(selectedProjectId)}
+            onChanged={() => loadData(selectedProjectId, { preserveView: true })}
           />
         )}
       </div>
@@ -654,7 +663,7 @@ export default function InteriorContractsPage() {
               quotationVersionNumber: data.commercialWorkflow.quotationVersionNumber,
             }}
             onClose={() => setShowNewContractModal(false)}
-            onChanged={() => loadData(selectedProjectId)}
+            onChanged={() => loadData(selectedProjectId, { preserveView: true })}
           />
         ) : null}
       </div>
@@ -1951,7 +1960,7 @@ export default function InteriorContractsPage() {
             quotationVersionNumber: data.commercialWorkflow.quotationVersionNumber,
           } : undefined}
           onClose={() => setShowNewContractModal(false)}
-          onChanged={() => loadData(selectedProjectId)}
+          onChanged={() => loadData(selectedProjectId, { preserveView: true })}
         />
       )}
       {showAddendumModal && selectedProjectId && data.commercialWorkflow && (
