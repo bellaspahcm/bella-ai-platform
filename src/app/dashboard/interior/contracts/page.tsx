@@ -285,7 +285,10 @@ export default function InteriorContractsPage() {
   };
 
   const canOpenCommercialWorkflow = (commands?: ContractOverviewResponse['workflowCommands']) => Boolean(
-    commands?.createQuotationAvailable || commands?.requestCustomerApprovalAvailable || commands?.createContractAvailable,
+    commands?.createQuotationAvailable
+      || commands?.requestCustomerApprovalAvailable
+      || commands?.createContractAvailable
+      || commands?.staffSignContractAvailable,
   );
 
   const handleOpenWorkshopRelease = () => {
@@ -605,7 +608,7 @@ export default function InteriorContractsPage() {
               createQuotationAvailable: data?.workflowCommands?.createQuotationAvailable === true,
               requestCustomerApprovalAvailable: data?.workflowCommands?.requestCustomerApprovalAvailable === true,
               createContractAvailable: data?.workflowCommands?.createContractAvailable === true,
-              staffSignContractAvailable: data?.workflowCommands?.requestCustomerApprovalAvailable === true,
+              staffSignContractAvailable: data?.workflowCommands?.staffSignContractAvailable === true,
             }}
             onClose={() => setShowNewContractModal(false)}
             onChanged={() => loadData(selectedProjectId, { preserveView: true })}
@@ -640,10 +643,10 @@ export default function InteriorContractsPage() {
             </dl>
           ) : <p className="mt-3 text-sm text-rose-600">Không tải được thông tin hợp đồng.</p>}
           <p className="mt-5 text-xs text-slate-500">Khoản tiền và tiến độ thu chỉ hiển thị cho người có quyền Finance Read.</p>
-          {data.workflowCommands?.requestCustomerApprovalAvailable && data.commercialWorkflow ? (
+          {(data.workflowCommands?.requestCustomerApprovalAvailable || data.workflowCommands?.staffSignContractAvailable) && data.commercialWorkflow ? (
             <button type="button" onClick={() => setShowNewContractModal(true)}
               className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white">
-              Gửi hợp đồng cho khách hàng chấp thuận
+              Xử lý chấp thuận và ký hợp đồng
             </button>
           ) : null}
         </section>
@@ -654,7 +657,7 @@ export default function InteriorContractsPage() {
               createQuotationAvailable: false,
               requestCustomerApprovalAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
               createContractAvailable: false,
-              staffSignContractAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
+              staffSignContractAvailable: data.workflowCommands?.staffSignContractAvailable === true,
             }}
             contract={{
               id: data.commercialWorkflow.contractId,
@@ -1951,7 +1954,7 @@ export default function InteriorContractsPage() {
             createQuotationAvailable: data.workflowCommands?.createQuotationAvailable === true,
             requestCustomerApprovalAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
             createContractAvailable: data.workflowCommands?.createContractAvailable === true,
-            staffSignContractAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
+            staffSignContractAvailable: data.workflowCommands?.staffSignContractAvailable === true,
           }}
           contract={data.commercialWorkflow ? {
             id: data.commercialWorkflow.contractId,

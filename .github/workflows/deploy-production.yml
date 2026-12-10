@@ -154,6 +154,10 @@ jobs:
         run: node scripts/apply-interior-quotation-client-preview-migration.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior contract sign-off migration
+        run: node scripts/apply-interior-contract-internal-signoff-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Verify Production migration ledger
         run: npm run db:migration:check
         env:

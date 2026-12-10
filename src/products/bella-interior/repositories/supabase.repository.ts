@@ -69,7 +69,7 @@ import type {
   ForkBOQRevisionInput,
 } from '../domain/commercial-costing/boq-version-diff.types';
 import { ensureUuid, isUuid } from '../lib/uuid-helper';
-import { interiorRbacRpcClient, isInteriorRbacRecord } from '../lib/rbac-api';
+import { interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '../lib/rbac-api';
 import { readManufacturingInteriorOrders } from '../lib/manufacturing-order-readback';
 import type { InteriorProductionOrderSummary } from '../domain/interior-query.types';
 
@@ -1935,6 +1935,23 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
     if (error || data !== contract.id) {
       throw new Error(`[InteriorRepo] atomic contract creation failed: ${error?.message ?? 'unexpected result'}`);
     }
+  }
+
+  async recordInternalContractSignoff(projectId: string, contractId: string, confirmationBasis: string): Promise<string> {
+    if (!validInteriorUuid(projectId) || !validInteriorUuid(contractId) || !confirmationBasis.trim() || confirmationBasis.length > 1000) {
+      throw new Error('INTERIOR_CONTRACT_SIGN_INPUT_INVALID');
+    }
+    const { data, error } = await interiorRbacRpcClient(this.supabase).rpc(
+      'interior_record_contract_internal_signoff',
+      {
+        p_project_id: projectId,
+        p_contract_id: contractId,
+        p_confirmation_basis: confirmationBasis.trim(),
+      },
+    );
+    if (error) throw new Error([error.code, error.message].filter(Boolean).join(': '));
+    if (!validInteriorUuid(data)) throw new Error('INTERIOR_CONTRACT_SIGN_RPC_INVALID_RESPONSE');
+    return data;
   }
 
   async saveContract(tenantId: string, contract: InteriorContract): Promise<void> {
