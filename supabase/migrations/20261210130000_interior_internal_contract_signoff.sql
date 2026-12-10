@@ -115,7 +115,7 @@ $old$;
 $new$;
   v_matches INTEGER;
 BEGIN
-  v_definition := pg_get_functiondef('public.interior_validate_commercial_transition()'::REGPROCEDURE);
+  v_definition := replace(pg_get_functiondef('public.guard_interior_commercial_customer_evidence()'::REGPROCEDURE), E'\r\n', E'\n');
   v_matches := (length(v_definition) - length(replace(v_definition, v_old_block, ''))) / length(v_old_block);
   IF v_matches <> 1 THEN
     RAISE EXCEPTION 'INTERIOR_CONTRACT_SIGNOFF_GUARD_DEFINITION_DRIFT';

@@ -10,7 +10,7 @@ const { normalizeMigrationSql, normalizeRecordedMigrationStatements } = require(
 
 const EXPECTED_VERSION = '20261210130000';
 const EXPECTED_NAME = 'interior_internal_contract_signoff';
-const EXPECTED_SHA256 = '1C55FCD103CA17DDF719FE3DE56FC50E453C27F1AB634227D6417B83F1A628C3';
+const EXPECTED_SHA256 = '3C0C33F47E273D84B02F8A5DAE1DF66C71849AFA85B8FF3CAF3A0A92D21E3C1D';
 const MIGRATION_PATH = join(process.cwd(), 'supabase', 'migrations', EXPECTED_VERSION + '_' + EXPECTED_NAME + '.sql');
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
@@ -163,7 +163,7 @@ async function verifyProductionContractSignoff(client) {
       ) AS signoff_transition_enabled,
       EXISTS (
         SELECT 1 FROM pg_catalog.pg_proc p
-        WHERE p.oid = to_regprocedure('public.interior_validate_commercial_transition()')
+        WHERE p.oid = to_regprocedure('public.guard_interior_commercial_customer_evidence()')
           AND position('interior_contract_internal_signoffs' IN p.prosrc) > 0
           AND position('INTERIOR_CONTRACT_SIGNATURE_EVIDENCE_REQUIRED' IN p.prosrc) > 0
       ) AS commercial_guard_preserves_evidence

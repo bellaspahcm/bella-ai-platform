@@ -63,8 +63,9 @@ describe('Interior contract workflow availability API', () => {
       recordPaymentAvailable: true,
       createAddendumAvailable: false,
       releaseProductionAvailable: true,
+      staffSignContractAvailable: true,
     });
-    expect(mockAuthorize).toHaveBeenCalledTimes(7);
+    expect(mockAuthorize).toHaveBeenCalledTimes(8);
     expect(mockAuthorize.mock.calls.every(([input]) => input.projectId === PROJECT_ID && input.tenantId === TENANT_ID)).toBe(true);
   });
 

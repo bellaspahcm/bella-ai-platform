@@ -201,7 +201,7 @@ function errorMessage(code: unknown): string {
     INTERIOR_CONTRACT_CREATOR_UNKNOWN: 'Hợp đồng cũ chưa lưu người tạo. Owner/Admin có thể xử lý; vai trò khác cần bổ sung lịch sử người tạo trước khi duyệt.',
     INTERIOR_CONTRACT_NOT_FOUND: 'Không tìm thấy hợp đồng trong đúng dự án hiện tại.',
     INTERIOR_CONTRACT_NOT_SIGNABLE: 'Hợp đồng không còn ở trạng thái chờ ký. Hãy tải lại dữ liệu.',
-    INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED: 'Báo giá chưa có xác nhận của khách hàng cho đúng phiên bản. Hoàn tất bước khách chấp thuận trước khi ký hợp đồng.',
+    INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED: 'Chưa có bằng chứng khách hàng chấp thuận đúng phiên bản báo giá. Hoàn tất xác nhận của khách trước khi ký hợp đồng.',
     INTERIOR_CONTRACT_SIGN_EVIDENCE_MISMATCH: 'Báo giá, phiên bản hoặc căn cứ xác nhận không còn khớp. Tải lại dự án và kiểm tra hồ sơ trước khi duyệt.',
     INTERIOR_CONTRACT_PROJECT_MISMATCH: 'Hợp đồng không thuộc dự án đang chọn. Tải lại trang và mở đúng dự án trước khi thử lại.',
     INTERIOR_CONTRACT_SIGN_FEATURE_NOT_DEPLOYED: 'Tính năng này chưa được triển khai trên máy chủ. Cần cập nhật ứng dụng và migration trước khi thử lại.',
@@ -219,7 +219,6 @@ function errorMessage(code: unknown): string {
     INTERIOR_APPROVAL_SUBJECT_NOT_READY: 'Báo giá/hợp đồng hiện không ở trạng thái có thể gửi khách hàng.',
     INTERIOR_APPROVAL_SUBJECT_VERSION_MISMATCH: 'Phiên bản nguồn đã thay đổi; hãy tải lại dữ liệu trước khi tiếp tục.',
     INTERIOR_ACCEPTED_QUOTATION_REQUIRED: 'Cần có báo giá được khách hàng chấp thuận trước khi lập hợp đồng.',
-    INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED: 'Chưa có bằng chứng chấp thuận khách hàng cho đúng phiên bản báo giá.',
     INTERIOR_CONTRACT_ALREADY_EXISTS_FOR_QUOTATION: 'Hợp đồng cho phiên bản báo giá này đã được tạo.',
     INTERIOR_CONTRACT_PRECONDITION_FAILED: 'Không thể tạo hợp đồng do điều kiện nguồn hoặc lineage chưa hợp lệ.',
   };
