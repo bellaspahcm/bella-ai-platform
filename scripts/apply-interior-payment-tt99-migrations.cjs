@@ -12,7 +12,7 @@ const MIGRATIONS = Object.freeze([
   {
     version: '20261211140000',
     name: 'interior_workshop_payment_gate_exceptions',
-    sha256: '992AC5DB7C3537988D683FD491080B50463FB59174976F6E108D09F3681F5C5D',
+    sha256: '8B690288F2526610F2DAC905091F7D661B3C0959A015C57D2D8624C272333337',
   },
   {
     version: '20261211141000',
@@ -232,15 +232,24 @@ async function verifyProductionState(client) {
       position('INTERIOR_INVOICE' IN posting.prosrc)>0
         AND position('INTERIOR_WORK_MEASUREMENT' IN posting.prosrc)>0 AS journal_sources_allowed,
       EXISTS(SELECT 1 FROM cron.job WHERE jobname='interior-tt99-source-worker' AND active) AS tt99_cron_active
-    FROM (SELECT to_regclass('public.interior_workshop_payment_exceptions') AS oid) e
-    CROSS JOIN (SELECT to_regclass('public.interior_accounting_invoices') AS oid) invoice_table
-    CROSS JOIN (SELECT to_regclass('public.interior_contract_work_measurements') AS oid) work_table
-    CROSS JOIN (SELECT to_regprocedure('public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text)') AS oid) canonical
-    CROSS JOIN (SELECT to_regprocedure('public.manufacturing_release_interior_item_unchecked(uuid,uuid,uuid,uuid,uuid,text)') AS oid) unchecked
-    CROSS JOIN (SELECT to_regprocedure('public.manufacturing_release_interior_item_with_payment_exception(uuid,uuid,uuid,uuid,uuid,text,uuid)') AS oid) exception_rpc
-    CROSS JOIN (SELECT to_regprocedure('public.interior_read_finance_receivables(uuid)') AS oid) receivables
-    CROSS JOIN (SELECT to_regprocedure('public.interior_process_tt99_source_queue(integer)') AS oid) worker
-    CROSS JOIN (SELECT to_regprocedure('public.accounting_post_idempotent_journal(uuid,text,text,text,uuid,date,jsonb,uuid)') AS oid) posting
+    FROM (SELECT c.oid,c.relrowsecurity,c.relacl,c.relowner FROM pg_catalog.pg_class c
+      WHERE c.oid=to_regclass('public.interior_workshop_payment_exceptions')) e
+    CROSS JOIN (SELECT c.oid,c.relrowsecurity,c.relacl,c.relowner FROM pg_catalog.pg_class c
+      WHERE c.oid=to_regclass('public.interior_accounting_invoices')) invoice_table
+    CROSS JOIN (SELECT c.oid,c.relrowsecurity,c.relacl,c.relowner FROM pg_catalog.pg_class c
+      WHERE c.oid=to_regclass('public.interior_contract_work_measurements')) work_table
+    CROSS JOIN (SELECT p.oid,p.prosecdef,p.proconfig,p.prosrc,p.proacl,p.proowner FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text)')) canonical
+    CROSS JOIN (SELECT p.oid FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.manufacturing_release_interior_item_unchecked(uuid,uuid,uuid,uuid,uuid,text)')) unchecked
+    CROSS JOIN (SELECT p.oid,p.prosecdef FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.manufacturing_release_interior_item_with_payment_exception(uuid,uuid,uuid,uuid,uuid,text,uuid)')) exception_rpc
+    CROSS JOIN (SELECT p.oid,p.prosecdef FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.interior_read_finance_receivables(uuid)')) receivables
+    CROSS JOIN (SELECT p.oid,p.prosecdef FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.interior_process_tt99_source_queue(integer)')) worker
+    CROSS JOIN (SELECT p.oid,p.prosrc FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.accounting_post_idempotent_journal(uuid,text,text,text,uuid,date,jsonb,uuid)')) posting
   `);
   const row = result.rows[0];
   if (result.rows.length !== 1 || REQUIRED_PRODUCTION_READBACK_CHECKS.some((key) => row?.[key] !== true)) {
