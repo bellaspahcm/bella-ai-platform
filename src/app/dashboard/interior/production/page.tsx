@@ -23,6 +23,51 @@ import { FactoryManagement } from '@/components/interior/FactoryManagement';
 import { StockSetupPanel } from '@/components/interior/StockSetupPanel';
 import { ProductionReleaseDialog } from '@/components/interior/ProductionReleaseDialog';
 import { ProductionExecutionPanel } from '@/components/interior/ProductionExecutionPanel';
+import type { WorkshopReleaseGating } from '@/products/bella-interior/domain/contract-overview.types';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isWorkshopReleaseGating(value: unknown): value is WorkshopReleaseGating {
+  return isRecord(value)
+    && typeof value.isEligible === 'boolean'
+    && typeof value.statusBadge === 'string'
+    && typeof value.statusText === 'string'
+    && typeof value.releaseConditionsNote === 'string'
+    && Array.isArray(value.criteria)
+    && value.criteria.length > 0
+    && value.criteria.every((criterion: unknown) => isRecord(criterion)
+      && typeof criterion.id === 'string'
+      && typeof criterion.label === 'string'
+      && typeof criterion.satisfied === 'boolean'
+      && typeof criterion.evidence === 'string');
+}
+
+function releaseGatingFromOverview(overview: Record<string, unknown>): WorkshopReleaseGating | null {
+  const persistedGating = overview.workshopReleaseGating;
+  if (isWorkshopReleaseGating(persistedGating)) return persistedGating;
+
+  const unavailableReason = overview.hasContract === false
+    ? 'Chưa có hợp đồng trong hồ sơ dự án.'
+    : overview.financeAccess === false
+      ? 'Chưa có quyền đọc điều kiện hợp đồng và thanh toán.'
+      : null;
+  if (!unavailableReason) return null;
+
+  return {
+    isEligible: false,
+    statusBadge: overview.hasContract === false ? 'Chưa có hợp đồng' : 'Chưa xác minh',
+    statusText: 'Chưa thể xác nhận điều kiện phát lệnh.',
+    criteria: [{
+      id: 'crit-contract',
+      label: 'Hồ sơ hợp đồng và điều kiện thanh toán đã xác minh',
+      satisfied: false,
+      evidence: unavailableReason,
+    }],
+    releaseConditionsNote: 'Lệnh sản xuất chỉ được phát khi điều kiện hợp đồng và các kiểm tra phía máy chủ đạt.',
+  };
+}
 
 // ─── Icon Components (inline SVG, zero deps) ─────────────────────────────────
 
@@ -255,6 +300,9 @@ export default function ProductionDashboardPage() {
   const { data, availableProjects, hasLoaded, error, selectedProjectId, selectProject, refresh, connection, reconnect } = useProductionOverview();
   const [activeTab, setActiveTab] = useState('all');
   const [releaseOpen,setReleaseOpen] = useState(false);
+  const [releaseGating, setReleaseGating] = useState<{ projectId: string; gating: WorkshopReleaseGating } | null>(null);
+  const [openingRelease, setOpeningRelease] = useState(false);
+  const [releaseGateError, setReleaseGateError] = useState('');
   const [auditOrderId, setAuditOrderId] = useState<string | null>(null);
   const [showProjectDropdown, setShowProjectDropdown] = useState(false);
   const [projectSearchQuery, setProjectSearchQuery] = useState('');
@@ -279,6 +327,35 @@ export default function ProductionDashboardPage() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [showProjectDropdown]);
+
+  useEffect(() => {
+    setReleaseOpen(false);
+    setReleaseGating(null);
+    setReleaseGateError('');
+  }, [data?.projectHeader.id]);
+
+  async function openReleaseDialog() {
+    const projectId = data?.projectHeader.id;
+    if (!projectId || openingRelease) return;
+    setOpeningRelease(true);
+    setReleaseGateError('');
+    try {
+      const response = await fetch(`/api/interior/contracts?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
+      const payload: unknown = await response.json();
+      if (!response.ok || !isRecord(payload) || payload.success !== true
+        || !isRecord(payload.data) || !isRecord(payload.data.overview)) {
+        throw new Error('RELEASE_GATING_UNAVAILABLE');
+      }
+      const gating = releaseGatingFromOverview(payload.data.overview);
+      if (!gating) throw new Error('RELEASE_GATING_UNAVAILABLE');
+      setReleaseGating({ projectId, gating });
+      setReleaseOpen(true);
+    } catch {
+      setReleaseGateError('Không tải được điều kiện chuyển xưởng từ hồ sơ hợp đồng. Kiểm tra hợp đồng và quyền truy cập rồi thử lại.');
+    } finally {
+      setOpeningRelease(false);
+    }
+  }
 
   if (!hasLoaded) {
     return (
@@ -323,7 +400,7 @@ export default function ProductionDashboardPage() {
     <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
       <FactoryManagement />
       <StockSetupPanel />
-      {releaseOpen && data.projectHeader.id && <ProductionReleaseDialog key={data.projectHeader.id} projectId={data.projectHeader.id} onClose={()=>setReleaseOpen(false)} onReleased={()=>void refresh()} />}
+      {releaseOpen && data.projectHeader.id && releaseGating?.projectId === data.projectHeader.id && <ProductionReleaseDialog key={data.projectHeader.id} projectId={data.projectHeader.id} releaseGating={releaseGating.gating} onClose={()=>setReleaseOpen(false)} onReleased={()=>void refresh()} />}
       {/* ═══ HEADER ══════════════════════════════════════════════════════════ */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {/* Back button */}
@@ -423,12 +500,12 @@ export default function ProductionDashboardPage() {
         </button>
         <button
           type="button"
-          disabled={!data.projectHeader.id}
-          onClick={()=>setReleaseOpen(true)}
+          disabled={!data.projectHeader.id || openingRelease}
+          onClick={()=>void openReleaseDialog()}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 text-white rounded-lg text-sm font-medium disabled:opacity-40"
         >
           <IconPlus className="w-4 h-4" />
-          Phát lệnh
+          {openingRelease ? 'Đang tải điều kiện…' : 'Phát lệnh'}
         </button>
         <Link
           href={selectedProjectId ? `/dashboard/interior/installation?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/installation'}
@@ -437,6 +514,7 @@ export default function ProductionDashboardPage() {
           <IconBarChart2 className="w-4 h-4" />
           Tiến Độ Lắp Đặt Hiện Trường
         </Link>
+        {releaseGateError && <p role="alert" className="basis-full text-xs text-rose-700">{releaseGateError}</p>}
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-500" role="status">

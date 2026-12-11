@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { PremiumSelect } from '@/components/ui/PremiumSelect';
+import type { WorkshopReleaseGating } from '@/products/bella-interior/domain/contract-overview.types';
 
 interface Choice { id: string; name: string }
 interface Revision { id: string; factoryId: string; boqId: string; boqItemName: string; revisionCode: string; status: string }
@@ -10,11 +11,13 @@ interface SelectionData { factories: Choice[]; warehouses: Choice[]; revisions: 
 export function ProductionReleaseDialog({
   projectId,
   initialContractId,
+  releaseGating,
   onClose,
   onReleased,
 }: {
   projectId: string;
   initialContractId?: string;
+  releaseGating: WorkshopReleaseGating;
   onClose(): void;
   onReleased(orderNumber?: string): void;
 }) {
@@ -48,7 +51,7 @@ export function ProductionReleaseDialog({
   },[projectId]);
   const revision=data?.revisions.find(item=>item.id===bomRevisionId);
   async function release() {
-    if (!data?.canRelease || !revision || !factoryId || !warehouseId || !contractId) return;
+    if (!data?.canRelease || !releaseGating.isEligible || !revision || !factoryId || !warehouseId || !contractId) return;
     setBusy(true);setMessage('');
     try {
       const response=await fetch('/api/interior/production/orders',{ method:'POST',headers:{'Content-Type':'application/json'},
@@ -71,13 +74,29 @@ export function ProductionReleaseDialog({
     <h2 id="production-release-title" className="text-lg font-semibold">Phát lệnh sản xuất</h2>
     <p className="text-sm text-slate-500">Chọn xưởng nhận lệnh, kho xuất, BOM đã duyệt và hợp đồng của hạng mục. Số lượng lấy từ BOQ đã chốt.</p>
     {message&&<p role="status" className="text-sm">{message}</p>}
+    <section aria-label="Điều kiện phát lệnh" className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+      <p className="text-sm font-semibold">Điều kiện phát lệnh</p>
+      <p className="mt-1 text-xs text-slate-500">Bạn có thể chọn xưởng để chuẩn bị hồ sơ. Nút Phát lệnh chỉ bật khi các điều kiện dưới đây đạt; máy chủ vẫn kiểm tra quyền, nguồn BOQ/hợp đồng, BOM và tồn vật tư.</p>
+      <ul className="mt-3 space-y-2">
+        {releaseGating.criteria.map((criterion) => (
+          <li key={criterion.id} className="flex items-start justify-between gap-3 text-xs">
+            <span>{criterion.label}</span>
+            <span className={criterion.satisfied ? 'shrink-0 font-semibold text-emerald-700' : 'shrink-0 font-semibold text-amber-700'}>
+              {criterion.satisfied ? 'Đạt' : 'Chưa xác minh/đáp ứng'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
     {data&&<div className="space-y-3">
       {!data.canRelease&&<p className="text-sm text-amber-700">Chỉ Admin/Owner có quyền duyệt workflow được phát lệnh.</p>}
+      {data.factories.length === 0 && <p className="text-sm text-amber-700">Chưa có xưởng hoạt động được cấp quyền cho tài khoản này.</p>}
+      {data.warehouses.length === 0 && <p className="text-sm text-amber-700">Chưa có kho vật tư đang hoạt động trong tenant.</p>}
       <PremiumSelect label="Xưởng nhận lệnh" value={factoryId} disabled={busy||released} onChange={value=>{change(setFactory)(value);setBom('');setContract('');}} options={data.factories.map(item=>({value:item.id,label:item.name}))}/>
       <PremiumSelect label="Kho xuất vật tư" value={warehouseId} disabled={busy||released} onChange={change(setWarehouse)} options={data.warehouses.map(item=>({value:item.id,label:item.name}))}/>
       <PremiumSelect label="Hạng mục và BOM đã duyệt" value={bomRevisionId} disabled={busy||released} onChange={value=>{change(setBom)(value);const nextRev=data.revisions.find(item=>item.id===value);const matchingInitial=initialContractId&&nextRev&&data.contracts.some(c=>c.id===initialContractId&&c.boqId===nextRev.boqId&&['signed','active'].includes(c.status));setContract(matchingInitial?initialContractId:'');}} options={data.revisions.filter(item=>item.factoryId===factoryId&&item.status==='approved').map(item=>({value:item.id,label:`${item.boqItemName} · ${item.revisionCode}`}))}/>
       <PremiumSelect label="Hợp đồng đã ký" value={contractId} disabled={busy||released} onChange={change(setContract)} options={data.contracts.filter(item=>item.boqId===revision?.boqId&&['signed','active'].includes(item.status)).map(item=>({value:item.id,label:item.contractNumber}))}/>
     </div>}
-    <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2">Đóng</button><button type="button" disabled={busy||released||!data?.canRelease||!revision||!factoryId||!warehouseId||!contractId} onClick={()=>void release()} className="rounded-lg bg-emerald-700 px-4 py-2 text-white disabled:opacity-40">{busy?'Đang phát lệnh…':'Phát lệnh'}</button></div>
+    <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2">Đóng</button><button type="button" disabled={busy||released||!data?.canRelease||!releaseGating.isEligible||!revision||!factoryId||!warehouseId||!contractId} title={!releaseGating.isEligible?'Chưa phát lệnh được vì còn điều kiện chưa xác minh/đáp ứng.':undefined} onClick={()=>void release()} className="rounded-lg bg-emerald-700 px-4 py-2 text-white disabled:opacity-40">{busy?'Đang phát lệnh…':'Phát lệnh'}</button></div>
   </section></div>;
 }
