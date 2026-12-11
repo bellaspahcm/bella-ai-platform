@@ -2,6 +2,13 @@ BEGIN;
 SET LOCAL lock_timeout='5s';
 SET LOCAL statement_timeout='60s';
 
+-- These fields are read by the payment-gate function below. Add them before
+-- creating that function. The later TT99 migration repeats these additions
+-- idempotently so its schema contract remains explicit.
+ALTER TABLE public.interior_contracts
+  ADD COLUMN IF NOT EXISTS accounting_basis text,
+  ADD COLUMN IF NOT EXISTS accounting_basis_evidence_reference text;
+
 CREATE TABLE public.interior_workshop_payment_exceptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,

@@ -12,7 +12,7 @@ const MIGRATIONS = Object.freeze([
   {
     version: '20261211140000',
     name: 'interior_workshop_payment_gate_exceptions',
-    sha256: '8B690288F2526610F2DAC905091F7D661B3C0959A015C57D2D8624C272333337',
+    sha256: '992AC5DB7C3537988D683FD491080B50463FB59174976F6E108D09F3681F5C5D',
   },
   {
     version: '20261211141000',
@@ -23,6 +23,15 @@ const MIGRATIONS = Object.freeze([
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
 let executionStage = 'runner';
+let executionOperation = 'runner';
+let lastDatabaseFailure = null;
+const SAFE_DATABASE_OPERATIONS = new Set([
+  'transaction_begin', 'transaction_settings', 'executor_identity', 'migration_ledger_lock',
+  'migration_ledger_lookup', 'migration_ledger_history',
+  'migration_sql_20261211140000', 'migration_sql_20261211141000',
+  'migration_ledger_insert', 'production_state_readback', 'migration_ledger_readback',
+  'transaction_commit', 'transaction_rollback', 'database_connect', 'database_readback_connect',
+]);
 const REQUIRED_PRODUCTION_READBACK_CHECKS = Object.freeze([
   'exception_table_exists', 'exception_rls_enabled', 'exception_has_no_policy', 'exception_table_closed',
   'legacy_release_gate_enforced', 'unchecked_release_is_private', 'exception_release_rpc_scoped',
@@ -130,6 +139,38 @@ function transactionalBody(migrationText, name) {
   return body;
 }
 
+function safeSqlErrorLine(sql, rawPosition, sourceLineOffset = 0) {
+  const position = typeof rawPosition === 'string' && /^\d{1,8}$/.test(rawPosition)
+    ? Number(rawPosition)
+    : Number.isSafeInteger(rawPosition) ? rawPosition : 0;
+  if (!Number.isSafeInteger(position) || position < 1 || position > sql.length + 1) return null;
+
+  let characterOffset = 0;
+  let line = 1;
+  for (const character of sql) {
+    if (characterOffset >= position - 1) return sourceLineOffset + line;
+    if (character === '\n') line += 1;
+    characterOffset += 1;
+  }
+  return characterOffset === position - 1 ? sourceLineOffset + line : null;
+}
+
+async function queryDatabase(client, operation, sql, values, sourceLineOffset = 0) {
+  const safeOperation = SAFE_DATABASE_OPERATIONS.has(operation) ? operation : 'database_operation';
+  executionOperation = safeOperation;
+  try {
+    return values === undefined ? await client.query(sql) : await client.query(sql, values);
+  } catch (error) {
+    if (!lastDatabaseFailure) {
+      lastDatabaseFailure = {
+        operation: safeOperation,
+        line: safeSqlErrorLine(sql, error?.position, sourceLineOffset),
+      };
+    }
+    throw error;
+  }
+}
+
 function assertRunnerContext() {
   if (process.platform !== 'linux' || process.env.GITHUB_ACTIONS !== 'true' || process.env.GITHUB_REF !== 'refs/heads/main') {
     throw new Error('Production migration can run only from the protected main release workflow.');
@@ -142,7 +183,7 @@ function assertRunnerContext() {
 }
 
 async function verifyProductionState(client) {
-  const result = await client.query(`
+  const result = await queryDatabase(client, 'production_state_readback', `
     SELECT
       e.oid IS NOT NULL AS exception_table_exists,
       coalesce(e.relrowsecurity, false) AS exception_rls_enabled,
@@ -209,10 +250,10 @@ async function verifyProductionState(client) {
 
 async function applyReviewedMigrations(client, migrations) {
   let commitSent = false;
-  await client.query('BEGIN');
+  await queryDatabase(client, 'transaction_begin', 'BEGIN');
   try {
-    await client.query("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
-    const identity = await client.query(`SELECT current_user AS executor, session_user AS session,
+    await queryDatabase(client, 'transaction_settings', "SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '60s'");
+    const identity = await queryDatabase(client, 'executor_identity', `SELECT current_user AS executor, session_user AS session,
       pg_get_userbyid(datdba) AS database_owner,
       has_schema_privilege(current_user,'public','CREATE') AS schema_create,
       has_table_privilege(current_user,'supabase_migrations.schema_migrations','SELECT') AS ledger_read,
@@ -224,11 +265,11 @@ async function applyReviewedMigrations(client, migrations) {
         !principal.ledger_read || !principal.ledger_insert) {
       throw new Error('Production database executor identity or privileges rejected.');
     }
-    await client.query('LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE');
+    await queryDatabase(client, 'migration_ledger_lock', 'LOCK TABLE supabase_migrations.schema_migrations IN SHARE ROW EXCLUSIVE MODE');
 
     for (let index = 0; index < migrations.length; index += 1) {
       const migration = migrations[index];
-      const recorded = await client.query(
+      const recorded = await queryDatabase(client, 'migration_ledger_lookup',
         'SELECT name,statements FROM supabase_migrations.schema_migrations WHERE version=$1', [migration.version],
       );
       if (recorded.rows.length > 1 || (recorded.rows.length === 1 &&
@@ -238,15 +279,18 @@ async function applyReviewedMigrations(client, migrations) {
       }
       if (recorded.rows.length === 1) continue;
 
-      const history = await client.query(
+      const history = await queryDatabase(client, 'migration_ledger_history',
         'SELECT version,statements FROM supabase_migrations.schema_migrations WHERE statements IS NOT NULL AND version<>$1',
         [migration.version],
       );
       if (history.rows.some((row) => normalizeRecordedMigrationStatements(row.statements) === normalizeMigrationSql(migration.text))) {
         throw new Error(migration.name + ' SQL is already recorded under another version.');
       }
-      await client.query(transactionalBody(migration.text, migration.name));
-      await client.query(
+      const migrationBodyStart = transactionPrefixEnd(migration.text);
+      const migrationBody = transactionalBody(migration.text, migration.name);
+      const sourceLineOffset = migration.text.slice(0, migrationBodyStart).split('\n').length - 1;
+      await queryDatabase(client, 'migration_sql_' + migration.version, migrationBody, undefined, sourceLineOffset);
+      await queryDatabase(client, 'migration_ledger_insert',
         'INSERT INTO supabase_migrations.schema_migrations (version,name,statements,created_by) VALUES ($1,$2,$3,current_user)',
         [migration.version, migration.name, [migration.text]],
       );
@@ -254,7 +298,7 @@ async function applyReviewedMigrations(client, migrations) {
 
     await verifyProductionState(client);
     for (const migration of migrations) {
-      const readback = await client.query(
+      const readback = await queryDatabase(client, 'migration_ledger_readback',
         'SELECT name,statements FROM supabase_migrations.schema_migrations WHERE version=$1', [migration.version],
       );
       if (readback.rows.length !== 1 || readback.rows[0].name !== migration.name ||
@@ -263,10 +307,12 @@ async function applyReviewedMigrations(client, migrations) {
       }
     }
     commitSent = true;
-    await client.query('COMMIT');
+    await queryDatabase(client, 'transaction_commit', 'COMMIT');
   } catch (error) {
     if (commitSent) throw new Error('COMMIT outcome unknown; inspect Production ledger before retry.');
-    try { await client.query('ROLLBACK'); } catch { /* Preserve the original failure. */ }
+    const failedOperation = executionOperation;
+    try { await client.query('ROLLBACK'); } catch { /* Preserve the original failure context. */ }
+    executionOperation = failedOperation;
     throw error;
   }
 }
@@ -289,6 +335,7 @@ async function main() {
   const client = new (require('pg').Client)(productionClientConfig(databaseUrl));
   try {
     executionStage = 'database-connect';
+    executionOperation = 'database_connect';
     await client.connect();
     executionStage = 'database-transaction';
     await applyReviewedMigrations(client, migrations);
@@ -298,10 +345,11 @@ async function main() {
   executionStage = 'read-back';
   const readClient = new (require('pg').Client)(productionClientConfig(databaseUrl));
   try {
+    executionOperation = 'database_readback_connect';
     await readClient.connect();
     await verifyProductionState(readClient);
     for (const migration of migrations) {
-      const result = await readClient.query(
+      const result = await queryDatabase(readClient, 'migration_ledger_readback',
         'SELECT name,statements FROM supabase_migrations.schema_migrations WHERE version=$1', [migration.version],
       );
       if (result.rows.length !== 1 || result.rows[0].name !== migration.name ||
@@ -332,7 +380,10 @@ if (require.main === module) {
     const message = knownMessages.has(errorMessage)
       ? errorMessage
       : 'Interior payment/TT99 migration runner failed; inspect Production ledger before retry.';
-    console.error(message + ' stage=' + executionStage + ' code=' + safeErrorCode(error));
+    const failure = lastDatabaseFailure;
+    const operation = failure?.operation ?? executionOperation;
+    const line = Number.isSafeInteger(failure?.line) ? ' sql_line=' + failure.line : '';
+    console.error(message + ' stage=' + executionStage + ' operation=' + operation + line + ' code=' + safeErrorCode(error));
     process.exitCode = 1;
   });
 }
