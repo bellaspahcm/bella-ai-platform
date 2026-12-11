@@ -87,6 +87,6 @@ The contract must identify which settlement basis applies. The system may not in
 
 ## Change authority and verification boundary
 
-This spec authorizes Bella Interior product-local UI, API, persistence, approval and accounting-source changes required above, subject to the pre-runtime approval checkpoint. Additive migrations may be proposed for scoped Interior records and fields only; no Production migration is authorized by this spec. No commit, push, PR, merge or deployment is included.
+The implementation was approved before runtime changes. The owner then authorized a scoped commit, push and draft PR. The Production workflow may apply only these two exact, SHA-pinned migrations on protected `main`, after its validation and verified pre-migration backup stages. The runner targets only the reviewed Bella Production Supabase project, checks database-owner execution, applies both migrations in one transaction, and reads back the migration ledger, RLS and RPC boundaries. The first migration preserves the old RPC signature behind the same payment gate so the existing app remains safe during the migration-before-deploy window. No direct Production SQL or out-of-band migration is authorized.
 
-After approval, verify the changed paths and migration/RLS behavior within an isolated environment. Do not claim Production readiness without current Production evidence. CI may run asynchronously; do not poll it continuously.
+Do not merge around required checks or claim Production readiness before the protected Production workflow completes. CI may run asynchronously; do not poll it continuously. Production remains unchanged while this PR is unmerged.

@@ -271,7 +271,7 @@ BEGIN
       RAISE EXCEPTION 'INTERIOR_PAYMENT_EXCEPTION_NOT_APPROVED_OR_SOURCE_MISMATCH' USING ERRCODE='23514';
     END IF;
   END IF;
-  v_result:=public.manufacturing_release_interior_item(
+  v_result:=public.manufacturing_release_interior_item_unchecked(
     p_project_id,p_bom_revision_id,p_contract_id,p_factory_id,p_source_location_id,p_idempotency_key);
   IF p_payment_exception_id IS NOT NULL THEN
     UPDATE public.interior_workshop_payment_exceptions SET status='consumed',
@@ -293,6 +293,30 @@ REVOKE ALL ON FUNCTION public.manufacturing_release_interior_item_with_payment_e
   FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.manufacturing_release_interior_item_with_payment_exception(uuid,uuid,uuid,uuid,uuid,text,uuid)
   TO authenticated;
-REVOKE ALL ON FUNCTION public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
+
+-- Preserve the old app's RPC shape during the Production migration-before-deploy window,
+-- but route every call through the same authoritative payment gate.
+ALTER FUNCTION public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text)
+  RENAME TO manufacturing_release_interior_item_unchecked;
+REVOKE ALL ON FUNCTION public.manufacturing_release_interior_item_unchecked(uuid,uuid,uuid,uuid,uuid,text)
+  FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.manufacturing_release_interior_item(
+  p_project_id uuid,p_bom_revision_id uuid,p_contract_id uuid,p_factory_id uuid,
+  p_source_location_id uuid,p_idempotency_key text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_gate jsonb;
+BEGIN
+  v_gate:=public.interior_workshop_payment_gate_snapshot(
+    p_project_id,p_contract_id,p_bom_revision_id,p_factory_id,p_source_location_id);
+  IF NOT coalesce((v_gate->>'gateMet')::boolean,false) THEN
+    RAISE EXCEPTION 'INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED' USING ERRCODE='23514';
+  END IF;
+  RETURN public.manufacturing_release_interior_item_unchecked(
+    p_project_id,p_bom_revision_id,p_contract_id,p_factory_id,p_source_location_id,p_idempotency_key);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text) TO authenticated;
 
 COMMIT;
