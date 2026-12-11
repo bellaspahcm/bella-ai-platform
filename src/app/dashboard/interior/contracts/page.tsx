@@ -798,19 +798,17 @@ export default function InteriorContractsPage() {
 
             <button
               type="button"
-              onClick={() => setShowReleaseModal(true)}
-              disabled={!data.workflowCommands?.releaseProductionAvailable || !data.workshopReleaseGating.isEligible}
+              onClick={handleOpenWorkshopRelease}
+              disabled={!data.workflowCommands?.releaseProductionAvailable}
               title={
                 !data.workflowCommands?.releaseProductionAvailable
                   ? 'Bạn cần quyền phát lệnh sản xuất để chuyển lệnh sang xưởng'
-                  : !data.workshopReleaseGating.isEligible
-                    ? `Chưa đủ điều kiện chuyển xưởng (${data.workshopReleaseGating.criteria.filter((c) => !c.satisfied).length} điều kiện chưa đạt)`
-                    : 'Phát hành lệnh chuyển xưởng sản xuất'
+                  : 'Chọn xưởng nhận lệnh và xem các điều kiện phát lệnh'
               }
               className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Chuyển lệnh sang xưởng</span>
+              <span>Chọn xưởng nhận lệnh</span>
             </button>
 
             <button
@@ -1800,11 +1798,11 @@ export default function InteriorContractsPage() {
                   <button
                     type="button"
                     onClick={handleOpenWorkshopRelease}
-                    disabled={!data.workflowCommands?.releaseProductionAvailable || !workshopReleaseGating.isEligible}
+                    disabled={!data.workflowCommands?.releaseProductionAvailable}
                     className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Chọn Xưởng &amp; Chuyển Lệnh Sang Xưởng</span>
+                    <span>Chọn xưởng nhận lệnh</span>
                   </button>
                 </div>
               </>
@@ -1818,6 +1816,7 @@ export default function InteriorContractsPage() {
           key={`${data.header.projectId}:${data.commercialWorkflow?.contractId ?? ''}`}
           projectId={data.header.projectId}
           initialContractId={data.commercialWorkflow?.contractId}
+          releaseGating={data.workshopReleaseGating}
           onClose={() => setShowProductionReleaseDialog(false)}
           onReleased={(orderNumber) => {
             setShowProductionReleaseDialog(false);
