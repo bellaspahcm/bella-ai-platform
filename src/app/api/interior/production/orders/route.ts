@@ -61,17 +61,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const headers = { 'Cache-Control': 'no-store, max-age=0' };
   const body = await interiorJsonBody(request);
   if (!body || ['projectId','bomRevisionId','contractId','factoryId','warehouseId'].some(key => !validInteriorUuid(body[key]))
+    || (body.paymentExceptionId !== undefined && body.paymentExceptionId !== null && !validInteriorUuid(body.paymentExceptionId))
     || typeof body.idempotencyKey !== 'string' || !body.idempotencyKey.trim() || body.idempotencyKey.length > 160) {
     return NextResponse.json({ success: false, error: 'INTERIOR_PRODUCTION_RELEASE_INPUT_INVALID' }, { status: 400, headers });
   }
   try {
-    const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('manufacturing_release_interior_item', {
+    const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('manufacturing_release_interior_item_with_payment_exception', {
       p_project_id: body.projectId, p_bom_revision_id: body.bomRevisionId, p_contract_id: body.contractId,
       p_factory_id: body.factoryId, p_source_location_id: body.warehouseId, p_idempotency_key: body.idempotencyKey,
+      p_payment_exception_id: typeof body.paymentExceptionId === 'string' ? body.paymentExceptionId : null,
     });
     if (error) {
       const status = error.code === '42501' ? 403 : error.code === '23505' ? 409 : error.code === '23514' || error.code === '22023' ? 422 : 503;
-      const reason = status === 403 ? 'INTERIOR_PERMISSION_DENIED' : status === 409 ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
+      const reason = error.message?.includes('INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED') ? 'INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED'
+        : status === 403 ? 'INTERIOR_PERMISSION_DENIED' : status === 409 ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
         : status === 422 ? 'INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID' : 'INTERIOR_MANUFACTURING_UNAVAILABLE';
       return NextResponse.json({ success: false, error: reason }, { status, headers });
     }

@@ -19,7 +19,7 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     tenantId: ctx.tenantId,
     projectId,
   });
-  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend, productionRelease, contractSign] = await Promise.all([
+  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend, productionRelease, contractSign, paymentExceptionDecision] = await Promise.all([
     authorize(INTERIOR_PERMISSIONS.boqRead),
     authorize(INTERIOR_PERMISSIONS.financeRead),
     authorize(INTERIOR_PERMISSIONS.contractCreate),
@@ -28,6 +28,7 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     authorize(INTERIOR_PERMISSIONS.contractAmend),
     authorize(INTERIOR_PERMISSIONS.productionRelease),
     authorize(INTERIOR_PERMISSIONS.contractSign),
+    authorize(INTERIOR_PERMISSIONS.approvalDecide),
   ]);
   const allowed = (decision: typeof boqRead) => decision.status === 'ALLOW';
   return {
@@ -38,6 +39,7 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     recordPaymentAvailable: allowed(paymentRecord),
     createAddendumAvailable: allowed(contractAmend),
     releaseProductionAvailable: allowed(productionRelease),
+    paymentExceptionDecisionAvailable: allowed(paymentExceptionDecision),
   };
 }
 
@@ -77,6 +79,7 @@ interface ContractCreateBody {
   transactionDate?: string;
   proofUrl?: string;
   notes?: string;
+  paymentExceptionId?: string;
   addendumTitle?: string;
   addendumNumber?: string;
   addendumReason?: string;
@@ -772,20 +775,23 @@ export async function POST(request: Request): Promise<NextResponse> {
     const rawBody = body as unknown as Record<string, unknown>;
     const requiredIds = ['projectId', 'bomRevisionId', 'contractId', 'factoryId', 'warehouseId'] as const;
     const idempotencyKey = typeof rawBody.idempotencyKey === 'string' ? rawBody.idempotencyKey.trim() : '';
-    if (requiredIds.some((key) => !validInteriorUuid(rawBody[key])) || !idempotencyKey || idempotencyKey.length > 160) {
+    if (requiredIds.some((key) => !validInteriorUuid(rawBody[key]))
+      || (rawBody.paymentExceptionId !== undefined && rawBody.paymentExceptionId !== null && !validInteriorUuid(rawBody.paymentExceptionId))
+      || !idempotencyKey || idempotencyKey.length > 160) {
       return NextResponse.json(
         { success: false, error: 'INTERIOR_PRODUCTION_RELEASE_INPUT_INVALID' },
         { status: 400, headers: { 'Cache-Control': 'no-store, max-age=0' } },
       );
     }
     try {
-      const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('manufacturing_release_interior_item', {
+      const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('manufacturing_release_interior_item_with_payment_exception', {
         p_project_id: rawBody.projectId,
         p_bom_revision_id: rawBody.bomRevisionId,
         p_contract_id: rawBody.contractId,
         p_factory_id: rawBody.factoryId,
         p_source_location_id: rawBody.warehouseId,
         p_idempotency_key: idempotencyKey,
+        p_payment_exception_id: typeof rawBody.paymentExceptionId === 'string' ? rawBody.paymentExceptionId : null,
       });
       if (error) {
         const status = error.code === '42501'

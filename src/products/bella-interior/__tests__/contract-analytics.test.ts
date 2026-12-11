@@ -138,7 +138,7 @@ describe('InteriorContractAnalyticsService – Villa Riverside Thảo Điền (I
     expect(res.progressStepper.steps[4].badgeText).toBe('Chờ thanh toán');
   });
 
-  it('workshopReleaseGating is eligible (deposit ≥ 50%, contract signed)', () => {
+  it('workshopReleaseGating uses the signed first payment milestone, contract signed', () => {
     expect(res.workshopReleaseGating.isEligible).toBe(true);
     expect(res.workshopReleaseGating.criteria).toHaveLength(5);
   });

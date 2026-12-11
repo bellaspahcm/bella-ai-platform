@@ -33,8 +33,9 @@ describe('Interior production order release boundary', () => {
       body: JSON.stringify({ projectId: id, bomRevisionId: id, contractId: id, factoryId: id, warehouseId: id, idempotencyKey: 'release-1', quantity: 999 }),
     }) as never);
     expect(response.status).toBe(200);
-    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item', {
+    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item_with_payment_exception', {
       p_project_id: id, p_bom_revision_id: id, p_contract_id: id, p_factory_id: id, p_source_location_id: id, p_idempotency_key: 'release-1',
+      p_payment_exception_id: null,
     });
     expect(repository).not.toHaveBeenCalled();
   });

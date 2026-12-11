@@ -799,16 +799,18 @@ export default function InteriorContractsPage() {
             <button
               type="button"
               onClick={handleOpenWorkshopRelease}
-              disabled={!data.workflowCommands?.releaseProductionAvailable}
+              disabled={!data.workflowCommands?.releaseProductionAvailable && !data.workflowCommands?.paymentExceptionDecisionAvailable}
               title={
-                !data.workflowCommands?.releaseProductionAvailable
-                  ? 'Bạn cần quyền phát lệnh sản xuất để chuyển lệnh sang xưởng'
-                  : 'Chọn xưởng nhận lệnh và xem các điều kiện phát lệnh'
+                data.workflowCommands?.releaseProductionAvailable
+                  ? 'Chọn xưởng nhận lệnh và xem điều kiện phát lệnh'
+                  : data.workflowCommands?.paymentExceptionDecisionAvailable
+                    ? 'Xem yêu cầu ngoại lệ thanh toán và quyết định theo quyền được cấp'
+                    : 'Bạn cần quyền phát lệnh hoặc quyền duyệt ngoại lệ để mở quy trình này'
               }
               className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Chọn xưởng nhận lệnh</span>
+              <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng nhận lệnh' : 'Duyệt ngoại lệ thanh toán'}</span>
             </button>
 
             <button
@@ -1798,11 +1800,11 @@ export default function InteriorContractsPage() {
                   <button
                     type="button"
                     onClick={handleOpenWorkshopRelease}
-                    disabled={!data.workflowCommands?.releaseProductionAvailable}
+                    disabled={!data.workflowCommands?.releaseProductionAvailable && !data.workflowCommands?.paymentExceptionDecisionAvailable}
                     className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Chọn xưởng nhận lệnh</span>
+                    <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng nhận lệnh' : 'Mở yêu cầu duyệt ngoại lệ'}</span>
                   </button>
                 </div>
               </>

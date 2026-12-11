@@ -210,6 +210,7 @@ export interface ContractOverviewResponse {
     recordPaymentAvailable: boolean;
     createAddendumAvailable: boolean;
     releaseProductionAvailable: boolean;
+    paymentExceptionDecisionAvailable?: boolean;
   };
   /** Exact persisted IDs used only to call the already-authorized lifecycle API. */
   commercialWorkflow?: {

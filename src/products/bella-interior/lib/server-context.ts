@@ -79,6 +79,9 @@ export const INTERIOR_PERMISSIONS = {
   productionUpdate: 'interior:production:update',
   productionWrite: 'interior:production:write',
   productionRelease: 'interior:production_order:release',
+  approvalRead: 'interior:approval:read',
+  approvalSubmit: 'interior:approval:submit',
+  approvalDecide: 'interior:approval:decide',
   installationRead: 'interior:installation:read',
   installationCreate: 'interior:installation:create',
   installationUpdate: 'interior:installation:update',
@@ -340,12 +343,17 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
     if(method==='GET')return INTERIOR_PERMISSIONS.productionUpdate;
     if(method==='POST')return body?.action==='quality'?INTERIOR_PERMISSIONS.qcApprove:['approve_routing','complete'].includes(String(body?.action))?INTERIOR_PERMISSIONS.productionRelease:INTERIOR_PERMISSIONS.productionUpdate;
   }
+  if (pathname === '/api/interior/production/payment-gate') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.approvalRead;
+    if (method === 'POST') return body?.action === 'decide_exception' ? INTERIOR_PERMISSIONS.approvalDecide : INTERIOR_PERMISSIONS.approvalSubmit;
+  }
   if (pathname === '/api/interior/production/orders') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
     // This endpoint issues an actual production order; draft preparation must
     // not be confused with the high-risk workflow release command.
     if (method === 'POST') return INTERIOR_PERMISSIONS.productionRelease;
   }
+  if (pathname === '/api/interior/finance/accounting-sources' && method === 'POST') return INTERIOR_PERMISSIONS.financeWrite;
   if (pathname === '/api/interior/qc-handover/analytics' && method === 'GET') return INTERIOR_PERMISSIONS.qcRead;
   if (pathname === '/api/interior/delivery/handover') {
     if (method === 'GET') return INTERIOR_PERMISSIONS.deliveryRead;
@@ -647,6 +655,8 @@ export async function resolveInteriorContext(
       && request.method.toUpperCase() === 'GET';
     const isBomRead = normalizedPathname === '/api/interior/bom'
       && request.method.toUpperCase() === 'GET';
+    const isPaymentGateRead = normalizedPathname === '/api/interior/production/payment-gate'
+      && request.method.toUpperCase() === 'GET';
     const isSitePhotoUpload = (
       normalizedPathname === '/api/interior/delivery/site-diary/upload'
       || normalizedPathname === '/api/interior/upload/site-photo'
@@ -684,6 +694,8 @@ export async function resolveInteriorContext(
           ? await authorization_helper.authorizeScheduleList(tenantId)
       : isAuditRead
         ? await authorizeAnyPermission(['interior:audit:read', 'interior:audit:read_limited'], 'AUDIT_READ')
+        : isPaymentGateRead
+          ? await authorizeAnyPermission([INTERIOR_PERMISSIONS.approvalRead, INTERIOR_PERMISSIONS.approvalDecide, INTERIOR_PERMISSIONS.productionRelease], 'PAYMENT_GATE_READ')
         : isBomRead
           ? await authorizeAnyPermission(
               [INTERIOR_PERMISSIONS.boqRead, INTERIOR_PERMISSIONS.bomCreate, INTERIOR_PERMISSIONS.bomApprove],
