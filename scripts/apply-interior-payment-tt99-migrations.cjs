@@ -74,13 +74,58 @@ function productionClientConfig(databaseUrl) {
   };
 }
 
+function skipSqlWhitespace(text, index) {
+  while (index < text.length) {
+    const code = text.charCodeAt(index);
+    if (code !== 9 && code !== 10 && code !== 11 && code !== 12 && code !== 13 && code !== 32) break;
+    index += 1;
+  }
+  return index;
+}
+
+function transactionPrefixEnd(migrationText) {
+  let index = 0;
+  while (index < migrationText.length) {
+    index = skipSqlWhitespace(migrationText, index);
+    if (migrationText.startsWith('--', index)) {
+      let lineEnd = index + 2;
+      while (lineEnd < migrationText.length && migrationText[lineEnd] !== '\r' && migrationText[lineEnd] !== '\n') {
+        lineEnd += 1;
+      }
+      if (lineEnd === migrationText.length) return -1;
+      index = lineEnd + (migrationText[lineEnd] === '\r' && migrationText[lineEnd + 1] === '\n' ? 2 : 1);
+      continue;
+    }
+    if (migrationText.startsWith('/*', index)) {
+      index += 2;
+      let depth = 1;
+      while (index < migrationText.length && depth > 0) {
+        if (migrationText.startsWith('/*', index)) {
+          depth += 1;
+          index += 2;
+        } else if (migrationText.startsWith('*/', index)) {
+          depth -= 1;
+          index += 2;
+        } else {
+          index += 1;
+        }
+      }
+      if (depth > 0) return -1;
+      continue;
+    }
+    break;
+  }
+  if (migrationText.slice(index, index + 6).toUpperCase() !== 'BEGIN;') return -1;
+  return skipSqlWhitespace(migrationText, index + 6);
+}
+
 function transactionalBody(migrationText, name) {
-  const prefix = /^(?:(?:\s+)|(?:--[^\r\n]*(?:\r?\n|$))|(?:\/\*[\s\S]*?\*\/))*BEGIN;\s*/i.exec(migrationText);
+  const prefixEnd = transactionPrefixEnd(migrationText);
   const suffix = /\s*COMMIT;\s*$/i.exec(migrationText);
-  if (!prefix || !suffix || prefix[0].length + suffix[0].length >= migrationText.length) {
+  if (prefixEnd < 0 || !suffix || prefixEnd + suffix[0].length >= migrationText.length) {
     throw new Error(name + ' transaction wrapper is invalid.');
   }
-  const body = migrationText.slice(prefix[0].length, migrationText.length - suffix[0].length);
+  const body = migrationText.slice(prefixEnd, migrationText.length - suffix[0].length);
   if (/^\s*(?:BEGIN|COMMIT);/im.test(body)) throw new Error(name + ' transaction wrapper is invalid.');
   return body;
 }
