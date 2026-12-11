@@ -75,7 +75,7 @@ function productionClientConfig(databaseUrl) {
 }
 
 function transactionalBody(migrationText, name) {
-  const prefix = /^BEGIN;\s*/i.exec(migrationText);
+  const prefix = /^(?:(?:\s+)|(?:--[^\r\n]*(?:\r?\n|$))|(?:\/\*[\s\S]*?\*\/))*BEGIN;\s*/i.exec(migrationText);
   const suffix = /\s*COMMIT;\s*$/i.exec(migrationText);
   if (!prefix || !suffix || prefix[0].length + suffix[0].length >= migrationText.length) {
     throw new Error(name + ' transaction wrapper is invalid.');
