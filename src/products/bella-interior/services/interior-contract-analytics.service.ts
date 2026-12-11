@@ -409,7 +409,9 @@ export class InteriorContractAnalyticsService {
     clientName?: string;
     contractValue: number;
     netCollected: number;
-    depositThresholdPercent?: number; // Default 50%
+    depositThresholdPercent?: number;
+    depositThresholdAmount?: number;
+    depositMilestoneName?: string;
     designLocked?: boolean;
     bomReady?: boolean;
     noOpenDisputes?: boolean;
@@ -421,14 +423,20 @@ export class InteriorContractAnalyticsService {
       clientName = 'Sheikh Al-Maktoum Office',
       contractValue,
       netCollected,
-      depositThresholdPercent = 50,
+      depositThresholdPercent,
+      depositThresholdAmount: configuredDepositThreshold,
+      depositMilestoneName = 'Đợt thu đầu tiên',
       designLocked = true,
       bomReady = true,
       noOpenDisputes = true,
     } = options;
 
-    const depositThresholdAmount = (contractValue * depositThresholdPercent) / 100;
-    const isDepositSatisfied = hasContract && netCollected >= depositThresholdAmount;
+    const requiredDeposit = typeof configuredDepositThreshold === 'number' && Number.isFinite(configuredDepositThreshold)
+      ? Math.max(0, configuredDepositThreshold)
+      : typeof depositThresholdPercent === 'number' && Number.isFinite(depositThresholdPercent)
+        ? Math.max(0, (contractValue * depositThresholdPercent) / 100)
+        : null;
+    const isDepositSatisfied = hasContract && requiredDeposit !== null && netCollected >= requiredDeposit;
 
     const criteria: WorkshopReleaseCriterion[] = [
       {
@@ -441,11 +449,13 @@ export class InteriorContractAnalyticsService {
       },
       {
         id: 'crit-deposit',
-        label: `Đã thu tối thiểu ${depositThresholdPercent}% giá trị hợp đồng`,
+        label: requiredDeposit !== null ? `Đã thu đủ ${depositMilestoneName} theo lịch hợp đồng` : 'Ngưỡng thu theo lịch hợp đồng đã được xác định',
         satisfied: isDepositSatisfied,
         evidence: hasContract
-          ? `Đã thực thu ${this.formatVND(netCollected)} (${Math.round((netCollected / (contractValue || 1)) * 100)}% hợp đồng, ngưỡng yêu cầu: ${this.formatVND(depositThresholdAmount)})`
-          : 'Chưa có số liệu thu tiền theo hợp đồng',
+          ? requiredDeposit !== null
+            ? `Đã ghi nhận ${this.formatVND(netCollected)} / ${this.formatVND(requiredDeposit)} cho ${depositMilestoneName}`
+            : 'Mở cổng phát lệnh để đối chiếu điều khoản và phiếu thu từ nguồn đã lưu.'
+          : 'Chưa có hợp đồng kinh tế được ký kết',
       },
       {
         id: 'crit-design-lock',
@@ -482,7 +492,7 @@ export class InteriorContractAnalyticsService {
         ? 'Hợp đồng & tài chính đã thỏa mãn toàn bộ điều kiện kích hoạt xưởng sản xuất.'
         : 'Chưa đáp ứng đủ các điều kiện tiên quyết để chuyển lệnh sản xuất xưởng.',
       releaseConditionsNote:
-        'Điều kiện chuyển lệnh căn cứ vào chính sách hợp đồng, trạng thái phê duyệt thiết kế và hồ sơ sản xuất.',
+        'Ngưỡng thu căn cứ lịch hợp đồng và phiếu thu đã lưu. Nếu chưa đạt hoặc thiếu dữ liệu, người có quyền có thể duyệt ngoại lệ trong luồng phát lệnh; các điều kiện dự án, thiết kế, BOQ, BOM, xưởng và tồn kho vẫn được máy chủ kiểm tra.',
       criteria,
     };
   }
@@ -790,7 +800,10 @@ export class InteriorContractAnalyticsService {
         contractSignedDate: '06/11/2026',
         clientName: 'Trần Minh Quân',
         contractValue,
-        netCollected: financialTruth.netCollected,
+        netCollected: milestones[0]?.collectedAmount ?? 0,
+        depositThresholdPercent: milestones[0]?.percentage,
+        depositThresholdAmount: milestones[0]?.amount,
+        depositMilestoneName: milestones[0]?.phaseName,
       });
 
       return {
@@ -812,8 +825,8 @@ export class InteriorContractAnalyticsService {
           {
             id: 'alert-thd-1',
             title: 'Tiến độ thu tiền',
-            highlightText: 'Đã thu 50%',
-            description: 'đủ điều kiện giải ngân sản xuất',
+            highlightText: contractValue > 0 ? `Đã thu ${Math.round((financialTruth.netCollected / contractValue) * 100)}%` : 'Chưa xác định tỷ lệ đã thu',
+            description: 'đối chiếu với điều khoản thanh toán trong hợp đồng',
             amountFormatted: '(Đợt 1 + 2: 675.000.000 đ)',
             dueInDays: 23,
             targetMilestoneId: 'thd-m-3',
@@ -920,7 +933,10 @@ export class InteriorContractAnalyticsService {
         contractSignedDate: '06/02/2024',
         clientName: 'Sheikh Al-Maktoum Office',
         contractValue,
-        netCollected: financialTruth.netCollected,
+        netCollected: milestones[0]?.collectedAmount ?? 0,
+        depositThresholdPercent: milestones[0]?.percentage,
+        depositThresholdAmount: milestones[0]?.amount,
+        depositMilestoneName: milestones[0]?.phaseName,
       });
 
       return {
@@ -1188,9 +1204,9 @@ export class InteriorContractAnalyticsService {
           isEligible: false,
           statusBadge: 'Chưa ký hợp đồng',
           statusText:
-            'Chưa có hợp đồng kinh tế được ký kết. Cần hoàn tất ký hợp đồng và thu đặt cọc tối thiểu 50% trước khi chuyển lệnh xưởng.',
+            'Chưa có hợp đồng kinh tế được ký kết. Cần chốt điều khoản thanh toán và hoàn tất quy trình duyệt trước khi chuyển lệnh xưởng.',
           releaseConditionsNote:
-            'Nguyên tắc kiểm soát: Không phát hành lệnh sản xuất khi chưa có Hợp đồng kinh tế và tiền thực thu đạt điều kiện.',
+            'Cần hợp đồng và lịch thu có thể xác minh. Ngoại lệ thanh toán chỉ có hiệu lực khi người có quyền duyệt; các điều kiện sản xuất khác vẫn được kiểm tra.',
           criteria: [
             {
               id: 'crit-contract',
@@ -1200,7 +1216,7 @@ export class InteriorContractAnalyticsService {
             },
             {
               id: 'crit-deposit',
-              label: 'Đã thu tối thiểu 50% giá trị hợp đồng',
+              label: 'Ngưỡng thu theo lịch hợp đồng đã được xác định',
               satisfied: false,
               evidence: 'Chưa có hợp đồng nên chưa thể xác định và thu đặt cọc',
             },
@@ -1359,7 +1375,7 @@ export class InteriorContractAnalyticsService {
         isEligible: false,
         statusBadge: 'Chưa ký hợp đồng',
         statusText: 'Cần ký kết hợp đồng kinh tế trước khi chuyển lệnh xưởng.',
-        releaseConditionsNote: 'Yêu cầu có Hợp đồng kinh tế và tiền thực thu đạt điều kiện.',
+        releaseConditionsNote: 'Cần hợp đồng và lịch thu có thể xác minh. Ngoại lệ thanh toán chỉ có hiệu lực khi người có quyền duyệt; các điều kiện sản xuất khác vẫn được kiểm tra.',
         criteria: [
           {
             id: 'crit-contract',
@@ -1544,6 +1560,7 @@ export class InteriorContractAnalyticsService {
       financialTruth.netCollected,
     );
 
+    const firstPaymentMilestone = contract.milestones.slice().sort((a, b) => a.milestoneOrder - b.milestoneOrder)[0];
     const releaseGating = this.computeReleaseGating({
       hasContract: true,
       contractNumber: contract.contractNumber,
@@ -1552,7 +1569,10 @@ export class InteriorContractAnalyticsService {
         : undefined,
       clientName: contract.clientRepresentative,
       contractValue,
-      netCollected: financialTruth.netCollected,
+      netCollected: firstPaymentMilestone?.collectedAmount ?? 0,
+      depositThresholdPercent: firstPaymentMilestone?.percentage,
+      depositThresholdAmount: firstPaymentMilestone?.amount,
+      depositMilestoneName: firstPaymentMilestone?.name ?? 'Đợt thu đầu tiên',
       // Database state does not currently prove design-lock, BOM, or disputes.
       // Keep production release ineligible until the server can read those gates.
       designLocked: false,

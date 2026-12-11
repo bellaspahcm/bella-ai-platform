@@ -158,6 +158,10 @@ jobs:
         run: node scripts/apply-interior-contract-internal-signoff-migration.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior payment-gate and TT99 migrations
+        run: node scripts/apply-interior-payment-tt99-migrations.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Verify Production migration ledger
         run: npm run db:migration:check
         env:

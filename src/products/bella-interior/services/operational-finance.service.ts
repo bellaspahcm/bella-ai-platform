@@ -78,7 +78,7 @@ export async function readOperationalFinance(
   const receipts = receiptRows.filter(row => contractsById.has(text(row, 'contract_id'))).map(row => {
     if (milestoneContracts.get(text(row, 'milestone_id')) !== text(row, 'contract_id')) throw new Error('INTERIOR_FINANCE_RECEIPT_LINEAGE_INVALID');
     return { id: text(row, 'id'), projectId: text(contractsById.get(text(row, 'contract_id'))!, 'project_id'),
-      contractId: text(row, 'contract_id'), reference: text(row, 'reference_code'), date: date(row.transaction_date), amount: amount(row.amount) };
+      contractId: text(row, 'contract_id'), milestoneId: text(row, 'milestone_id'), reference: text(row, 'reference_code'), date: date(row.transaction_date), amount: amount(row.amount) };
   }).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   const contracts = eligible.map(row => {
     const id = text(row, 'id'), values = milestones.filter(item => item.contractId === id);
