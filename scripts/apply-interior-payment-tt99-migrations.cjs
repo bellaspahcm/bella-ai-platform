@@ -23,9 +23,32 @@ const MIGRATIONS = Object.freeze([
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
 let executionStage = 'runner';
+const REQUIRED_PRODUCTION_READBACK_CHECKS = Object.freeze([
+  'exception_table_exists', 'exception_rls_enabled', 'exception_has_no_policy', 'exception_table_closed',
+  'legacy_release_gate_enforced', 'unchecked_release_is_private', 'exception_release_rpc_scoped',
+  'invoice_table_closed', 'work_table_closed', 'receivables_readable', 'tt99_worker_service_only',
+  'journal_sources_allowed', 'tt99_cron_active',
+]);
 
 function safeErrorCode(error) {
-  return typeof error?.code === 'string' && /^[A-Z0-9_]{1,48}$/.test(error.code) ? error.code : 'UNCLASSIFIED';
+  if (typeof error?.code === 'string' && /^[A-Z0-9_]{1,48}$/.test(error.code)) return error.code;
+  const message = error?.message;
+  if (message === 'Production Interior payment/TT99 read-back did not match the reviewed contracts.') {
+    return 'INTERIOR_READBACK_CONTRACT_FAILED';
+  }
+
+  const safeMigrationFailures = [
+    [' transaction wrapper is invalid.', 'MIGRATION_TRANSACTION_WRAPPER_INVALID'],
+    [' version exists with a different ledger record.', 'MIGRATION_VERSION_LEDGER_MISMATCH'],
+    [' SQL is already recorded under another version.', 'MIGRATION_SQL_DUPLICATE_LEDGER'],
+    [' migration ledger transaction read-back failed.', 'MIGRATION_LEDGER_TRANSACTION_READBACK_FAILED'],
+    [' migration name, version or recorded SQL did not match Git.', 'MIGRATION_LEDGER_READBACK_FAILED'],
+    [' migration content does not match the reviewed SHA-256.', 'MIGRATION_CONTENT_HASH_MISMATCH'],
+  ];
+  for (const [suffix, code] of safeMigrationFailures) {
+    if (MIGRATIONS.some(({ name }) => message === name + suffix)) return code;
+  }
+  return 'UNCLASSIFIED';
 }
 
 function productionClientConfig(databaseUrl) {
@@ -134,13 +157,7 @@ async function verifyProductionState(client) {
     CROSS JOIN (SELECT to_regprocedure('public.accounting_post_idempotent_journal(uuid,text,text,text,uuid,date,jsonb,uuid)') AS oid) posting
   `);
   const row = result.rows[0];
-  const required = [
-    'exception_table_exists', 'exception_rls_enabled', 'exception_has_no_policy', 'exception_table_closed',
-    'legacy_release_gate_enforced', 'unchecked_release_is_private', 'exception_release_rpc_scoped',
-    'invoice_table_closed', 'work_table_closed', 'receivables_readable', 'tt99_worker_service_only',
-    'journal_sources_allowed', 'tt99_cron_active',
-  ];
-  if (result.rows.length !== 1 || required.some((key) => row[key] !== true)) {
+  if (result.rows.length !== 1 || REQUIRED_PRODUCTION_READBACK_CHECKS.some((key) => row?.[key] !== true)) {
     throw new Error('Production Interior payment/TT99 read-back did not match the reviewed contracts.');
   }
 }
@@ -255,8 +272,21 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    const known = /^(Production migration can run only from the protected main release workflow\.|Invalid GitHub release SHA\.|Main changed; refusing Production migration\.|Secure Production database configuration is required\.|Production database target does not match the approved Supabase project\.|Reviewed Supabase root certificate fingerprint mismatch\.|Production database executor identity or privileges rejected\.|Production Interior payment\/TT99 read-back did not match the reviewed contracts\.|COMMIT outcome unknown; inspect Production ledger before retry\.)/;
-    const message = known.test(error.message) ? error.message : 'Interior payment/TT99 migration runner failed; inspect Production ledger before retry.';
+    const knownMessages = new Set([
+      'Production migration can run only from the protected main release workflow.',
+      'Invalid GitHub release SHA.',
+      'Main changed; refusing Production migration.',
+      'Secure Production database configuration is required.',
+      'Production database target does not match the approved Supabase project.',
+      'Reviewed Supabase root certificate fingerprint mismatch.',
+      'Production database executor identity or privileges rejected.',
+      'Production Interior payment/TT99 read-back did not match the reviewed contracts.',
+      'COMMIT outcome unknown; inspect Production ledger before retry.',
+    ]);
+    const errorMessage = typeof error?.message === 'string' ? error.message : '';
+    const message = knownMessages.has(errorMessage)
+      ? errorMessage
+      : 'Interior payment/TT99 migration runner failed; inspect Production ledger before retry.';
     console.error(message + ' stage=' + executionStage + ' code=' + safeErrorCode(error));
     process.exitCode = 1;
   });
