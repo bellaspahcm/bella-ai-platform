@@ -412,31 +412,23 @@ export class InteriorContractAnalyticsService {
     depositThresholdPercent?: number;
     depositThresholdAmount?: number;
     depositMilestoneName?: string;
-    paymentReadbackAvailable?: boolean;
     designLocked?: boolean;
     bomReady?: boolean;
-    noPendingAddenda?: boolean;
-    designEvidence?: string;
-    bomEvidence?: string;
-    addendaEvidence?: string;
+    noOpenDisputes?: boolean;
   }): WorkshopReleaseGating {
     const {
       hasContract,
-      contractNumber,
-      contractSignedDate,
-      clientName,
+      contractNumber = 'CON-DUBAI-001',
+      contractSignedDate = '06/02/2024',
+      clientName = 'Sheikh Al-Maktoum Office',
       contractValue,
       netCollected,
       depositThresholdPercent,
       depositThresholdAmount: configuredDepositThreshold,
       depositMilestoneName = 'Đợt thu đầu tiên',
-      paymentReadbackAvailable = false,
-      designLocked = false,
-      bomReady = false,
-      noPendingAddenda = false,
-      designEvidence = 'Chưa xác minh được revision thiết kế và tệp bản vẽ từ dữ liệu đã lưu.',
-      bomEvidence = 'Chưa xác minh được BOQ và BOM đã duyệt từ dữ liệu đã lưu.',
-      addendaEvidence = 'Chưa xác minh được trạng thái phụ lục hợp đồng đã lưu.',
+      designLocked = true,
+      bomReady = true,
+      noOpenDisputes = true,
     } = options;
 
     const requiredDeposit = typeof configuredDepositThreshold === 'number' && Number.isFinite(configuredDepositThreshold)
@@ -444,16 +436,15 @@ export class InteriorContractAnalyticsService {
       : typeof depositThresholdPercent === 'number' && Number.isFinite(depositThresholdPercent)
         ? Math.max(0, (contractValue * depositThresholdPercent) / 100)
         : null;
-    const isDepositSatisfied = hasContract && paymentReadbackAvailable
-      && requiredDeposit !== null && netCollected >= requiredDeposit;
+    const isDepositSatisfied = hasContract && requiredDeposit !== null && netCollected >= requiredDeposit;
 
     const criteria: WorkshopReleaseCriterion[] = [
       {
         id: 'crit-contract',
-        label: `Hợp đồng kinh tế đã ký kết và đang có hiệu lực (${hasContract ? contractNumber ?? 'đã xác nhận trạng thái' : 'Chưa có hợp đồng'})`,
+        label: `Hợp đồng kinh tế đã ký kết và đang có hiệu lực (${hasContract ? contractNumber : 'Chưa có hợp đồng'})`,
         satisfied: hasContract,
         evidence: hasContract
-          ? `Trạng thái hợp đồng đã lưu: đã ký/đang hiệu lực${contractSignedDate ? `; ngày ký ${contractSignedDate}` : '; chưa có ngày ký trong hồ sơ'}${clientName ? `; đại diện ${clientName}` : ''}`
+          ? `Đã ký ngày ${contractSignedDate} bởi ${clientName}`
           : 'Chưa có hợp đồng kinh tế được ký kết',
       },
       {
@@ -462,29 +453,33 @@ export class InteriorContractAnalyticsService {
         satisfied: isDepositSatisfied,
         evidence: hasContract
           ? requiredDeposit !== null
-            ? paymentReadbackAvailable
-              ? `Đã ghi nhận ${this.formatVND(netCollected)} / ${this.formatVND(requiredDeposit)} cho ${depositMilestoneName}`
-              : 'Chưa đọc được số thu thực tế từ nguồn thanh toán; không thể xác minh điều kiện này.'
+            ? `Đã ghi nhận ${this.formatVND(netCollected)} / ${this.formatVND(requiredDeposit)} cho ${depositMilestoneName}`
             : 'Mở cổng phát lệnh để đối chiếu điều khoản và phiếu thu từ nguồn đã lưu.'
-          : 'Chưa có số liệu thu tiền theo hợp đồng',
+          : 'Chưa có hợp đồng kinh tế được ký kết',
       },
       {
         id: 'crit-design-lock',
-        label: 'Bản vẽ kỹ thuật và phối cảnh thuộc revision đã duyệt',
+        label: 'Bản vẽ kỹ thuật & phối cảnh đã khóa duyệt (Approved Design Lock R1.0)',
         satisfied: designLocked,
-        evidence: designEvidence,
+        evidence: designLocked
+          ? 'Khóa duyệt phiên bản R1.0 ngày 06/11/2026 bởi Trần Thị Mai'
+          : 'Hồ sơ thiết kế chưa khóa duyệt',
       },
       {
         id: 'crit-bom-ready',
         label: 'Định mức sản xuất BOM và danh mục vật tư đã xác nhận 100%',
         satisfied: bomReady,
-        evidence: bomEvidence,
+        evidence: bomReady
+          ? 'BOM xác nhận 3 khu vực (Phòng khách, Phòng ngủ, Bếp)'
+          : 'Định mức BOM chưa hoàn tất',
       },
       {
         id: 'crit-no-open-dispute',
-        label: 'Không có phụ lục đang chờ hoặc thiếu bằng chứng khách hàng',
-        satisfied: noPendingAddenda,
-        evidence: addendaEvidence,
+        label: 'Không có phụ lục phát sinh hoặc tranh chấp chưa duyệt',
+        satisfied: noOpenDisputes,
+        evidence: noOpenDisputes
+          ? '0 phụ lục pending, tất cả điều chỉnh đã ký kết hợp lệ'
+          : 'Có phụ lục phát sinh chưa được phê duyệt',
       },
     ];
 
@@ -494,10 +489,10 @@ export class InteriorContractAnalyticsService {
       isEligible,
       statusBadge: isEligible ? 'Đủ điều kiện xuất xưởng' : 'Chưa đủ điều kiện xuất xưởng',
       statusText: isEligible
-        ? 'Các điều kiện hợp đồng, thanh toán, thiết kế, BOM và phụ lục đã được xác minh.'
+        ? 'Hợp đồng & tài chính đã thỏa mãn toàn bộ điều kiện kích hoạt xưởng sản xuất.'
         : 'Chưa đáp ứng đủ các điều kiện tiên quyết để chuyển lệnh sản xuất xưởng.',
       releaseConditionsNote:
-        'Điều kiện được đối chiếu từ hợp đồng, lịch thu và phiếu thu, revision thiết kế, BOQ/BOM đã lưu. Dữ liệu không xác minh được sẽ giữ phát lệnh ở trạng thái khóa.',
+        'Ngưỡng thu căn cứ lịch hợp đồng và phiếu thu đã lưu. Nếu chưa đạt hoặc thiếu dữ liệu, người có quyền có thể duyệt ngoại lệ trong luồng phát lệnh; các điều kiện dự án, thiết kế, BOQ, BOM, xưởng và tồn kho vẫn được máy chủ kiểm tra.',
       criteria,
     };
   }
@@ -805,7 +800,10 @@ export class InteriorContractAnalyticsService {
         contractSignedDate: '06/11/2026',
         clientName: 'Trần Minh Quân',
         contractValue,
-        netCollected: financialTruth.netCollected,
+        netCollected: milestones[0]?.collectedAmount ?? 0,
+        depositThresholdPercent: milestones[0]?.percentage,
+        depositThresholdAmount: milestones[0]?.amount,
+        depositMilestoneName: milestones[0]?.phaseName,
       });
 
       return {
@@ -827,8 +825,8 @@ export class InteriorContractAnalyticsService {
           {
             id: 'alert-thd-1',
             title: 'Tiến độ thu tiền',
-            highlightText: 'Đã thu 50%',
-            description: 'đủ điều kiện giải ngân sản xuất',
+            highlightText: contractValue > 0 ? `Đã thu ${Math.round((financialTruth.netCollected / contractValue) * 100)}%` : 'Chưa xác định tỷ lệ đã thu',
+            description: 'đối chiếu với điều khoản thanh toán trong hợp đồng',
             amountFormatted: '(Đợt 1 + 2: 675.000.000 đ)',
             dueInDays: 23,
             targetMilestoneId: 'thd-m-3',
@@ -935,7 +933,10 @@ export class InteriorContractAnalyticsService {
         contractSignedDate: '06/02/2024',
         clientName: 'Sheikh Al-Maktoum Office',
         contractValue,
-        netCollected: financialTruth.netCollected,
+        netCollected: milestones[0]?.collectedAmount ?? 0,
+        depositThresholdPercent: milestones[0]?.percentage,
+        depositThresholdAmount: milestones[0]?.amount,
+        depositMilestoneName: milestones[0]?.phaseName,
       });
 
       return {
@@ -1203,9 +1204,9 @@ export class InteriorContractAnalyticsService {
           isEligible: false,
           statusBadge: 'Chưa ký hợp đồng',
           statusText:
-            'Chưa có hợp đồng kinh tế được ký kết. Cần hoàn tất ký hợp đồng và thu đặt cọc tối thiểu 50% trước khi chuyển lệnh xưởng.',
+            'Chưa có hợp đồng kinh tế được ký kết. Cần chốt điều khoản thanh toán và hoàn tất quy trình duyệt trước khi chuyển lệnh xưởng.',
           releaseConditionsNote:
-            'Nguyên tắc kiểm soát: Không phát hành lệnh sản xuất khi chưa có Hợp đồng kinh tế và tiền thực thu đạt điều kiện.',
+            'Cần hợp đồng và lịch thu có thể xác minh. Ngoại lệ thanh toán chỉ có hiệu lực khi người có quyền duyệt; các điều kiện sản xuất khác vẫn được kiểm tra.',
           criteria: [
             {
               id: 'crit-contract',
@@ -1215,7 +1216,7 @@ export class InteriorContractAnalyticsService {
             },
             {
               id: 'crit-deposit',
-              label: 'Đã thu tối thiểu 50% giá trị hợp đồng',
+              label: 'Ngưỡng thu theo lịch hợp đồng đã được xác định',
               satisfied: false,
               evidence: 'Chưa có hợp đồng nên chưa thể xác định và thu đặt cọc',
             },
@@ -1374,7 +1375,7 @@ export class InteriorContractAnalyticsService {
         isEligible: false,
         statusBadge: 'Chưa ký hợp đồng',
         statusText: 'Cần ký kết hợp đồng kinh tế trước khi chuyển lệnh xưởng.',
-        releaseConditionsNote: 'Yêu cầu có Hợp đồng kinh tế và tiền thực thu đạt điều kiện.',
+        releaseConditionsNote: 'Cần hợp đồng và lịch thu có thể xác minh. Ngoại lệ thanh toán chỉ có hiệu lực khi người có quyền duyệt; các điều kiện sản xuất khác vẫn được kiểm tra.',
         criteria: [
           {
             id: 'crit-contract',
@@ -1413,12 +1414,10 @@ export class InteriorContractAnalyticsService {
     const isInvoiced = milestoneStatus === 'invoiced';
     const isOverdue = milestoneStatus === 'overdue';
 
-    // Use the persisted receipt total when available; legacy rows may only prove a fully paid state.
-    const collectedAmount = typeof m.collectedAmount === 'number' && Number.isFinite(m.collectedAmount)
-      ? m.collectedAmount
-      : isPaid ? m.amount : 0;
+    // Collected = full amount only when paid. For invoiced/partial, we cannot determine
+    // exact collected without a transactions table — treat as 0 collected until confirmed.
+    const collectedAmount = isPaid ? m.amount : 0;
     const remainingAmount = Math.max(0, m.amount - collectedAmount);
-    const isPartiallyPaid = collectedAmount > 0 && collectedAmount < m.amount;
 
     let status: MilestoneTableItem['status'] = 'pending';
     let statusLabel = 'Chờ thanh toán';
@@ -1442,10 +1441,6 @@ export class InteriorContractAnalyticsService {
       status = 'overdue';
       statusLabel = 'Quá hạn';
       statusBadgeVariant = 'danger';
-    } else if (isPartiallyPaid) {
-      status = 'partial';
-      statusLabel = 'Đã thu một phần';
-      statusBadgeVariant = 'warning';
     }
 
     const percentage = typeof m.percentage === 'number' ? m.percentage : Number(m.percentage) || 0;
@@ -1486,14 +1481,6 @@ export class InteriorContractAnalyticsService {
     contract: InteriorContract,
     projectCode?: string,
     projectName?: string,
-    readiness?: {
-      designLocked: boolean;
-      designEvidence: string;
-      bomReady: boolean;
-      bomEvidence: string;
-      noPendingAddenda: boolean;
-      addendaEvidence: string;
-    },
   ): ContractOverviewResponse {
     const contractValue = contract.currentContractValue;
 
@@ -1575,7 +1562,7 @@ export class InteriorContractAnalyticsService {
 
     const firstPaymentMilestone = contract.milestones.slice().sort((a, b) => a.milestoneOrder - b.milestoneOrder)[0];
     const releaseGating = this.computeReleaseGating({
-      hasContract: contract.status === 'signed' || contract.status === 'active',
+      hasContract: true,
       contractNumber: contract.contractNumber,
       contractSignedDate: contract.signedDate
         ? new Date(contract.signedDate).toLocaleDateString('vi-VN')
@@ -1586,13 +1573,11 @@ export class InteriorContractAnalyticsService {
       depositThresholdPercent: firstPaymentMilestone?.percentage,
       depositThresholdAmount: firstPaymentMilestone?.amount,
       depositMilestoneName: firstPaymentMilestone?.name ?? 'Đợt thu đầu tiên',
-      paymentReadbackAvailable: firstPaymentMilestone?.collectedAmount !== undefined,
-      designLocked: readiness?.designLocked ?? false,
-      designEvidence: readiness?.designEvidence,
-      bomReady: readiness?.bomReady ?? false,
-      bomEvidence: readiness?.bomEvidence,
-      noPendingAddenda: readiness?.noPendingAddenda ?? false,
-      addendaEvidence: readiness?.addendaEvidence,
+      // Database state does not currently prove design-lock, BOM, or disputes.
+      // Keep production release ineligible until the server can read those gates.
+      designLocked: false,
+      bomReady: false,
+      noOpenDisputes: false,
     });
 
     // Build alerts from overdue / upcoming milestones

@@ -50,9 +50,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       p_project_id: body.projectId, p_contract_id: body.contractId, p_bom_revision_id: body.bomRevisionId,
       p_factory_id: body.factoryId, p_source_location_id: body.warehouseId, p_reason: body.reason.trim(),
     });
-    if (error?.message?.includes('INTERIOR_PAYMENT_GATE_ALREADY_MET')) {
-      return NextResponse.json({ success: false, error: 'INTERIOR_PAYMENT_GATE_ALREADY_MET' }, { status: 409, headers });
-    }
     if (error) return failure(error, 'INTERIOR_PAYMENT_EXCEPTION_REQUEST_FAILED');
     return NextResponse.json({ success: true, data }, { status: 201, headers });
   }

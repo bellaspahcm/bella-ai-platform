@@ -93,6 +93,7 @@ BEGIN
       ORDER BY e.created_at DESC LIMIT 10) e;
   RETURN jsonb_build_object(
     'actorId',auth.uid(),'projectId',p_project_id,'contractId',p_contract_id,'contractStatus',v_contract.status,
+    'accountingBasis',v_contract.accounting_basis,
     'scheduleValid',v_valid,'requiredAmount',CASE WHEN v_valid THEN v_first.amount ELSE NULL END,
     'requiredMilestone',CASE WHEN v_valid THEN v_first.name ELSE NULL END,
     'qualifyingPaidAmount',CASE WHEN v_valid THEN v_paid ELSE 0 END,
@@ -111,8 +112,6 @@ DECLARE v_tenant uuid:=public.interior_actor_tenant(); v_result jsonb;
 BEGIN
   IF auth.uid() IS NULL OR v_tenant IS NULL
     OR NOT (public.interior_has_permission('interior:approval:read',v_tenant,p_project_id,NULL)
-      OR public.interior_has_permission('interior:approval:submit',v_tenant,p_project_id,NULL)
-      OR public.interior_has_permission('interior:approval:decide',v_tenant,p_project_id,NULL)
       OR public.interior_has_permission('interior:production_order:release',v_tenant,p_project_id,NULL)) THEN
     RAISE EXCEPTION 'INTERIOR_PAYMENT_GATE_READ_DENIED' USING ERRCODE='42501';
   END IF;
@@ -136,7 +135,6 @@ CREATE FUNCTION public.interior_request_workshop_payment_exception(
 DECLARE
   v_tenant uuid:=public.interior_actor_tenant();
   v_existing public.interior_workshop_payment_exceptions%ROWTYPE;
-  v_gate jsonb;
   v_id uuid;
 BEGIN
   IF auth.uid() IS NULL OR v_tenant IS NULL
@@ -171,14 +169,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'MANUFACTURING_APPROVED_SOURCE_CHAIN_REQUIRED' USING ERRCODE='23514';
   END IF;
-  v_gate:=public.interior_workshop_payment_gate_snapshot(
-    p_project_id,p_contract_id,p_bom_revision_id,p_factory_id,p_source_location_id);
-  IF coalesce((v_gate->>'gateMet')::boolean,false) THEN
-    RAISE EXCEPTION 'INTERIOR_PAYMENT_GATE_ALREADY_MET' USING ERRCODE='23514';
-  END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(
-    v_tenant::text || ':interior-payment-exception:' || p_project_id::text || ':' || p_contract_id::text
-      || ':' || p_bom_revision_id::text || ':' || p_factory_id::text || ':' || p_source_location_id::text,0));
   SELECT * INTO v_existing FROM public.interior_workshop_payment_exceptions e
     WHERE e.tenant_id=v_tenant AND e.project_id=p_project_id AND e.contract_id=p_contract_id
       AND e.bom_revision_id=p_bom_revision_id AND e.factory_id=p_factory_id
@@ -255,27 +245,6 @@ BEGIN
     OR NOT public.manufacturing_factory_access_allowed(v_tenant,p_factory_id)
     OR length(coalesce(p_idempotency_key,'')) NOT BETWEEN 1 AND 160 THEN
     RAISE EXCEPTION 'MANUFACTURING_INTERIOR_RELEASE_DENIED' USING ERRCODE='42501';
-  END IF;
-  -- Serialize the idempotency check with the underlying release command. This
-  -- prevents a retry from consuming a second exception for an already-created
-  -- order that used another approved exception.
-  PERFORM pg_advisory_xact_lock(hashtextextended(v_tenant::text || ':interior-production',0));
-  SELECT * INTO v_existing FROM public.manufacturing_interior_releases r
-    WHERE r.tenant_id=v_tenant AND r.idempotency_key=p_idempotency_key;
-  IF FOUND THEN
-    IF v_existing.payload_hash IS DISTINCT FROM md5(jsonb_build_array(
-      p_project_id,p_bom_revision_id,p_contract_id,p_factory_id,p_source_location_id)::text) THEN
-      RAISE EXCEPTION 'MANUFACTURING_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
-    END IF;
-    SELECT * INTO v_exception FROM public.interior_workshop_payment_exceptions e
-      WHERE e.tenant_id=v_tenant AND e.consumed_idempotency_key=p_idempotency_key
-        AND e.consumed_order_id=v_existing.production_order_id
-      FOR UPDATE;
-    IF p_payment_exception_id IS NOT NULL
-      AND (NOT FOUND OR v_exception.id IS DISTINCT FROM p_payment_exception_id) THEN
-      RAISE EXCEPTION 'INTERIOR_PAYMENT_EXCEPTION_IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
-    END IF;
-    RETURN v_existing.result;
   END IF;
   v_gate:=public.interior_workshop_payment_gate_snapshot(
     p_project_id,p_contract_id,p_bom_revision_id,p_factory_id,p_source_location_id);

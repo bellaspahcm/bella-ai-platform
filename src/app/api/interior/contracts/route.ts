@@ -7,11 +7,6 @@ import { interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { SupabaseInteriorFinanceOutboxAdapter } from '@/products/bella-interior/adapters/supabase-finance-outbox.adapter';
 import { InteriorCustomerApprovalService } from '@/products/bella-interior/services/interior-customer-approval.service';
-import {
-  isCompleteInteriorBOMForBOQItem,
-  interiorFinishedGoodMatchesBOQItem,
-  type InteriorWorkshopBOMRevision,
-} from '@/products/bella-interior/services/interior-workshop-release-readiness.service';
 import type { InteriorContract, PaymentMilestone } from '@/products/bella-interior/domain/commercial-costing/types';
 import type { ContractAddendumItem } from '@/products/bella-interior/domain/contract-overview.types';
 import type { PaymentMethod } from '@/products/bella-interior/domain/commercial-costing/contract.types';
@@ -24,8 +19,7 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     tenantId: ctx.tenantId,
     projectId,
   });
-  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend,
-    productionRelease, approvalSubmit, approvalDecide] = await Promise.all([
+  const [boqRead, financeRead, contractCreate, contractWrite, paymentRecord, contractAmend, productionRelease, contractSign, paymentExceptionDecision] = await Promise.all([
     authorize(INTERIOR_PERMISSIONS.boqRead),
     authorize(INTERIOR_PERMISSIONS.financeRead),
     authorize(INTERIOR_PERMISSIONS.contractCreate),
@@ -33,19 +27,19 @@ async function readWorkflowCommands(ctx: InteriorServerContext, projectId: strin
     authorize(INTERIOR_PERMISSIONS.paymentRecord),
     authorize(INTERIOR_PERMISSIONS.contractAmend),
     authorize(INTERIOR_PERMISSIONS.productionRelease),
-    authorize(INTERIOR_PERMISSIONS.approvalSubmit),
+    authorize(INTERIOR_PERMISSIONS.contractSign),
     authorize(INTERIOR_PERMISSIONS.approvalDecide),
   ]);
   const allowed = (decision: typeof boqRead) => decision.status === 'ALLOW';
   return {
     createQuotationAvailable: allowed(boqRead) && allowed(financeRead) && allowed(contractCreate),
     requestCustomerApprovalAvailable: allowed(contractWrite),
+    staffSignContractAvailable: allowed(contractSign),
     createContractAvailable: allowed(contractCreate),
     recordPaymentAvailable: allowed(paymentRecord),
     createAddendumAvailable: allowed(contractAmend),
     releaseProductionAvailable: allowed(productionRelease),
-    requestPaymentExceptionAvailable: allowed(approvalSubmit),
-    decidePaymentExceptionAvailable: allowed(approvalDecide),
+    paymentExceptionDecisionAvailable: allowed(paymentExceptionDecision),
   };
 }
 
@@ -85,6 +79,7 @@ interface ContractCreateBody {
   transactionDate?: string;
   proofUrl?: string;
   notes?: string;
+  paymentExceptionId?: string;
   addendumTitle?: string;
   addendumNumber?: string;
   addendumReason?: string;
@@ -153,131 +148,6 @@ function parseContractAddenda(
   return addenda;
 }
 
-const technicalDrawingTypes = new Set([
-  'technical_2d', 'cad_dwg', 'pdf_drawing', 'technical_drawing', '2d_cad',
-  'technical', 'cad', 'dwg', 'dxf',
-]);
-
-function readPositiveInteger(value: unknown): number | null {
-  const parsed = typeof value === 'number'
-    ? value
-    : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-async function readWorkshopReleaseReadiness(
-  ctx: InteriorServerContext,
-  projectId: string,
-  contractRow: Record<string, unknown>,
-  addenda: readonly ContractAddendumItem[],
-) {
-  const repository = new SupabaseInteriorRepository(ctx.supabase as unknown as SupabaseClient);
-  const designRevisionId = typeof contractRow.designRevisionId === 'string' ? contractRow.designRevisionId : '';
-  const designVersionNumber = readPositiveInteger(contractRow.designVersionNumber);
-  let designLocked = false;
-  let designEvidence = 'Chưa thể xác minh revision thiết kế từ hồ sơ hợp đồng.';
-
-  if (validInteriorUuid(designRevisionId) && designVersionNumber !== null) {
-    try {
-      const projects = await repository.listDesignRevisionPortfolioSummaries(ctx.tenantId, [projectId]);
-      const project = projects.find((item) => item.projectId === projectId);
-      const revision = project?.canReadDesign
-        ? project.revisions.find((item) => item.id === designRevisionId && item.versionNumber === designVersionNumber)
-        : undefined;
-      if (!revision) {
-        designEvidence = project?.canReadDesign
-          ? `Không tìm thấy revision R${designVersionNumber} đúng với hợp đồng.`
-          : 'Không có quyền đọc revision và tệp thiết kế để xác minh.';
-      } else {
-        const renderCount = revision.assets.filter((asset) => asset.type === 'concept_3d' && asset.fileUrl.trim()).length;
-        const drawingCount = revision.assets.filter((asset) => technicalDrawingTypes.has(asset.type) && asset.fileUrl.trim()).length;
-        designLocked = revision.status === 'approved' && renderCount > 0 && drawingCount > 0;
-        designEvidence = `Revision R${revision.versionNumber}: ${revision.status === 'approved' ? 'đã duyệt' : `trạng thái ${revision.status}`}; ${renderCount} phối cảnh 3D, ${drawingCount} bản vẽ kỹ thuật.`;
-      }
-    } catch {
-      designEvidence = 'Không đọc được quyền hoặc tệp thiết kế; điều kiện phát lệnh vẫn bị khóa.';
-    }
-  }
-
-  let bomReady = false;
-  let bomEvidence = 'Chưa thể xác minh BOQ đã khóa và định mức BOM.';
-  const boqId = typeof contractRow.boqId === 'string' ? contractRow.boqId : '';
-  const boqVersionNumber = readPositiveInteger(contractRow.boqVersionNumber);
-  if (validInteriorUuid(boqId) && boqVersionNumber !== null && validInteriorUuid(designRevisionId)) {
-    try {
-      const boq = await repository.getBOQ(ctx.tenantId, boqId);
-      const exactBoq = boq !== null && boq.id === boqId && boq.projectId === projectId
-        && contractRow.projectId === projectId
-        && boq.versionNumber === boqVersionNumber && boq.designRevisionId === designRevisionId
-        && (boq.status === 'approved' || boq.status === 'locked_for_contract')
-        && typeof boq.snapshotSealedAt === 'string' && boq.snapshotSealedAt.length > 0;
-      if (!exactBoq || !boq) {
-        bomEvidence = 'BOQ trong hợp đồng chưa khớp dự án, phiên bản thiết kế hoặc snapshot chưa khóa.';
-      } else {
-        const { data, error } = await interiorRbacRpcClient(ctx.supabase).rpc('interior_list_manufacturing_bom_data', {
-          p_project_id: projectId,
-        });
-        if (error || !isInteriorRbacRecord(data) || !Array.isArray(data.revisions)) {
-          bomEvidence = 'Không đọc được BOM theo quyền; điều kiện phát lệnh vẫn bị khóa.';
-        } else {
-          const revisions: InteriorWorkshopBOMRevision[] = data.revisions.flatMap((value): InteriorWorkshopBOMRevision[] => {
-            if (!isInteriorRbacRecord(value) || typeof value.status !== 'string') return [];
-            return [{
-              status: value.status,
-              ...(typeof value.boqId === 'string' ? { boqId: value.boqId } : {}),
-              ...(typeof value.boqItemId === 'string' ? { boqItemId: value.boqItemId } : {}),
-              ...(typeof value.designRevisionId === 'string' ? { designRevisionId: value.designRevisionId } : {}),
-              ...(typeof value.finishedGoodItemId === 'string' ? { finishedGoodItemId: value.finishedGoodItemId } : {}),
-              ...(typeof value.finishedGoodName === 'string' ? { finishedGoodName: value.finishedGoodName } : {}),
-              ...(Array.isArray(value.components) ? { components: value.components } : {}),
-            }];
-          });
-          const items = boq.items.filter((item) => Number.isFinite(item.quantity) && item.quantity > 0);
-          const gaps: string[] = [];
-          let completeCount = 0;
-          for (const item of items) {
-            const linked = revisions.filter((revision) => revision.boqId === boq.id && revision.boqItemId === item.id);
-            const approved = linked.find((revision) => revision.status === 'approved'
-              && revision.designRevisionId === designRevisionId);
-            if (!approved) {
-              gaps.push(linked.length > 0 ? `${item.itemName}: BOM chưa duyệt đúng revision thiết kế` : `${item.itemName}: chưa có BOM`);
-              continue;
-            }
-            if (!interiorFinishedGoodMatchesBOQItem(item, approved)) {
-              gaps.push(`${item.itemName}: thành phẩm "${approved.finishedGoodName ?? 'chưa có tên'}" không khớp hạng mục BOQ`);
-              continue;
-            }
-            if (!isCompleteInteriorBOMForBOQItem(item, approved, { boqId: boq.id, designRevisionId })) {
-              gaps.push(`${item.itemName}: BOM thiếu dòng vật tư hợp lệ`);
-              continue;
-            }
-            completeCount += 1;
-          }
-          bomReady = items.length > 0 && completeCount === items.length;
-          bomEvidence = items.length === 0
-            ? 'BOQ không có hạng mục sản xuất để đối chiếu.'
-            : `${completeCount}/${items.length} hạng mục có BOM đã duyệt, đủ vật tư và đúng thành phẩm.`
-              + (gaps.length > 0 ? ` ${gaps.slice(0, 3).join('; ')}.` : '');
-        }
-      }
-    } catch {
-      bomEvidence = 'Không đọc được BOQ/BOM từ dữ liệu đã lưu; điều kiện phát lệnh vẫn bị khóa.';
-    }
-  }
-
-  const pendingAddenda = addenda.filter((item) => item.status === 'pending' || item.status === 'legacy_unverified');
-  return {
-    designLocked,
-    designEvidence,
-    bomReady,
-    bomEvidence,
-    noPendingAddenda: pendingAddenda.length === 0,
-    addendaEvidence: pendingAddenda.length > 0
-      ? `${pendingAddenda.length} phụ lục đang chờ hoặc thiếu bằng chứng: ${pendingAddenda.map((item) => item.code).join(', ')}.`
-      : 'Không có phụ lục đang chờ hoặc thiếu bằng chứng xác nhận.',
-  };
-}
-
 export async function GET(request: Request): Promise<NextResponse> {
   const ctx = await resolveInteriorContext(request);
   if (!ctx.ok) return ctx.response;
@@ -341,18 +211,12 @@ export async function GET(request: Request): Promise<NextResponse> {
     clientRepresentative: typeof contractRow.clientRepresentative === 'string' ? contractRow.clientRepresentative : null,
   };
   if (data.financeAccess !== true) {
-    const operationalContract = {
-      id: contractRow.id,
-      contractNumber: contractRow.contractNumber,
-      boqId: typeof contractRow.boqId === 'string' ? contractRow.boqId : '',
-      status: contractRow.status,
-    };
     return NextResponse.json({
       success: true,
       data: {
         overview: { hasContract: true, financeAccess: false, contractSummary: summary, workflowCommands, commercialWorkflow },
         hasContract: true,
-        contracts: [operationalContract],
+        contracts: [summary],
         total: 1,
       },
     }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
@@ -392,13 +256,9 @@ export async function GET(request: Request): Promise<NextResponse> {
     const milestoneOrder = numericField(raw.milestoneOrder);
     const percentage = numericField(raw.percentage);
     const amount = numericField(raw.amount);
-    const collectedAmount = numericField(raw.collectedAmount);
     if (milestoneOrder === null || !Number.isInteger(milestoneOrder)
       || percentage === null || percentage < 0 || percentage > 100
-      || amount === null || amount < 0
-      || (raw.collectedAmount !== undefined && raw.collectedAmount !== null
-        && (collectedAmount === null || collectedAmount < 0 || collectedAmount > amount))
-      || (raw.status === 'paid' && collectedAmount !== null && collectedAmount < amount)) {
+      || amount === null || amount < 0) {
       return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_LOOKUP_FAILED' }, { status: 503 });
     }
     milestones.push({
@@ -407,7 +267,6 @@ export async function GET(request: Request): Promise<NextResponse> {
       status: raw.status as PaymentMilestone['status'],
       ...(typeof raw.dueDate === 'string' ? { dueDate: raw.dueDate } : {}),
       ...(typeof raw.paidAt === 'string' ? { paidAt: raw.paidAt } : {}),
-      ...(collectedAmount !== null ? { collectedAmount } : {}),
     });
   }
 
@@ -453,12 +312,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     milestones,
     addenda: [],
   };
-  const workshopReadiness = await readWorkshopReleaseReadiness(ctx, requestedProjectId, contractRow, addendaView);
   const baseOverview = InteriorContractAnalyticsService.buildResponseFromDBContract(
     contract,
     typeof data.project.code === 'string' ? data.project.code : requestedProjectId,
     typeof data.project.name === 'string' ? data.project.name : undefined,
-    workshopReadiness,
   );
 
   // Enrich financialAnalysis with real BOQ COGS when available
@@ -848,48 +705,66 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
-  // Handle action: staff-sign-contract — internal approval on behalf of customer
+  // Handle action: staff-sign-contract — record authorized internal customer-consent evidence.
   if (body.action === 'staff-sign-contract') {
-    const STAFF_SIGN_ROLES = new Set(['owner', 'admin', 'director', 'pm']);
-    const actorRole = typeof ctx.actor.role === 'string' ? ctx.actor.role.toLowerCase() : '';
-    if (!STAFF_SIGN_ROLES.has(actorRole)) {
-      return NextResponse.json({ success: false, error: 'INTERIOR_PERMISSION_DENIED' }, { status: 403 });
-    }
-    if (!validInteriorUuid(body.contractId)) {
-      return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_ID_INVALID' }, { status: 400 });
+    if (!validInteriorUuid(body.projectId) || !validInteriorUuid(body.contractId)) {
+      return NextResponse.json({ success: false, error: 'INTERIOR_PROJECT_OR_CONTRACT_ID_INVALID' }, { status: 400 });
     }
     if (typeof body.internalNotes !== 'string' || !body.internalNotes.trim()) {
       return NextResponse.json({ success: false, error: 'INTERIOR_STAFF_SIGN_NOTES_REQUIRED' }, { status: 400 });
     }
     const repository = new SupabaseInteriorRepository(ctx.supabase as unknown as SupabaseClient);
     try {
-      const existing = await repository.getContract(ctx.tenantId, body.contractId as string);
-      if (!existing) {
-        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_FOUND' }, { status: 404 });
-      }
-      if (existing.status !== 'draft' && existing.status !== 'in_review') {
-        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_SIGNABLE' }, { status: 409 });
-      }
-      const now = new Date().toISOString();
-      const actorName = typeof ctx.actor.full_name === 'string' && ctx.actor.full_name.trim()
-        ? ctx.actor.full_name.trim() : String(ctx.actor.id);
-      const noteEntry = `[Duyệt nội bộ ${now.slice(0, 10)} bởi ${actorName}]: ${(body.internalNotes as string).trim()}`;
-      const updated = {
-        ...existing,
-        status: 'signed' as const,
-        signedDate: now.slice(0, 10),
-        notes: existing.notes ? `${existing.notes}\n\n${noteEntry}` : noteEntry,
-        updatedAt: now,
-      };
-      await repository.saveContract(ctx.tenantId, updated);
-      return NextResponse.json({ success: true, data: { contractId: existing.id, status: 'signed' } }, {
+      const signoffId = await repository.recordInternalContractSignoff(
+        body.projectId,
+        body.contractId,
+        body.internalNotes.trim(),
+      );
+      return NextResponse.json({
+        success: true,
+        data: { contractId: body.contractId, signoffId, status: 'signed' },
+      }, {
         status: 200,
         headers: { 'Cache-Control': 'no-store, max-age=0' },
       });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '';
-      if (message.includes('AuthorizationViolation')) {
-        return NextResponse.json({ success: false, error: 'INTERIOR_PERMISSION_DENIED' }, { status: 403 });
+      if (message.includes('INTERIOR_PERMISSION_DENIED')
+        || message.includes('INTERIOR_CONTRACT_SIGN_PERMISSION_DENIED')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_PERMISSION_DENIED' }, { status: 403 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_SIGN_SEPARATION_OF_DUTIES_REQUIRED')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_SEPARATION_OF_DUTIES_REQUIRED' }, { status: 403 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_CREATOR_UNKNOWN')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_CREATOR_UNKNOWN' }, { status: 403 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_NOT_FOUND')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_FOUND' }, { status: 404 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_NOT_SIGNABLE')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_NOT_SIGNABLE' }, { status: 409 });
+      }
+      if (message.includes('INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_QUOTATION_APPROVAL_EVIDENCE_REQUIRED' }, { status: 409 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_PROJECT_MISMATCH')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_PROJECT_MISMATCH' }, { status: 409 });
+      }
+      if (message.includes('INTERIOR_QUOTATION_APPROVAL_EVIDENCE_MISMATCH')
+        || message.includes('INTERIOR_CONTRACT_APPROVAL_SUBJECT_STALE')
+        || message.includes('INTERIOR_CONTRACT_SIGNATURE_EVIDENCE_REQUIRED')
+        || message.includes('INTERIOR_CONTRACT_SIGNATURE_EVIDENCE_INVALID')
+        || message.includes('INTERIOR_CONTRACT_LINEAGE_MISMATCH')
+        || message.includes('INTERIOR_CONTRACT_DESIGN_LINEAGE_MISMATCH')
+        || message.includes('INTERIOR_CONTRACT_BASELINE_MUST_MATCH_ACCEPTED_QUOTATION')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_EVIDENCE_MISMATCH' }, { status: 409 });
+      }
+      if (message.includes('PGRST202') || message.includes('42883') || message.includes('interior_record_contract_internal_signoff')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_FEATURE_NOT_DEPLOYED' }, { status: 503 });
+      }
+      if (message.includes('INTERIOR_CONTRACT_SIGN_INPUT_INVALID')) {
+        return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_INPUT_INVALID' }, { status: 400 });
       }
       return NextResponse.json({ success: false, error: 'INTERIOR_CONTRACT_SIGN_FAILED' }, { status: 503 });
     }
@@ -926,15 +801,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           : error.code === '23514' || error.code === '22023'
           ? 422
           : 503;
-        const reason = error.message?.includes('MANUFACTURING_FINISHED_GOOD_SOURCE_MISMATCH')
-          ? 'INTERIOR_PRODUCTION_FINISHED_GOOD_SOURCE_MISMATCH'
-          : error.message?.includes('MANUFACTURING_INTERIOR_DESIGN_ASSETS_REQUIRED')
-          ? 'INTERIOR_PRODUCTION_DESIGN_ASSETS_REQUIRED'
-          : error.message?.includes('MANUFACTURING_INTERIOR_ADDENDUM_EVIDENCE_REQUIRED')
-          ? 'INTERIOR_PRODUCTION_ADDENDUM_EVIDENCE_REQUIRED'
-          : error.message?.includes('INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED')
-          ? 'INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED'
-          : status === 403
+        const reason = status === 403
           ? 'INTERIOR_PERMISSION_DENIED'
           : status === 409
           ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'

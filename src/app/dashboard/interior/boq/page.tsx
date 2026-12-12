@@ -1683,10 +1683,14 @@ export default function InteriorBOQPage() {
             <div className="p-3.5 rounded-xl bg-emerald-50 text-xs text-emerald-900 space-y-2 border border-emerald-200">
               <div className="font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                Dữ liệu BOQ R1.0 đã được xác nhận!
+                {data.boqId ? `BOQ ${data.audit.versionLabel} đang được chọn` : 'Chưa có mã revision BOQ để liên kết'}
               </div>
               <div>
-                Hệ thống sẽ chuyển toàn bộ giá bán <strong>1,680,000,000 đ</strong> sang module <em>Báo giá &amp; Hợp đồng</em> kèm theo điều khoản thanh toán 4 đợt.
+                Dự án <strong>{currentProject.name || data.project.name}</strong> · giá trị BOQ <strong>{data.kpis.totalClientPrice.formattedValue}</strong>.
+                {data.boqId
+                  ? <> Hệ thống sẽ giữ đúng dự án và revision này khi mở quy trình Báo giá &amp; Hợp đồng.</>
+                  : <> Trang sau vẫn giữ đúng dự án; bạn sẽ chọn revision đủ điều kiện tại đó.</>}
+                {' '}Chỉ BOQ đủ điều kiện mới được tạo báo giá; giá và điều khoản do dịch vụ thương mại áp dụng.
               </div>
             </div>
 
@@ -1698,12 +1702,19 @@ export default function InteriorBOQPage() {
               >
                 Hủy
               </button>
-              <Link
-                href="/dashboard/interior/contracts"
-                className="px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold"
-              >
-                Chuyển sang Báo giá &amp; Hợp đồng →
-              </Link>
+              {selectedProjectId ? (
+                <Link
+                  href={'/dashboard/interior/contracts?projectId=' + encodeURIComponent(selectedProjectId)
+                    + (data.boqId ? '&boqId=' + encodeURIComponent(data.boqId) : '')}
+                  className="px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold"
+                >
+                  Chuyển sang Báo giá &amp; Hợp đồng →
+                </Link>
+              ) : (
+                <button type="button" disabled className="px-4 py-2 rounded-xl bg-[#0f4c3a] text-white text-xs font-semibold opacity-50">
+                  Chuyển sang Báo giá &amp; Hợp đồng →
+                </button>
+              )}
             </div>
           </div>
         </div>

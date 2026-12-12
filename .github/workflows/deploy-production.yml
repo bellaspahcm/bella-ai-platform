@@ -120,7 +120,23 @@ jobs:
         run: node scripts/apply-bella-interior-hq-onboarding-migration.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
-      - name: Apply only reviewed Interior workshop release migrations
+      - name: Apply only the reviewed Interior quotation snapshot migration
+        run: node scripts/apply-interior-quotation-snapshot-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior quotation client preview migration
+        run: node scripts/apply-interior-quotation-client-preview-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior contract sign-off migration
+        run: node scripts/apply-interior-contract-internal-signoff-migration.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior payment-gate and TT99 migrations
+        run: node scripts/apply-interior-payment-tt99-migrations.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior BOM identity migration
         run: node scripts/apply-interior-workshop-release-migrations.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}

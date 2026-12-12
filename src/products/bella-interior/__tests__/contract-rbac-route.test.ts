@@ -1,7 +1,6 @@
 import { GET as readContract } from '@/app/api/interior/contracts/route';
 import { resolveInteriorContext } from '../lib/server-context';
 import { interiorRbacRpcClient } from '../lib/rbac-api';
-import { SupabaseInteriorRepository } from '../repositories/supabase.repository';
 
 jest.mock('../lib/server-context', () => ({
   INTERIOR_PERMISSIONS: {
@@ -69,91 +68,6 @@ describe('Interior contract read RBAC route', () => {
     expect(body.data.overview).toEqual(expect.objectContaining({ hasContract: true, financeAccess: true }));
     expect((body.data.overview['workflowCommands'] as Record<string, unknown>).releaseProductionAvailable).toBe(true);
     expect(((body.data.overview['workshopReleaseGating'] as Record<string, unknown>).isEligible)).toBe(false);
-  });
-
-  it('derives release readiness from the contract revision, locked BOQ, approved BOM, and persisted design assets', async () => {
-    const boqId = '123e4567-e89b-42d3-a456-426614174010';
-    const boqItemId = '123e4567-e89b-42d3-a456-426614174011';
-    const designRevisionId = '123e4567-e89b-42d3-a456-426614174012';
-    const boq = {
-      id: boqId,
-      projectId,
-      versionNumber: 1,
-      designRevisionId,
-      status: 'locked_for_contract',
-      snapshotSealedAt: '2026-11-01T00:00:00.000Z',
-      totalInternalCost: 100,
-      items: [{ id: boqItemId, itemName: 'Sofa da', quantity: 1 }],
-    };
-    const listDesign = jest.spyOn(SupabaseInteriorRepository.prototype, 'listDesignRevisionPortfolioSummaries')
-      .mockResolvedValue([{
-        projectId,
-        canReadDesign: true,
-        revisions: [{
-          id: designRevisionId,
-          projectId,
-          versionNumber: 1,
-          status: 'approved',
-          isActiveRevision: true,
-          assets: [
-            { type: 'concept_3d', fileUrl: 'r2://design/render.png' },
-            { type: 'technical_2d', fileUrl: 'r2://design/drawing.pdf' },
-          ],
-        }],
-      }]);
-    const getBoq = jest.spyOn(SupabaseInteriorRepository.prototype, 'getBOQ')
-      .mockResolvedValue(boq as unknown as Awaited<ReturnType<SupabaseInteriorRepository['getBOQ']>>);
-    const rpc = jest.fn(async (name: string) => {
-      if (name === 'interior_list_manufacturing_bom_data') {
-        return { data: { revisions: [{
-          status: 'approved',
-          boqId,
-          boqItemId,
-          designRevisionId,
-          finishedGoodItemId: boqItemId,
-          finishedGoodName: 'Sofa da',
-          components: [{ materialId: 'material-1', unit: 'Bộ', quantityPerUnit: 1 }],
-        }] }, error: null };
-      }
-      return { data: {
-        hasContract: true,
-        financeAccess: true,
-        project: { id: projectId, code: 'INT-001', name: 'Project 1' },
-        contract: {
-          ...contract,
-          boqId,
-          boqVersionNumber: 1,
-          designRevisionId,
-          designVersionNumber: 1,
-          milestones: [{ ...contract.milestones[0], status: 'pending', collectedAmount: 15_000 }],
-        },
-      }, error: null };
-    });
-    rpcClientFactoryMock.mockReturnValue({ rpc } as unknown as ReturnType<typeof interiorRbacRpcClient>);
-
-    const response = await readContract(new Request(`https://bella.example/api/interior/contracts?projectId=${projectId}`));
-    const body = await response.json() as { data: { overview: {
-      workshopReleaseGating: { isEligible: boolean; criteria: Array<{ id: string; satisfied: boolean; evidence: string }> };
-      kpis: { collectedAmount: { rawValue: number } };
-      milestones: Array<{ collectedAmount: number; remainingAmount: number; status: string }>;
-    } } };
-
-    expect(response.status).toBe(200);
-    expect(listDesign).toHaveBeenCalledWith('tenant-a', [projectId]);
-    expect(getBoq).toHaveBeenCalledWith('tenant-a', boqId);
-    expect(rpc).toHaveBeenCalledWith('interior_list_manufacturing_bom_data', { p_project_id: projectId });
-    const criteria = body.data.overview.workshopReleaseGating.criteria;
-    expect(body.data.overview.workshopReleaseGating.isEligible).toBe(false);
-    expect(criteria.find((criterion) => criterion.id === 'crit-design-lock')?.satisfied).toBe(true);
-    expect(criteria.find((criterion) => criterion.id === 'crit-bom-ready')?.satisfied).toBe(true);
-    expect(criteria.find((criterion) => criterion.id === 'crit-no-open-dispute')?.satisfied).toBe(true);
-    expect(criteria.find((criterion) => criterion.id === 'crit-deposit')?.satisfied).toBe(false);
-    expect(body.data.overview.kpis.collectedAmount.rawValue).toBe(15_000);
-    expect(body.data.overview.milestones[0]).toEqual(expect.objectContaining({
-      collectedAmount: 15_000,
-      remainingAmount: 15_000,
-      status: 'partial',
-    }));
   });
 
   it('returns only non-financial contract summary when the RPC masks finance fields', async () => {

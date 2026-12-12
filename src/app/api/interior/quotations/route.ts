@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import { resolveInteriorContext } from '@/products/bella-interior/lib/server-context';
 import { isInteriorRbacRecord, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
@@ -16,6 +17,42 @@ function optionalText(value: unknown, maximumLength: number): string | undefined
   if (value === undefined) return undefined;
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > maximumLength) return null;
   return value.trim();
+}
+
+function requestCorrelationId(request: Request): string {
+  const vercelId = request.headers.get('x-vercel-id')?.trim();
+  return vercelId && /^[A-Za-z0-9:_-]{1,128}$/.test(vercelId) ? vercelId : randomUUID();
+}
+
+function quotationFailureDiagnostic(error: unknown): {
+  errorCode: string | null;
+  errorMarker: string | null;
+  errorType: string;
+} {
+  let current: unknown = error;
+  let errorCode: string | null = null;
+  let errorMarker: string | null = null;
+  let errorType = 'UnknownError';
+
+  for (let depth = 0; depth < 5 && isInteriorRbacRecord(current); depth += 1) {
+    if (errorCode === null && typeof current.code === 'string'
+      && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(current.code)) {
+      errorCode = current.code;
+    }
+    if (errorType === 'UnknownError' && typeof current.name === 'string'
+      && current.name !== 'Error' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(current.name)) {
+      errorType = current.name;
+    }
+    if (errorMarker === null && typeof current.message === 'string') {
+      const marker = current.message.match(
+        /\b(?:INTERIOR_[A-Z0-9_]+|AuthorizationViolation|QuotationGenerationError|QuotationTermsInvalid|QuotationPriceRequired|TenantIsolationViolationError)\b/,
+      );
+      if (marker) errorMarker = marker[0];
+    }
+    current = current.cause;
+  }
+
+  return { errorCode, errorMarker, errorType };
 }
 
 function safeQuotation(quotation: Awaited<ReturnType<SupabaseInteriorRepository['listQuotationsByProject']>>[number]) {
@@ -63,6 +100,7 @@ export async function GET(request: Request): Promise<NextResponse> {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const requestId = requestCorrelationId(request);
   const ctx = await resolveInteriorContext(request);
   if (!ctx.ok) return ctx.response;
 
@@ -109,6 +147,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ success: false, error: 'Quotation terms are invalid' }, { status: 400 });
   }
 
+  let failureStage = 'load_boq_and_existing_quotations';
   try {
     const repository = new SupabaseInteriorRepository(ctx.supabase);
     const [boq, existing] = await Promise.all([
@@ -125,6 +164,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ success: false, error: 'INTERIOR_QUOTATION_ALREADY_EXISTS_FOR_BOQ' }, { status: 409 });
     }
 
+    failureStage = 'generate_and_persist_snapshot';
     const service = new InteriorQuotationMarginService(repository);
     const quotation = await service.generateQuotationFromBOQ({
       tenantId: ctx.tenantId,
@@ -138,6 +178,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       ...(quotationNumber !== undefined ? { quotationNumber } : {}),
       ...(paymentTerms !== undefined ? { paymentTerms } : {}),
     });
+    failureStage = 'prepare_client_response';
     const customerView = await service.getClientQuotationView(ctx.tenantId, quotation);
 
     return NextResponse.json({
@@ -161,6 +202,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (/QuotationGenerationError|QuotationTermsInvalid|QuotationPriceRequired/i.test(message)) {
       return NextResponse.json({ success: false, error: 'INTERIOR_QUOTATION_SOURCE_OR_TERMS_INVALID' }, { status: 422 });
     }
+    console.error('[interior.quotations.create_failed]', {
+      requestId,
+      stage: failureStage,
+      ...quotationFailureDiagnostic(error),
+    });
     return NextResponse.json({ success: false, error: 'INTERIOR_QUOTATION_CREATE_FAILED' }, { status: 503 });
   }
 }

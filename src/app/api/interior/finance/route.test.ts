@@ -14,12 +14,14 @@ describe('Finance authenticated read route', () => {
     expect(read).not.toHaveBeenCalled();
   });
   it('passes the verified tenant and requested project to the read model', async () => {
-    const client = {};
+    const rpc = jest.fn().mockResolvedValue({ data: { contracts: [], invoices: [], measurements: [] }, error: null });
+    const client = { rpc };
     context.mockResolvedValue({ ok: true, tenantId: 'verified-tenant', supabase: client } as never);
-    read.mockResolvedValue({ kind: 'persisted_operational_finance' } as never);
+    read.mockResolvedValue({ kind: 'persisted_operational_finance', receipts: [], milestones: [] } as never);
     const response = await GET(new NextRequest('https://bella.example/api/interior/finance?projectId=p&quarter=Qu%C3%BD%204%2F2026&period=6_months'));
     expect(response.status).toBe(200);
     expect(read).toHaveBeenCalledWith(client, 'verified-tenant', 'Quý 4/2026', '6_months', 'p');
+    expect(rpc).toHaveBeenCalledWith('interior_read_finance_receivables', { p_project_id: 'p' });
   });
   it('does not expose internal database error details', async () => {
     context.mockResolvedValue({ ok: true, tenantId: 'verified-tenant', supabase: {} } as never);

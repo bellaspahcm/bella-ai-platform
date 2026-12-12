@@ -205,12 +205,12 @@ export interface ContractOverviewResponse {
   workflowCommands?: {
     createQuotationAvailable: boolean;
     requestCustomerApprovalAvailable: boolean;
+    staffSignContractAvailable: boolean;
     createContractAvailable: boolean;
     recordPaymentAvailable: boolean;
     createAddendumAvailable: boolean;
     releaseProductionAvailable: boolean;
-    requestPaymentExceptionAvailable: boolean;
-    decidePaymentExceptionAvailable: boolean;
+    paymentExceptionDecisionAvailable?: boolean;
   };
   /** Exact persisted IDs used only to call the already-authorized lifecycle API. */
   commercialWorkflow?: {

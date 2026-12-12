@@ -60,8 +60,10 @@ interface InteriorProjectOption {
 export default function InteriorContractsPage() {
   const searchParams = useSearchParams();
   const initialProjectId = searchParams.get('projectId');
+  const initialBoqId = searchParams.get('boqId');
 
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [linkedBoqId, setLinkedBoqId] = useState<string | null>(initialBoqId);
   const [projectOptions, setProjectOptions] = useState<InteriorProjectOption[]>([]);
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export default function InteriorContractsPage() {
   // Modals & Panels
   const [selectedMilestone, setSelectedMilestone] = useState<MilestoneTableItem | null>(null);
   const [showReleaseModal, setShowReleaseModal] = useState<boolean>(false);
-  const [showNewContractModal, setShowNewContractModal] = useState<boolean>(false);
+  const [showNewContractModal, setShowNewContractModal] = useState<boolean>(initialBoqId !== null);
   const [showAddendumModal, setShowAddendumModal] = useState<boolean>(false);
   const [showContractDocModal, setShowContractDocModal] = useState<boolean>(false);
   const [showPaymentHistoryModal, setShowPaymentHistoryModal] = useState<boolean>(false);
@@ -105,30 +107,39 @@ export default function InteriorContractsPage() {
   }, []);
 
   // Fetch contract data for the selected project
-  const loadData = useCallback(async (projectId: string) => {
+  const loadData = useCallback(async (projectId: string, options?: { preserveView?: boolean }) => {
+    const preserveView = options?.preserveView === true;
     try {
-      setLoading(true);
-      setFetchError(null);
+      if (!preserveView) {
+        setLoading(true);
+        setFetchError(null);
+      }
       const res = await fetch(`/api/interior/contracts?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' });
       if (!res.ok) {
-        setFetchError(`HTTP ${res.status}`);
-        setData(null);
+        if (!preserveView) {
+          setFetchError(`HTTP ${res.status}`);
+          setData(null);
+        }
         return;
       }
       const json = await res.json();
       if (json.success && json.data?.overview) {
         setData(json.data.overview);
-      } else {
+      } else if (!preserveView) {
         setData(null);
         setFetchError('Không thể tải dữ liệu hợp đồng');
       }
     } catch (err) {
       console.error('Failed to load contract overview', err);
-      setFetchError('Lỗi kết nối máy chủ');
-      setData(null);
+      if (!preserveView) {
+        setFetchError('Lỗi kết nối máy chủ');
+        setData(null);
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!preserveView) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -154,7 +165,16 @@ export default function InteriorContractsPage() {
           setLoading(false);
           return;
         }
-        const selected = projects.find((project) => project.id === initialProjectId) ?? projects[0];
+        const selected = initialProjectId === null
+          ? projects[0]
+          : projects.find((project) => project.id === initialProjectId);
+        if (!selected) {
+          setSelectedProjectId(null);
+          setData(null);
+          setFetchError('Dự án trong liên kết không còn khả dụng. Hãy quay lại BOQ và chọn lại dự án.');
+          setLoading(false);
+          return;
+        }
         setSelectedProjectId(selected.id);
       } catch {
         if (!active) return;
@@ -190,6 +210,8 @@ export default function InteriorContractsPage() {
     // Update URL param without hard navigation
     const url = new URL(window.location.href);
     url.searchParams.set('projectId', id);
+    url.searchParams.delete('boqId');
+    setLinkedBoqId(null);
     window.history.replaceState({}, '', url.toString());
   };
 
@@ -263,14 +285,10 @@ export default function InteriorContractsPage() {
   };
 
   const canOpenCommercialWorkflow = (commands?: ContractOverviewResponse['workflowCommands']) => Boolean(
-    commands?.createQuotationAvailable || commands?.requestCustomerApprovalAvailable || commands?.createContractAvailable,
-  );
-
-  const workshopBusinessReady = (gating?: ContractOverviewResponse['workshopReleaseGating']) => Boolean(
-    gating?.criteria.filter((criterion) => criterion.id !== 'crit-deposit').every((criterion) => criterion.satisfied),
-  );
-  const workshopFlowAvailable = (commands?: ContractOverviewResponse['workflowCommands']) => Boolean(
-    commands?.releaseProductionAvailable || commands?.requestPaymentExceptionAvailable || commands?.decidePaymentExceptionAvailable,
+    commands?.createQuotationAvailable
+      || commands?.requestCustomerApprovalAvailable
+      || commands?.createContractAvailable
+      || commands?.staffSignContractAvailable,
   );
 
   const handleOpenWorkshopRelease = () => {
@@ -585,14 +603,15 @@ export default function InteriorContractsPage() {
         {showNewContractModal && selectedProjectId && (
           <CommercialWorkflowModal
             projectId={selectedProjectId}
+            initialBoqId={linkedBoqId ?? undefined}
             permissions={{
               createQuotationAvailable: data?.workflowCommands?.createQuotationAvailable === true,
               requestCustomerApprovalAvailable: data?.workflowCommands?.requestCustomerApprovalAvailable === true,
               createContractAvailable: data?.workflowCommands?.createContractAvailable === true,
-              staffSignContractAvailable: data?.workflowCommands?.requestCustomerApprovalAvailable === true,
+              staffSignContractAvailable: data?.workflowCommands?.staffSignContractAvailable === true,
             }}
             onClose={() => setShowNewContractModal(false)}
-            onChanged={() => loadData(selectedProjectId)}
+            onChanged={() => loadData(selectedProjectId, { preserveView: true })}
           />
         )}
       </div>
@@ -624,10 +643,10 @@ export default function InteriorContractsPage() {
             </dl>
           ) : <p className="mt-3 text-sm text-rose-600">Không tải được thông tin hợp đồng.</p>}
           <p className="mt-5 text-xs text-slate-500">Khoản tiền và tiến độ thu chỉ hiển thị cho người có quyền Finance Read.</p>
-          {data.workflowCommands?.requestCustomerApprovalAvailable && data.commercialWorkflow ? (
+          {(data.workflowCommands?.requestCustomerApprovalAvailable || data.workflowCommands?.staffSignContractAvailable) && data.commercialWorkflow ? (
             <button type="button" onClick={() => setShowNewContractModal(true)}
               className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white">
-              Gửi hợp đồng cho khách hàng chấp thuận
+              Xử lý chấp thuận và ký hợp đồng
             </button>
           ) : null}
         </section>
@@ -638,7 +657,7 @@ export default function InteriorContractsPage() {
               createQuotationAvailable: false,
               requestCustomerApprovalAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
               createContractAvailable: false,
-              staffSignContractAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
+              staffSignContractAvailable: data.workflowCommands?.staffSignContractAvailable === true,
             }}
             contract={{
               id: data.commercialWorkflow.contractId,
@@ -647,7 +666,7 @@ export default function InteriorContractsPage() {
               quotationVersionNumber: data.commercialWorkflow.quotationVersionNumber,
             }}
             onClose={() => setShowNewContractModal(false)}
-            onChanged={() => loadData(selectedProjectId)}
+            onChanged={() => loadData(selectedProjectId, { preserveView: true })}
           />
         ) : null}
       </div>
@@ -779,21 +798,19 @@ export default function InteriorContractsPage() {
 
             <button
               type="button"
-              onClick={() => setShowReleaseModal(true)}
-              disabled={!workshopFlowAvailable(data.workflowCommands)}
+              onClick={handleOpenWorkshopRelease}
+              disabled={!data.workflowCommands?.releaseProductionAvailable && !data.workflowCommands?.paymentExceptionDecisionAvailable}
               title={
-                !workshopFlowAvailable(data.workflowCommands)
-                  ? 'Cần quyền phát lệnh hoặc quyền gửi/duyệt ngoại lệ thanh toán.'
-                  : !workshopBusinessReady(data.workshopReleaseGating)
-                    ? `Mở để xem bằng chứng còn thiếu (${data.workshopReleaseGating.criteria.filter((c) => c.id !== 'crit-deposit' && !c.satisfied).length}); máy chủ vẫn chặn phát lệnh nếu chưa đạt.`
-                    : data.workshopReleaseGating.isEligible
-                      ? 'Mở điều kiện và phát lệnh xưởng'
-                      : 'Mở quy trình để ghi lý do và xin duyệt ngoại lệ thanh toán'
+                data.workflowCommands?.releaseProductionAvailable
+                  ? 'Chọn xưởng nhận lệnh và xem điều kiện phát lệnh'
+                  : data.workflowCommands?.paymentExceptionDecisionAvailable
+                    ? 'Xem yêu cầu ngoại lệ thanh toán và quyết định theo quyền được cấp'
+                    : 'Bạn cần quyền phát lệnh hoặc quyền duyệt ngoại lệ để mở quy trình này'
               }
               className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chuyển lệnh sang xưởng' : data.workflowCommands?.decidePaymentExceptionAvailable ? 'Duyệt ngoại lệ xưởng' : 'Xin ngoại lệ thanh toán'}</span>
+              <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng nhận lệnh' : 'Duyệt ngoại lệ thanh toán'}</span>
             </button>
 
             <button
@@ -1783,11 +1800,11 @@ export default function InteriorContractsPage() {
                   <button
                     type="button"
                     onClick={handleOpenWorkshopRelease}
-                    disabled={!workshopFlowAvailable(data.workflowCommands)}
+                    disabled={!data.workflowCommands?.releaseProductionAvailable && !data.workflowCommands?.paymentExceptionDecisionAvailable}
                     className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng &amp; xem điều kiện phát lệnh' : data.workflowCommands?.decidePaymentExceptionAvailable ? 'Mở yêu cầu để duyệt ngoại lệ' : 'Mở để gửi yêu cầu ngoại lệ'}</span>
+                    <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng nhận lệnh' : 'Mở yêu cầu duyệt ngoại lệ'}</span>
                   </button>
                 </div>
               </>
@@ -1938,7 +1955,7 @@ export default function InteriorContractsPage() {
             createQuotationAvailable: data.workflowCommands?.createQuotationAvailable === true,
             requestCustomerApprovalAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
             createContractAvailable: data.workflowCommands?.createContractAvailable === true,
-            staffSignContractAvailable: data.workflowCommands?.requestCustomerApprovalAvailable === true,
+            staffSignContractAvailable: data.workflowCommands?.staffSignContractAvailable === true,
           }}
           contract={data.commercialWorkflow ? {
             id: data.commercialWorkflow.contractId,
@@ -1947,7 +1964,7 @@ export default function InteriorContractsPage() {
             quotationVersionNumber: data.commercialWorkflow.quotationVersionNumber,
           } : undefined}
           onClose={() => setShowNewContractModal(false)}
-          onChanged={() => loadData(selectedProjectId)}
+          onChanged={() => loadData(selectedProjectId, { preserveView: true })}
         />
       )}
       {showAddendumModal && selectedProjectId && data.commercialWorkflow && (

@@ -18,6 +18,7 @@ import type {
   ContractAddendum,
   PaymentMilestone,
 } from '../domain/commercial-costing/types';
+import type { InteriorQuotationClientPreview } from '../domain/commercial-costing/quotation.types';
 import type { PaymentTransaction } from '../domain/commercial-costing/contract.types';
 import type { CustomerApproval } from '../domain/commercial-costing/approval.types';
 import type {
@@ -119,6 +120,7 @@ export interface IInteriorRepository {
   createQuotationSnapshot(tenantId: string, quotation: InteriorQuotation): Promise<void>;
   saveQuotation(tenantId: string, quotation: InteriorQuotation): Promise<void>;
   getQuotation(tenantId: string, quotationId: string): Promise<InteriorQuotation | null>;
+  getQuotationClientPreview(tenantId: string, quotationId: string): Promise<InteriorQuotationClientPreview | null>;
   listQuotationsByProject(tenantId: string, projectId: string): Promise<InteriorQuotation[]>;
   listQuotationRevisions(tenantId: string, projectId: string): Promise<InteriorQuotation[]>;
   createContractWithMilestones(tenantId: string, contract: InteriorContract): Promise<void>;
@@ -168,4 +170,3 @@ export interface IInteriorRepository {
   saveWarrantyTicket(tenantId: string, ticket: WarrantyServiceTicket): Promise<void>;
   listWarrantyTickets(tenantId: string, projectId?: string): Promise<WarrantyServiceTicket[]>;
 }
-

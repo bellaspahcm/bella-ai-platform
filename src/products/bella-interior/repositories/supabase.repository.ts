@@ -27,6 +27,7 @@ import type {
   PaymentMilestone,
   ContractAddendum,
 } from '../domain/commercial-costing/types';
+import type { InteriorQuotationClientPreview } from '../domain/commercial-costing/quotation.types';
 import type { PaymentTransaction } from '../domain/commercial-costing/contract.types';
 import type {
   CustomerApproval,
@@ -68,7 +69,7 @@ import type {
   ForkBOQRevisionInput,
 } from '../domain/commercial-costing/boq-version-diff.types';
 import { ensureUuid, isUuid } from '../lib/uuid-helper';
-import { interiorRbacRpcClient, isInteriorRbacRecord } from '../lib/rbac-api';
+import { interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '../lib/rbac-api';
 import { readManufacturingInteriorOrders } from '../lib/manufacturing-order-readback';
 import type { InteriorProductionOrderSummary } from '../domain/interior-query.types';
 
@@ -444,6 +445,12 @@ interface WarrantyServiceTicketRow {
 // ---------------------------------------------------------------------------
 // Mapper helpers — DB row → Domain type
 // ---------------------------------------------------------------------------
+
+function errorWithCause(message: string, cause: unknown): Error {
+  const error = new Error(message);
+  Object.defineProperty(error, 'cause', { value: cause });
+  return error;
+}
 
 function toNum(v: string | number | null | undefined): number {
   if (v === null || v === undefined) return 0;
@@ -1734,7 +1741,7 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
       'interior_read_boq_for_commercial',
       { p_boq_id: boqId },
     );
-    if (error) throw new Error(`[InteriorRepo] getBOQ failed: ${error.message}`);
+    if (error) throw errorWithCause('[InteriorRepo] getBOQ failed', error);
     if (!isInteriorRbacRecord(data) || !isInteriorRbacRecord(data.boq)) return null;
     const items = Array.isArray(data.items)
       ? data.items.filter(isInteriorRbacRecord).map((item) => mapRowToBOQItem(item as unknown as BOQItemRow))
@@ -1787,8 +1794,11 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
         p_items: quotation.items.map((item) => mapQuotationItemToRow(item, tenantId)),
       },
     );
-    if (error || data !== quotation.id) {
-      throw new Error(`[InteriorRepo] atomic quotation snapshot creation failed: ${error?.message ?? 'unexpected result'}`);
+    if (error) {
+      throw errorWithCause('[InteriorRepo] atomic quotation snapshot creation failed', error);
+    }
+    if (data !== quotation.id) {
+      throw new Error('[InteriorRepo] atomic quotation snapshot creation returned an unexpected result');
     }
   }
 
@@ -1810,13 +1820,81 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
     return mapRowToQuotation(data as unknown as InteriorQuotationRow);
   }
 
+  async getQuotationClientPreview(tenantId: string, quotationId: string): Promise<InteriorQuotationClientPreview | null> {
+    if (!tenantId) throw new Error('[InteriorRepo] Tenant isolation violation');
+    const { data, error } = await interiorRbacRpcClient(this.supabase).rpc(
+      'interior_read_quotation_client_preview',
+      { p_quotation_id: quotationId },
+    );
+    if (error) throw new Error(`[InteriorRepo] getQuotationClientPreview failed: ${error.message}`);
+    if (data === null) return null;
+    if (!isInteriorRbacRecord(data) || data.tenant_id !== tenantId || !Array.isArray(data.items)) {
+      throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+    }
+
+    const numberField = (value: unknown): number | null => {
+      if (typeof value !== 'number' && typeof value !== 'string') return null;
+      if (typeof value === 'string' && value.trim() === '') return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const requiredNumber = (value: unknown): number => {
+      const parsed = numberField(value);
+      if (parsed === null) throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      return parsed;
+    };
+    const requiredText = (value: unknown): string => {
+      if (typeof value !== 'string') throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      return value;
+    };
+    const status = data.status;
+    const statuses: readonly InteriorQuotation['status'][] = ['draft', 'sent_to_client', 'negotiating', 'accepted', 'rejected'];
+    if (typeof status !== 'string' || !statuses.includes(status as InteriorQuotation['status'])) {
+      throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+    }
+    const items = data.items.map((value): InteriorQuotationClientPreview['items'][number] => {
+      if (!isInteriorRbacRecord(value)) throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      const itemNumber = requiredNumber(value.itemNumber);
+      if (!Number.isInteger(itemNumber) || itemNumber < 1) throw new Error('INTERIOR_QUOTATION_PREVIEW_INVALID_DATA');
+      return {
+        itemNumber,
+        roomZoneName: requiredText(value.roomZoneName),
+        itemCode: requiredText(value.itemCode),
+        itemName: requiredText(value.itemName),
+        specifications: typeof value.specifications === 'string' ? value.specifications : '',
+        unit: requiredText(value.unit),
+        quantity: requiredNumber(value.quantity),
+        clientUnitPrice: requiredNumber(value.clientUnitPrice),
+        clientTotalPrice: requiredNumber(value.clientTotalPrice),
+      };
+    });
+
+    return {
+      id: requiredText(data.id),
+      tenantId,
+      projectId: requiredText(data.project_id),
+      quotationNumber: requiredText(data.quotation_number),
+      versionNumber: requiredNumber(data.version_number),
+      status: status as InteriorQuotation['status'],
+      subtotal: requiredNumber(data.subtotal),
+      discountAmount: requiredNumber(data.discount_amount),
+      vatPercent: requiredNumber(data.vat_percent),
+      vatAmount: requiredNumber(data.vat_amount),
+      grandTotal: requiredNumber(data.grand_total),
+      paymentTerms: requiredText(data.payment_terms),
+      validityDays: requiredNumber(data.validity_days),
+      createdAt: requiredText(data.created_at),
+      items,
+    };
+  }
+
   async listQuotationsByProject(tenantId: string, projectId: string): Promise<InteriorQuotation[]> {
     if (!tenantId) throw new Error('[InteriorRepo] Tenant isolation violation');
     const { data, error } = await interiorRbacRpcClient(this.supabase).rpc(
       'interior_read_quotations_by_project',
       { p_project_id: projectId },
     );
-    if (error) throw new Error(`[InteriorRepo] listQuotationsByProject failed: ${error.message}`);
+    if (error) throw errorWithCause('[InteriorRepo] listQuotationsByProject failed', error);
     if (!Array.isArray(data)) return [];
     return data.filter(isInteriorRbacRecord).map((row) => mapRowToQuotation(row as unknown as InteriorQuotationRow));
   }
@@ -1857,6 +1935,23 @@ export class SupabaseInteriorRepository implements IInteriorRepository, IInterio
     if (error || data !== contract.id) {
       throw new Error(`[InteriorRepo] atomic contract creation failed: ${error?.message ?? 'unexpected result'}`);
     }
+  }
+
+  async recordInternalContractSignoff(projectId: string, contractId: string, confirmationBasis: string): Promise<string> {
+    if (!validInteriorUuid(projectId) || !validInteriorUuid(contractId) || !confirmationBasis.trim() || confirmationBasis.length > 1000) {
+      throw new Error('INTERIOR_CONTRACT_SIGN_INPUT_INVALID');
+    }
+    const { data, error } = await interiorRbacRpcClient(this.supabase).rpc(
+      'interior_record_contract_internal_signoff',
+      {
+        p_project_id: projectId,
+        p_contract_id: contractId,
+        p_confirmation_basis: confirmationBasis.trim(),
+      },
+    );
+    if (error) throw new Error([error.code, error.message].filter(Boolean).join(': '));
+    if (!validInteriorUuid(data)) throw new Error('INTERIOR_CONTRACT_SIGN_RPC_INVALID_RESPONSE');
+    return data;
   }
 
   async saveContract(tenantId: string, contract: InteriorContract): Promise<void> {

@@ -16,22 +16,6 @@ const IDENTITY_MIGRATION = Object.freeze({
   file: '20261212160000_interior_manufacturing_boq_finished_good_identity.sql',
   sha256: 'B00B502999797B419BFD10B384F6F1E42DFE8A9BFF5FD9309ABAB90432806A04',
 });
-// These two migrations are one approved change unit and must commit together.
-const PAYMENT_GATE_MIGRATIONS = Object.freeze([
-  Object.freeze({
-    version: '20261212170000',
-    name: 'interior_contract_payment_readback',
-    file: '20261212170000_interior_contract_payment_readback.sql',
-    sha256: 'E65B530D136E4864BAA3AD3D8B1C2FA5307391D2DCFB05E14714B0147596F977',
-  }),
-  Object.freeze({
-    version: '20261212180000',
-    name: 'interior_workshop_payment_gate_exceptions',
-    file: '20261212180000_interior_workshop_payment_gate_exceptions.sql',
-    sha256: '79A7A24B19397F295439316F99DD0ED4DEE92CEA4F6FF980E5F94075D7D7DE7E',
-  }),
-]);
-
 function loadReviewedMigration(migration) {
   const bytes = readFileSync(join(process.cwd(), 'supabase', 'migrations', migration.file));
   const actual = createHash('sha256').update(bytes).digest('hex').toUpperCase();
@@ -185,55 +169,9 @@ async function verifyIdentityMigration(client) {
   }
 }
 
-async function verifyPaymentGateMigrations(client) {
-  const table = await client.query(`SELECT c.oid IS NOT NULL AS exists,
-      coalesce(c.relrowsecurity,false) AS rls,
-      pg_get_userbyid(c.relowner)=d.owner_name AS owner_matches,
-      NOT has_table_privilege('anon',c.oid,'SELECT')
-        AND NOT has_table_privilege('authenticated',c.oid,'SELECT')
-        AND NOT has_table_privilege('service_role',c.oid,'SELECT') AS client_table_closed,
-      NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
-        WHERE a.grantee=0 AND a.privilege_type IN('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER')) AS public_table_closed
-    FROM (SELECT to_regclass('public.interior_workshop_payment_exceptions') AS oid) expected
-    LEFT JOIN pg_class c ON c.oid=expected.oid
-    CROSS JOIN LATERAL (SELECT pg_get_userbyid(datdba) AS owner_name FROM pg_database WHERE datname=current_database()) d`);
-  const tableRow = table.rows[0];
-  if (table.rows.length !== 1 || !tableRow.exists || !tableRow.rls || !tableRow.owner_matches
-    || !tableRow.client_table_closed || !tableRow.public_table_closed) {
-    throw new Error('PAYMENT_EXCEPTION_TABLE_SECURITY_READBACK_FAILED');
-  }
-
-  const expectedFunctions = [
-    ['public.interior_read_contract_project(uuid)', true],
-    ['public.interior_workshop_payment_gate_snapshot(uuid,uuid,uuid,uuid,uuid)', false],
-    ['public.interior_read_workshop_payment_gate(uuid,uuid,uuid,uuid,uuid)', true],
-    ['public.interior_request_workshop_payment_exception(uuid,uuid,uuid,uuid,uuid,text)', true],
-    ['public.interior_decide_workshop_payment_exception(uuid,text,text)', true],
-    ['public.manufacturing_release_interior_item_with_payment_exception(uuid,uuid,uuid,uuid,uuid,text,uuid)', true],
-    ['public.manufacturing_release_interior_item(uuid,uuid,uuid,uuid,uuid,text)', true],
-    ['public.manufacturing_release_interior_item_unchecked(uuid,uuid,uuid,uuid,uuid,text)', false],
-  ];
-  const functionValues = expectedFunctions.map((entry) => `('${entry[0]}',${entry[1]})`).join(',');
-  const functions = await client.query(`WITH expected(signature,client_execute) AS (VALUES ${functionValues})
-    SELECT count(*)::integer AS function_count,
-      coalesce(bool_and(p.oid IS NOT NULL AND p.prosecdef
-        AND p.proconfig @> ARRAY['search_path=""']
-        AND pg_get_userbyid(p.proowner)=d.owner_name
-        AND has_function_privilege('authenticated',p.oid,'EXECUTE')=e.client_execute
-        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
-        AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
-        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')),false) AS all_secure
-    FROM expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
-    CROSS JOIN LATERAL (SELECT pg_get_userbyid(datdba) AS owner_name FROM pg_database WHERE datname=current_database()) d`);
-  if (functions.rows.length !== 1 || functions.rows[0].function_count !== expectedFunctions.length
-    || !functions.rows[0].all_secure) throw new Error('PAYMENT_GATE_RPC_SECURITY_READBACK_FAILED');
-}
-
 async function main() {
   assertRunnerContext();
   const identitySource = loadReviewedMigration(IDENTITY_MIGRATION);
-  const paymentSources = new Map(PAYMENT_GATE_MIGRATIONS.map((migration) => [migration.version, loadReviewedMigration(migration)]));
   const databaseUrl = process.env.PRODUCTION_SUPABASE_DB_URL;
   const config = productionClientConfig(databaseUrl);
   const { Client } = require('pg');
@@ -241,11 +179,10 @@ async function main() {
   await client.connect();
   try {
     await applyGroup(client, [IDENTITY_MIGRATION], new Map([[IDENTITY_MIGRATION.version, identitySource]]), verifyIdentityMigration);
-    await applyGroup(client, PAYMENT_GATE_MIGRATIONS, paymentSources, verifyPaymentGateMigrations);
   } finally {
     await client.end().catch(() => {});
   }
-  console.log('Interior workshop release migrations: reviewed identity migration and atomic payment-gate pair verified.');
+  console.log('Interior workshop release identity migration applied and read back.');
 }
 
 if (require.main === module) {
@@ -257,4 +194,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { IDENTITY_MIGRATION, PAYMENT_GATE_MIGRATIONS, loadReviewedMigration, transactionBody, main };
+module.exports = { IDENTITY_MIGRATION, loadReviewedMigration, transactionBody, main };

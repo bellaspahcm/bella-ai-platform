@@ -73,10 +73,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     if (error) {
       const status = error.code === '42501' ? 403 : error.code === '23505' ? 409 : error.code === '23514' || error.code === '22023' ? 422 : 503;
-      const reason = error.message?.includes('MANUFACTURING_FINISHED_GOOD_SOURCE_MISMATCH') ? 'INTERIOR_PRODUCTION_FINISHED_GOOD_SOURCE_MISMATCH'
-        : error.message?.includes('MANUFACTURING_INTERIOR_DESIGN_ASSETS_REQUIRED') ? 'INTERIOR_PRODUCTION_DESIGN_ASSETS_REQUIRED'
-        : error.message?.includes('MANUFACTURING_INTERIOR_ADDENDUM_EVIDENCE_REQUIRED') ? 'INTERIOR_PRODUCTION_ADDENDUM_EVIDENCE_REQUIRED'
-        : error.message?.includes('INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED') ? 'INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED'
+      const reason = error.message?.includes('INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED') ? 'INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED'
+        : error.message?.includes('MANUFACTURING_BOQ_SNAPSHOT_UNSEALED') ? 'INTERIOR_PRODUCTION_BOQ_SNAPSHOT_UNSEALED'
+        : error.message?.includes('MANUFACTURING_APPROVED_SOURCE_CHAIN_REQUIRED') ? 'INTERIOR_PRODUCTION_SOURCE_CHAIN_INCOMPLETE'
         : status === 403 ? 'INTERIOR_PERMISSION_DENIED' : status === 409 ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
         : status === 422 ? 'INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID' : 'INTERIOR_MANUFACTURING_UNAVAILABLE';
       return NextResponse.json({ success: false, error: reason }, { status, headers });
