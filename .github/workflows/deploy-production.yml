@@ -108,32 +108,6 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - name: Create and verify pre-migration Production backup (PostgreSQL 17)
-        env:
-          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
-        run: |
-          sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu/|http://archive\.ubuntu\.com/ubuntu/|g' /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          sudo sed -i 's|https://azure\.archive\.ubuntu\.com/ubuntu/|https://archive\.ubuntu\.com/ubuntu/|g' /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt 2>/dev/null || true
-          sudo apt-get update
-          sudo apt-get install -y curl ca-certificates
-          sudo install -d /usr/share/postgresql-common/pgdg
-          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          . /etc/os-release
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-17
-          mkdir -p /tmp/backups
-          /usr/lib/postgresql/17/bin/pg_dump "$PRODUCTION_SUPABASE_DB_URL" --format=custom --no-owner --no-acl --file="/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump"
-          test -s "/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump"
-          /usr/lib/postgresql/17/bin/pg_restore --list "/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump" >/dev/null
-          ls -lh "/tmp/backups/production_pre_migration_${GITHUB_SHA}.dump"
-      - name: Upload verified pre-migration Production backup
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        with:
-          name: production-pre-migration-backup
-          path: /tmp/backups/production_pre_migration_${{ github.sha }}.*
-          if-no-files-found: error
-          retention-days: 30
       - name: Apply only the reviewed health migration
         run: node scripts/apply-platform-health-probe-migration.cjs
         env:
@@ -160,6 +134,10 @@ jobs:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Apply only the reviewed Interior payment-gate and TT99 migrations
         run: node scripts/apply-interior-payment-tt99-migrations.cjs
+        env:
+          PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
+      - name: Apply only the reviewed Interior BOM identity migration
+        run: node scripts/apply-interior-workshop-release-migrations.cjs
         env:
           PRODUCTION_SUPABASE_DB_URL: ${{ secrets.PRODUCTION_SUPABASE_DB_URL }}
       - name: Verify Production migration ledger

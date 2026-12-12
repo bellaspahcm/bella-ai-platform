@@ -43,6 +43,7 @@ const contract = {
 
 describe('Interior contract read RBAC route', () => {
   beforeEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllMocks();
     authorizationAuthorizeMock.mockImplementation(async () => ({ status: 'ALLOW', reason: 'AUTHORIZED' }));
     resolveContextMock.mockResolvedValue({

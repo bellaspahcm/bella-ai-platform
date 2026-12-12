@@ -115,6 +115,15 @@ describe('Interior route action and scope mapping', () => {
       .toBe(INTERIOR_PERMISSIONS.productionRelease);
   });
 
+  it('separates payment-exception request and decision permissions', () => {
+    const url = 'https://bella.example/api/interior/production/payment-gate';
+    expect(requiredInteriorPermission(new Request(url), null)).toBe(INTERIOR_PERMISSIONS.approvalRead);
+    expect(requiredInteriorPermission(new Request(url, { method: 'POST' }), { action: 'request_exception' }))
+      .toBe(INTERIOR_PERMISSIONS.approvalSubmit);
+    expect(requiredInteriorPermission(new Request(url, { method: 'POST' }), { action: 'decide_exception' }))
+      .toBe(INTERIOR_PERMISSIONS.approvalDecide);
+  });
+
   it('requires action-specific permissions for contract commands', () => {
     const request = new Request('https://bella.example/api/interior/contracts', { method: 'POST' });
     expect(requiredInteriorPermission(request, { action: 'create-contract' }))
