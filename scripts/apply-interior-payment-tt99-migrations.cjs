@@ -19,6 +19,11 @@ const MIGRATIONS = Object.freeze([
     name: 'interior_tt99_invoice_and_work_evidence',
     sha256: '3C2ACFDA8EE8E9C3B7C6A248344FC12671FE84222D331384DBE2512D8736E494',
   },
+  {
+    version: '20261212150000',
+    name: 'interior_workshop_release_evidence_alignment',
+    sha256: '30130332BF863C21385AFA0A1BF81DD0088311D4907570A8BEB020E7B3F2B47A',
+  },
 ]);
 const SUPABASE_ROOT_CA_PATH = join(__dirname, 'certificates', 'supabase-root-2021.crt');
 const EXPECTED_SUPABASE_ROOT_FINGERPRINT = '807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa';
@@ -28,13 +33,16 @@ let lastDatabaseFailure = null;
 const SAFE_DATABASE_OPERATIONS = new Set([
   'transaction_begin', 'transaction_settings', 'executor_identity', 'migration_ledger_lock',
   'migration_ledger_lookup', 'migration_ledger_history',
-  'migration_sql_20261211140000', 'migration_sql_20261211141000',
+  'migration_sql_20261211140000', 'migration_sql_20261211141000', 'migration_sql_20261212150000',
   'migration_ledger_insert', 'production_state_readback', 'migration_ledger_readback',
   'transaction_commit', 'transaction_rollback', 'database_connect', 'database_readback_connect',
 ]);
 const REQUIRED_PRODUCTION_READBACK_CHECKS = Object.freeze([
   'exception_table_exists', 'exception_rls_enabled', 'exception_has_no_policy', 'exception_table_closed',
   'legacy_release_gate_enforced', 'unchecked_release_is_private', 'exception_release_rpc_scoped',
+  'boq_lock_rpc_seals_snapshot', 'release_resolver_accepts_internal_signoff',
+  'release_resolver_reports_unsealed_boq', 'exception_request_accepts_internal_signoff',
+  'internal_signoff_storage_closed',
   'invoice_table_closed', 'work_table_closed', 'receivables_readable', 'tt99_worker_service_only',
   'journal_sources_allowed', 'tt99_cron_active',
 ]);
@@ -209,6 +217,43 @@ async function verifyProductionState(client) {
       exception_rpc.oid IS NOT NULL AND exception_rpc.prosecdef
         AND has_function_privilege('authenticated',exception_rpc.oid,'EXECUTE')
         AND NOT has_function_privilege('anon',exception_rpc.oid,'EXECUTE') AS exception_release_rpc_scoped,
+      boq_lock.oid IS NOT NULL AND boq_lock.prosecdef
+        AND coalesce(boq_lock.proconfig,ARRAY[]::text[]) @> ARRAY['search_path=""']
+        AND position('snapshot_sealed_at' IN boq_lock.prosrc)>0
+        AND position('interior:contract:create' IN boq_lock.prosrc)>0
+        AND has_function_privilege('authenticated',boq_lock.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',boq_lock.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',boq_lock.oid,'EXECUTE')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(coalesce(boq_lock.proacl,acldefault('f',boq_lock.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS boq_lock_rpc_seals_snapshot,
+      release_context.oid IS NOT NULL AND release_context.prosecdef
+        AND position('interior_contract_internal_signoffs' IN release_context.prosrc)>0
+        AND position('signature_sha256_hash' IN release_context.prosrc)>0
+        AND has_function_privilege('authenticated',release_context.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',release_context.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',release_context.oid,'EXECUTE')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(coalesce(release_context.proacl,acldefault('f',release_context.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS release_resolver_accepts_internal_signoff,
+      position('MANUFACTURING_BOQ_SNAPSHOT_UNSEALED' IN release_context.prosrc)>0
+        AS release_resolver_reports_unsealed_boq,
+      exception_request.oid IS NOT NULL AND exception_request.prosecdef
+        AND position('interior_contract_internal_signoffs' IN exception_request.prosrc)>0
+        AND position('signature_sha256_hash' IN exception_request.prosrc)>0
+        AND has_function_privilege('authenticated',exception_request.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',exception_request.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',exception_request.oid,'EXECUTE')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(coalesce(exception_request.proacl,acldefault('f',exception_request.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS exception_request_accepts_internal_signoff,
+      signoff_table.oid IS NOT NULL AND coalesce(signoff_table.relrowsecurity,false)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policies p
+          WHERE p.schemaname='public' AND p.tablename='interior_contract_internal_signoffs')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(coalesce(signoff_table.relacl,acldefault('r',signoff_table.relowner))) a
+          LEFT JOIN pg_catalog.pg_roles r ON r.oid=a.grantee
+          WHERE a.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))
+        AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['anon','authenticated','service_role']) role_name
+          CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) privilege_name
+          WHERE coalesce(has_table_privilege(role_name,signoff_table.oid,privilege_name),false))
+        AS internal_signoff_storage_closed,
       invoice_table.oid IS NOT NULL AND coalesce(invoice_table.relrowsecurity,false)
         AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(coalesce(invoice_table.relacl,acldefault('r',invoice_table.relowner))) a
           LEFT JOIN pg_catalog.pg_roles r ON r.oid=a.grantee
@@ -244,6 +289,14 @@ async function verifyProductionState(client) {
       WHERE p.oid=to_regprocedure('public.manufacturing_release_interior_item_unchecked(uuid,uuid,uuid,uuid,uuid,text)')) unchecked
     CROSS JOIN (SELECT p.oid,p.prosecdef FROM pg_catalog.pg_proc p
       WHERE p.oid=to_regprocedure('public.manufacturing_release_interior_item_with_payment_exception(uuid,uuid,uuid,uuid,uuid,text,uuid)')) exception_rpc
+    CROSS JOIN (SELECT p.oid,p.prosecdef,p.proconfig,p.prosrc,p.proacl,p.proowner FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.interior_lock_boq_for_contract(uuid)')) boq_lock
+    CROSS JOIN (SELECT p.oid,p.prosecdef,p.prosrc,p.proacl,p.proowner FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.manufacturing_resolve_interior_release(uuid,uuid,uuid,uuid,uuid)')) release_context
+    CROSS JOIN (SELECT p.oid,p.prosecdef,p.prosrc,p.proacl,p.proowner FROM pg_catalog.pg_proc p
+      WHERE p.oid=to_regprocedure('public.interior_request_workshop_payment_exception(uuid,uuid,uuid,uuid,uuid,text)')) exception_request
+    CROSS JOIN (SELECT c.oid,c.relrowsecurity,c.relacl,c.relowner FROM pg_catalog.pg_class c
+      WHERE c.oid=to_regclass('public.interior_contract_internal_signoffs')) signoff_table
     CROSS JOIN (SELECT p.oid,p.prosecdef FROM pg_catalog.pg_proc p
       WHERE p.oid=to_regprocedure('public.interior_read_finance_receivables(uuid)')) receivables
     CROSS JOIN (SELECT p.oid,p.prosecdef FROM pg_catalog.pg_proc p
@@ -369,7 +422,7 @@ async function main() {
   } finally {
     await readClient.end().catch(() => {});
   }
-  console.log('Interior payment-gate and TT99 migrations applied and independently read back.');
+  console.log('Interior workshop release, payment-gate and TT99 migrations applied and independently read back.');
 }
 
 if (require.main === module) {
