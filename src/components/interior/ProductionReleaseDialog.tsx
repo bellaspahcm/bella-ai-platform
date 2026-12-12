@@ -37,6 +37,7 @@ export function ProductionReleaseDialog({ projectId, initialContractId, releaseG
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const [released,setReleased] = useState(false);
+  const [sealSnapshotRequired,setSealSnapshotRequired] = useState(false);
   const key = useRef(crypto.randomUUID());
   const alive=useRef(true);
   const revision=data?.revisions.find(item=>item.id===bomRevisionId);
@@ -106,14 +107,50 @@ export function ProductionReleaseDialog({ projectId, initialContractId, releaseG
       if (!response.ok || result.success !== true || result.data?.status !== 'released') {
         const labels:Record<string,string>={ INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED:'Chưa đạt điều kiện thu theo hợp đồng và chưa có ngoại lệ được duyệt.',
           INTERIOR_PRODUCTION_RELEASE_CONFLICT:'Hạng mục đã được phát lệnh hoặc khóa yêu cầu bị trùng. Hãy làm mới danh sách lệnh.',
+          INTERIOR_PRODUCTION_BOQ_SNAPSHOT_UNSEALED:'BOQ đã khóa cho hợp đồng nhưng chưa được niêm phong. Niêm phong snapshot rồi thử phát lệnh lại.',
+          INTERIOR_PRODUCTION_SOURCE_CHAIN_INCOMPLETE:'Không khớp được BOQ, thiết kế, BOM, hợp đồng hoặc chứng cứ khách hàng đã ký/xác nhận. Hãy kiểm tra đúng phiên bản nguồn.',
           INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID:'Hồ sơ thương mại, BOM, đơn vị hoặc tồn khả dụng chưa đủ điều kiện. Kiểm tra hồ sơ và vật tư đã giữ.',
           INTERIOR_PERMISSION_DENIED:'Bạn không có quyền phát lệnh cho dự án hoặc xưởng này.' };
+        if (result.error === 'INTERIOR_PRODUCTION_BOQ_SNAPSHOT_UNSEALED') setSealSnapshotRequired(true);
         throw new Error(labels[result.error] || 'Chưa xác nhận được kết quả phát lệnh. Hãy thử lại cùng yêu cầu để đối chiếu kết quả đã lưu.');
       }
       const orderNumber = typeof result.data.manufacturingOrderNumber === 'string' ? result.data.manufacturingOrderNumber : '';
       setReleased(true);setMessage(`Đã phát lệnh ${orderNumber}.`);onReleased(orderNumber || undefined);
     } catch(error){setMessage(error instanceof Error?error.message:'Chưa phát lệnh được.');}
     finally{setBusy(false);}
+  }
+  async function sealBoqSnapshot() {
+    if (!revision || busy || released) return;
+    setBusy(true);setMessage('');
+    try {
+      const readResponse = await fetch(`/api/interior/boq?projectId=${encodeURIComponent(projectId)}`, { cache:'no-store' });
+      const readBody = await readResponse.json() as { success?: unknown; data?: { boqs?: unknown } };
+      const rows = readBody?.success === true && Array.isArray(readBody.data?.boqs)
+        ? readBody.data.boqs.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+        : [];
+      const boq = rows.find((item) => item.id === revision.boqId);
+      if (!readResponse.ok || !boq || typeof boq.updatedAt !== 'string') {
+        throw new Error('Không đọc được đúng phiên bản BOQ. Hãy làm mới dữ liệu dự án rồi thử lại.');
+      }
+      const response = await fetch('/api/interior/boq', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({ action:'update_status', projectId, boqId:revision.boqId,
+          expectedUpdatedAt:boq.updatedAt, transition:{targetStatus:'locked_for_contract'} }),
+      });
+      const result = await response.json() as { success?: unknown; error?: unknown };
+      if (!response.ok || result.success !== true) {
+        const code = typeof result.error === 'string' ? result.error : '';
+        throw new Error(code === 'BOQ_LOCK_DENIED'
+          ? 'Tài khoản cần quyền tạo/cập nhật hợp đồng để niêm phong BOQ.'
+          : code === 'BOQ_CONCURRENT_EDIT'
+            ? 'BOQ vừa thay đổi. Tải lại dữ liệu trước khi niêm phong.'
+            : 'Chưa niêm phong được snapshot BOQ. Kiểm tra quyền và trạng thái BOQ.');
+      }
+      setSealSnapshotRequired(false);
+      setMessage('Đã niêm phong snapshot BOQ có audit. Bấm Phát lệnh để chạy lại kiểm tra cuối.');
+    } catch(error) {
+      setMessage(error instanceof Error ? error.message : 'Không niêm phong được BOQ.');
+    } finally { setBusy(false); }
   }
   const change=(setter:(value:string)=>void)=>(value:string)=>{setter(value);key.current=crypto.randomUUID();setGate(null);};
   const canDecideOpen=Boolean(gate?.canDecide&&openException?.status==='pending'
@@ -148,6 +185,11 @@ export function ProductionReleaseDialog({ projectId, initialContractId, releaseG
       <PremiumSelect label="Hạng mục và BOM đã duyệt" value={bomRevisionId} disabled={busy||released} onChange={value=>{change(setBom)(value);const nextRev=data.revisions.find(item=>item.id===value);const matchingInitial=initialContractId&&nextRev&&data.contracts.some(c=>c.id===initialContractId&&c.boqId===nextRev.boqId&&['signed','active'].includes(c.status));setContract(matchingInitial?initialContractId:'');}} options={data.revisions.filter(item=>item.factoryId===factoryId&&item.status==='approved').map(item=>({value:item.id,label:`${item.boqItemName} · ${item.revisionCode}`}))}/>
       <PremiumSelect label="Hợp đồng đã ký" value={contractId} disabled={busy||released} onChange={change(setContract)} options={data.contracts.filter(item=>item.boqId===revision?.boqId&&['signed','active'].includes(item.status)).map(item=>({value:item.id,label:item.contractNumber}))}/>
     </div>}
+    {sealSnapshotRequired&&revision&&<section className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+      <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">BOQ đã duyệt/khóa nhưng thiếu dấu niêm phong</p>
+      <p className="text-xs text-amber-800 dark:text-amber-300">Thao tác này gọi lại RPC khóa BOQ theo quyền hợp đồng và ghi dấu niêm phong vào audit. Không thay đổi dòng hàng hay số liệu BOQ.</p>
+      <button type="button" disabled={busy||released} onClick={()=>void sealBoqSnapshot()} className="rounded-lg border border-amber-700 px-4 py-2 text-sm font-semibold text-amber-900 disabled:opacity-40 dark:text-amber-200">Khóa và niêm phong BOQ</button>
+    </section>}
     {gate&&!gate.gateMet&&gate.canSubmit&&openException?.status!=='pending'&&<section className="space-y-2 rounded-xl border border-amber-200 p-4 dark:border-amber-800">
       <label htmlFor="payment-gate-reason" className="text-sm font-semibold">Lý do xin ngoại lệ thanh toán</label>
       <textarea id="payment-gate-reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={2000} rows={3} className="w-full rounded-lg border border-slate-300 p-2 text-sm dark:border-slate-700 dark:bg-slate-950" placeholder="Ghi rõ lý do kinh doanh và căn cứ chấp thuận của người có thẩm quyền…" />

@@ -113,7 +113,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       return fail('INTERIOR_BOQ_LOOKUP_FAILED', 503);
     }
     const boqs = readData.boqs.filter(isInteriorRbacRecord);
-    const current = boqs[0];
+    const requestedTransition = isInteriorRbacRecord(payload.transition) ? payload.transition : {};
+    const isContractLockRequest = action === 'update_status'
+      && requestedTransition.targetStatus === 'locked_for_contract';
+    const current = isContractLockRequest
+      ? boqs.find((boq) => boq.id === payload.boqId)
+      : boqs[0];
     if (!current || payload.boqId !== current.id ||
         typeof payload.expectedUpdatedAt !== 'string' ||
         payload.expectedUpdatedAt !== current.updatedAt) {
@@ -138,11 +143,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (current.projectId !== effectiveProjectId) return fail('BOQ_PROJECT_MISMATCH', 403);
     const currentStatus = current.status === 'review' ? 'under_review' : current.status;
     const isLifecycleAction = action === 'update_status';
-    if (currentStatus !== 'draft' && !(isLifecycleAction && (currentStatus === 'under_review' || currentStatus === 'approved'))) {
+    const isExistingContractLockRepair = isContractLockRequest && currentStatus === 'locked_for_contract';
+    if (currentStatus !== 'draft' && !(isLifecycleAction && (
+      currentStatus === 'under_review' || currentStatus === 'approved' || isExistingContractLockRepair
+    ))) {
       return fail('BOQ_IMMUTABLE_OR_INVALID_STATE', 409);
     }
     if (isLifecycleAction) {
-      const transition = isInteriorRbacRecord(payload.transition) ? payload.transition : {};
+      const transition = requestedTransition;
       if (transition.targetStatus === 'approved') {
         const { data, error } = await rpc.rpc('interior_approve_boq', { p_boq_id: current.id });
         const outcome = interiorMutationRow(data);
