@@ -16,6 +16,8 @@ jest.mock('../lib/server-context', () => ({
     paymentRecord: 'interior:payment:record',
     contractAmend: 'interior:contract:amend',
     productionRelease: 'interior:production_order:release',
+    approvalSubmit: 'interior:approval:submit',
+    approvalDecide: 'interior:approval:decide',
   },
   resolveInteriorContext: jest.fn(),
 }));
@@ -63,8 +65,10 @@ describe('Interior contract workflow availability API', () => {
       recordPaymentAvailable: true,
       createAddendumAvailable: false,
       releaseProductionAvailable: true,
+      requestPaymentExceptionAvailable: true,
+      decidePaymentExceptionAvailable: true,
     });
-    expect(mockAuthorize).toHaveBeenCalledTimes(7);
+    expect(mockAuthorize).toHaveBeenCalledTimes(9);
     expect(mockAuthorize.mock.calls.every(([input]) => input.projectId === PROJECT_ID && input.tenantId === TENANT_ID)).toBe(true);
   });
 
@@ -79,6 +83,8 @@ describe('Interior contract workflow availability API', () => {
     expect(body.data.overview.workflowCommands.requestCustomerApprovalAvailable).toBe(false);
     expect(body.data.overview.workflowCommands.createContractAvailable).toBe(false);
     expect(body.data.overview.workflowCommands.recordPaymentAvailable).toBe(false);
+    expect(body.data.overview.workflowCommands.requestPaymentExceptionAvailable).toBe(false);
+    expect(body.data.overview.workflowCommands.decidePaymentExceptionAvailable).toBe(false);
   });
 
   it('shows canonical addendum rows only through the finance-scoped contract read model', async () => {
@@ -172,7 +178,7 @@ describe('Interior contract workflow availability API', () => {
     expect(body.data.overview).not.toHaveProperty('addenda');
   });
 
-  it('delegates action=release-to-workshop to manufacturing_release_interior_item instead of returning 503', async () => {
+  it('delegates action=release-to-workshop to the authoritative payment-exception release RPC', async () => {
     const { POST } = require('@/app/api/interior/contracts/route') as {
       POST: (request: Request) => Promise<Response>;
     };
@@ -219,13 +225,14 @@ describe('Interior contract workflow availability API', () => {
         status: 'released',
       },
     });
-    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item', {
+    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item_with_payment_exception', {
       p_project_id: PROJECT_ID,
       p_bom_revision_id: '123e4567-e89b-42d3-a456-426614174053',
       p_contract_id: CONTRACT_ID,
       p_factory_id: '123e4567-e89b-42d3-a456-426614174051',
       p_source_location_id: '123e4567-e89b-42d3-a456-426614174052',
       p_idempotency_key: 'rel-key-001',
+      p_payment_exception_id: null,
     });
   });
 });

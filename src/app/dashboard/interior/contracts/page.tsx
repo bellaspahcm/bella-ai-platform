@@ -266,6 +266,13 @@ export default function InteriorContractsPage() {
     commands?.createQuotationAvailable || commands?.requestCustomerApprovalAvailable || commands?.createContractAvailable,
   );
 
+  const workshopBusinessReady = (gating?: ContractOverviewResponse['workshopReleaseGating']) => Boolean(
+    gating?.criteria.filter((criterion) => criterion.id !== 'crit-deposit').every((criterion) => criterion.satisfied),
+  );
+  const workshopFlowAvailable = (commands?: ContractOverviewResponse['workflowCommands']) => Boolean(
+    commands?.releaseProductionAvailable || commands?.requestPaymentExceptionAvailable || commands?.decidePaymentExceptionAvailable,
+  );
+
   const handleOpenWorkshopRelease = () => {
     if (!data?.header.projectId) return;
     setShowProductionReleaseDialog(true);
@@ -773,18 +780,20 @@ export default function InteriorContractsPage() {
             <button
               type="button"
               onClick={() => setShowReleaseModal(true)}
-              disabled={!data.workflowCommands?.releaseProductionAvailable || !data.workshopReleaseGating.isEligible}
+              disabled={!workshopFlowAvailable(data.workflowCommands)}
               title={
-                !data.workflowCommands?.releaseProductionAvailable
-                  ? 'Bạn cần quyền phát lệnh sản xuất để chuyển lệnh sang xưởng'
-                  : !data.workshopReleaseGating.isEligible
-                    ? `Chưa đủ điều kiện chuyển xưởng (${data.workshopReleaseGating.criteria.filter((c) => !c.satisfied).length} điều kiện chưa đạt)`
-                    : 'Phát hành lệnh chuyển xưởng sản xuất'
+                !workshopFlowAvailable(data.workflowCommands)
+                  ? 'Cần quyền phát lệnh hoặc quyền gửi/duyệt ngoại lệ thanh toán.'
+                  : !workshopBusinessReady(data.workshopReleaseGating)
+                    ? `Mở để xem bằng chứng còn thiếu (${data.workshopReleaseGating.criteria.filter((c) => c.id !== 'crit-deposit' && !c.satisfied).length}); máy chủ vẫn chặn phát lệnh nếu chưa đạt.`
+                    : data.workshopReleaseGating.isEligible
+                      ? 'Mở điều kiện và phát lệnh xưởng'
+                      : 'Mở quy trình để ghi lý do và xin duyệt ngoại lệ thanh toán'
               }
               className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Chuyển lệnh sang xưởng</span>
+              <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chuyển lệnh sang xưởng' : data.workflowCommands?.decidePaymentExceptionAvailable ? 'Duyệt ngoại lệ xưởng' : 'Xin ngoại lệ thanh toán'}</span>
             </button>
 
             <button
@@ -1774,11 +1783,11 @@ export default function InteriorContractsPage() {
                   <button
                     type="button"
                     onClick={handleOpenWorkshopRelease}
-                    disabled={!data.workflowCommands?.releaseProductionAvailable || !workshopReleaseGating.isEligible}
+                    disabled={!workshopFlowAvailable(data.workflowCommands)}
                     className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Chọn Xưởng &amp; Chuyển Lệnh Sang Xưởng</span>
+                    <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng &amp; xem điều kiện phát lệnh' : data.workflowCommands?.decidePaymentExceptionAvailable ? 'Mở yêu cầu để duyệt ngoại lệ' : 'Mở để gửi yêu cầu ngoại lệ'}</span>
                   </button>
                 </div>
               </>
@@ -1792,6 +1801,7 @@ export default function InteriorContractsPage() {
           key={`${data.header.projectId}:${data.commercialWorkflow?.contractId ?? ''}`}
           projectId={data.header.projectId}
           initialContractId={data.commercialWorkflow?.contractId}
+          releaseGating={data.workshopReleaseGating}
           onClose={() => setShowProductionReleaseDialog(false)}
           onReleased={(orderNumber) => {
             setShowProductionReleaseDialog(false);

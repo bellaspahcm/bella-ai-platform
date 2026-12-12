@@ -138,9 +138,51 @@ describe('InteriorContractAnalyticsService – Villa Riverside Thảo Điền (I
     expect(res.progressStepper.steps[4].badgeText).toBe('Chờ thanh toán');
   });
 
-  it('workshopReleaseGating is eligible (deposit ≥ 50%, contract signed)', () => {
-    expect(res.workshopReleaseGating.isEligible).toBe(true);
+  it('does not treat demo design and BOM values as verified release evidence', () => {
+    expect(res.workshopReleaseGating.isEligible).toBe(false);
     expect(res.workshopReleaseGating.criteria).toHaveLength(5);
+    expect(res.workshopReleaseGating.criteria.find((criterion) => criterion.id === 'crit-design-lock')?.satisfied).toBe(false);
+    expect(res.workshopReleaseGating.criteria.find((criterion) => criterion.id === 'crit-bom-ready')?.satisfied).toBe(false);
+  });
+
+  it('calculates eligibility from an explicit saved schedule and verified release evidence', () => {
+    const gating = InteriorContractAnalyticsService.computeReleaseGating({
+      hasContract: true,
+      contractNumber: 'CTR-INT-001',
+      contractSignedDate: '12/12/2026',
+      clientName: 'Khách hàng test',
+      contractValue: 100_000_000,
+      netCollected: 30_000_000,
+      depositThresholdAmount: 30_000_000,
+      depositMilestoneName: 'Đợt 1: Đặt cọc',
+      paymentReadbackAvailable: true,
+      designLocked: true,
+      designEvidence: 'R1 đã duyệt; 1 phối cảnh, 1 bản vẽ.',
+      bomReady: true,
+      bomEvidence: '2/2 hạng mục có BOM đã duyệt.',
+      noPendingAddenda: true,
+      addendaEvidence: 'Không có phụ lục chờ xác nhận.',
+    });
+
+    expect(gating.isEligible).toBe(true);
+    expect(gating.criteria.every((criterion) => criterion.satisfied)).toBe(true);
+    expect(gating.criteria.find((criterion) => criterion.id === 'crit-design-lock')?.evidence)
+      .toBe('R1 đã duyệt; 1 phối cảnh, 1 bản vẽ.');
+  });
+
+  it('fails closed when the payment threshold cannot be read from the contract schedule', () => {
+    const gating = InteriorContractAnalyticsService.computeReleaseGating({
+      hasContract: true,
+      contractValue: 100_000_000,
+      netCollected: 100_000_000,
+      designLocked: true,
+      bomReady: true,
+      noPendingAddenda: true,
+    });
+
+    expect(gating.isEligible).toBe(false);
+    expect(gating.criteria.find((criterion) => criterion.id === 'crit-deposit')?.evidence)
+      .toContain('Mở cổng phát lệnh');
   });
 });
 

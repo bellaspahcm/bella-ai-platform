@@ -33,10 +33,27 @@ describe('Interior production order release boundary', () => {
       body: JSON.stringify({ projectId: id, bomRevisionId: id, contractId: id, factoryId: id, warehouseId: id, idempotencyKey: 'release-1', quantity: 999 }),
     }) as never);
     expect(response.status).toBe(200);
-    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item', {
-      p_project_id: id, p_bom_revision_id: id, p_contract_id: id, p_factory_id: id, p_source_location_id: id, p_idempotency_key: 'release-1',
+    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item_with_payment_exception', {
+      p_project_id: id, p_bom_revision_id: id, p_contract_id: id, p_factory_id: id,
+      p_source_location_id: id, p_idempotency_key: 'release-1', p_payment_exception_id: null,
     });
     expect(repository).not.toHaveBeenCalled();
+  });
+
+  it('forwards only a validated, explicitly approved payment exception identifier', async () => {
+    resolve.mockResolvedValue({ ok: true, tenantId: 'tenant-a', supabase: {} } as never);
+    const id = '00000000-0000-0000-0000-000000000001';
+    const exceptionId = '00000000-0000-0000-0000-000000000002';
+    mockRpc.mockResolvedValue({ data: { manufacturingProductionOrderId: id, status: 'released' }, error: null });
+    const response = await POST(new Request('https://bella.example/api/interior/production/orders', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId: id, bomRevisionId: id, contractId: id, factoryId: id, warehouseId: id,
+        idempotencyKey: 'release-with-exception', paymentExceptionId: exceptionId }),
+    }) as never);
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith('manufacturing_release_interior_item_with_payment_exception', expect.objectContaining({
+      p_payment_exception_id: exceptionId,
+    }));
   });
 
   it('still enforces the Interior release authorization before returning the workflow gate', async () => {

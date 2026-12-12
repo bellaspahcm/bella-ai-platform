@@ -70,6 +70,9 @@ export const INTERIOR_PERMISSIONS = {
   paymentRecord: 'interior:payment:record',
   paymentApprove: 'interior:payment:approve',
   paymentRefund: 'interior:payment:refund',
+  approvalRead: 'interior:approval:read',
+  approvalSubmit: 'interior:approval:submit',
+  approvalDecide: 'interior:approval:decide',
   scheduleRead: 'interior:schedule:read',
   scheduleCreate: 'interior:schedule:create',
   scheduleUpdate: 'interior:schedule:update',
@@ -332,6 +335,11 @@ export function requiredInteriorPermission(request: Request, body: JsonRecord | 
     if (method === 'POST') return ['move','return'].includes(String(body?.action)) ? INTERIOR_PERMISSIONS.productionUpdate : INTERIOR_PERMISSIONS.branchManage;
   }
   if (pathname === '/api/interior/production/materials' && method === 'GET') return INTERIOR_PERMISSIONS.productionRead;
+  if (pathname === '/api/interior/production/payment-gate') {
+    if (method === 'GET') return INTERIOR_PERMISSIONS.approvalRead;
+    if (method === 'POST') return body?.action === 'decide_exception'
+      ? INTERIOR_PERMISSIONS.approvalDecide : INTERIOR_PERMISSIONS.approvalSubmit;
+  }
   if(pathname==='/api/interior/production/execution') {
     if(method==='GET')return INTERIOR_PERMISSIONS.productionUpdate;
     if(method==='POST')return body?.action==='quality'?INTERIOR_PERMISSIONS.qcApprove:['approve_routing','complete'].includes(String(body?.action))?INTERIOR_PERMISSIONS.productionRelease:INTERIOR_PERMISSIONS.productionUpdate;
@@ -643,6 +651,8 @@ export async function resolveInteriorContext(
       && request.method.toUpperCase() === 'GET';
     const isBomRead = normalizedPathname === '/api/interior/bom'
       && request.method.toUpperCase() === 'GET';
+    const isPaymentGateRead = normalizedPathname === '/api/interior/production/payment-gate'
+      && request.method.toUpperCase() === 'GET';
     const isSitePhotoUpload = (
       normalizedPathname === '/api/interior/delivery/site-diary/upload'
       || normalizedPathname === '/api/interior/upload/site-photo'
@@ -684,6 +694,12 @@ export async function resolveInteriorContext(
           ? await authorizeAnyPermission(
               [INTERIOR_PERMISSIONS.boqRead, INTERIOR_PERMISSIONS.bomCreate, INTERIOR_PERMISSIONS.bomApprove],
               'BOM_READ',
+            )
+        : isPaymentGateRead
+          ? await authorizeAnyPermission(
+              [INTERIOR_PERMISSIONS.approvalRead, INTERIOR_PERMISSIONS.approvalSubmit,
+                INTERIOR_PERMISSIONS.approvalDecide, INTERIOR_PERMISSIONS.productionRelease],
+              'PAYMENT_GATE_READ',
             )
         : isSitePhotoUpload
           ? await authorizeAnyPermission(
