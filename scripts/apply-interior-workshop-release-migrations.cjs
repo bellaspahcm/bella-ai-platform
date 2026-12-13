@@ -221,7 +221,6 @@ async function verifyBoqOneTimeSealMigration(client) {
     throw new Error('BOQ_ONE_TIME_SEAL_READBACK_FAILED');
   }
 }
-
 async function main() {
   assertRunnerContext();
   const identitySource = loadReviewedMigration(IDENTITY_MIGRATION);

@@ -41,7 +41,6 @@ describe('Interior workshop identity Production migration pin', () => {
     expect(runner).toContain(expectedSha);
     expect(runner).toContain('BOQ_ONE_TIME_SEAL_READBACK_FAILED');
   });
-
   it('runs after the reviewed payment/TT99 group and before migration-ledger verification without creating a backup', () => {
     const payment = workflow.indexOf('node scripts/apply-interior-payment-tt99-migrations.cjs');
     const identity = workflow.indexOf('node scripts/apply-interior-workshop-release-migrations.cjs');
