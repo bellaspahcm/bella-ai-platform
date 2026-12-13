@@ -16,6 +16,12 @@ const IDENTITY_MIGRATION = Object.freeze({
   file: '20261212160000_interior_manufacturing_boq_finished_good_identity.sql',
   sha256: 'B00B502999797B419BFD10B384F6F1E42DFE8A9BFF5FD9309ABAB90432806A04',
 });
+const UNIT_ALIGNMENT_MIGRATION = Object.freeze({
+  version: '20261213030000',
+  name: 'interior_workshop_release_unit_alignment',
+  file: '20261213030000_interior_workshop_release_unit_alignment.sql',
+  sha256: 'CA425286EE1DCB68780819F2C5EA50AC2B474684CCFB3628363313D9514E5F02',
+});
 function loadReviewedMigration(migration) {
   const bytes = readFileSync(join(process.cwd(), 'supabase', 'migrations', migration.file));
   const actual = createHash('sha256').update(bytes).digest('hex').toUpperCase();
@@ -169,9 +175,29 @@ async function verifyIdentityMigration(client) {
   }
 }
 
+async function verifyUnitAlignmentMigration(client) {
+  const result = await client.query(`SELECT count(*)::integer AS function_count,
+      coalesce(bool_and(p.oid IS NOT NULL AND p.proconfig @> ARRAY['search_path=""']
+        AND pg_get_userbyid(p.proowner)=d.owner_name AND p.prosecdef
+        AND p.prorettype='jsonb'::regtype
+        AND has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+        AND position('interior_source_uom' IN pg_get_functiondef(p.oid))>0),false) AS function_secure
+    FROM pg_proc p
+    CROSS JOIN LATERAL (SELECT pg_get_userbyid(datdba) AS owner_name FROM pg_database WHERE datname=current_database()) d
+    WHERE p.oid=to_regprocedure('public.manufacturing_resolve_interior_release(uuid,uuid,uuid,uuid,uuid)')`);
+  if (result.rows.length !== 1 || result.rows[0].function_count !== 1 || !result.rows[0].function_secure) {
+    throw new Error('UNIT_ALIGNMENT_RPC_READBACK_FAILED');
+  }
+}
+
 async function main() {
   assertRunnerContext();
   const identitySource = loadReviewedMigration(IDENTITY_MIGRATION);
+  const unitAlignmentSource = loadReviewedMigration(UNIT_ALIGNMENT_MIGRATION);
   const databaseUrl = process.env.PRODUCTION_SUPABASE_DB_URL;
   const config = productionClientConfig(databaseUrl);
   const { Client } = require('pg');
@@ -179,6 +205,7 @@ async function main() {
   await client.connect();
   try {
     await applyGroup(client, [IDENTITY_MIGRATION], new Map([[IDENTITY_MIGRATION.version, identitySource]]), verifyIdentityMigration);
+    await applyGroup(client, [UNIT_ALIGNMENT_MIGRATION], new Map([[UNIT_ALIGNMENT_MIGRATION.version, unitAlignmentSource]]), verifyUnitAlignmentMigration);
   } finally {
     await client.end().catch(() => {});
   }
@@ -194,4 +221,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { IDENTITY_MIGRATION, loadReviewedMigration, transactionBody, main };
+module.exports = { IDENTITY_MIGRATION, UNIT_ALIGNMENT_MIGRATION, loadReviewedMigration, transactionBody, main };
