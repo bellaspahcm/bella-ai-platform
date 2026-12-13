@@ -5,6 +5,7 @@ import { InteriorContractAnalyticsService } from '@/products/bella-interior/serv
 import { InteriorContractLifecycleService } from '@/products/bella-interior/services/interior-contract-lifecycle.service';
 import { interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
+import { mapInteriorProductionReleaseError } from '@/products/bella-interior/lib/production-release-error';
 import { SupabaseInteriorFinanceOutboxAdapter } from '@/products/bella-interior/adapters/supabase-finance-outbox.adapter';
 import { InteriorCustomerApprovalService } from '@/products/bella-interior/services/interior-customer-approval.service';
 import type { InteriorContract, PaymentMilestone } from '@/products/bella-interior/domain/commercial-costing/types';
@@ -794,21 +795,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         p_payment_exception_id: typeof rawBody.paymentExceptionId === 'string' ? rawBody.paymentExceptionId : null,
       });
       if (error) {
-        const status = error.code === '42501'
-          ? 403
-          : error.code === '23505'
-          ? 409
-          : error.code === '23514' || error.code === '22023'
-          ? 422
-          : 503;
-        const reason = status === 403
-          ? 'INTERIOR_PERMISSION_DENIED'
-          : status === 409
-          ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
-          : status === 422
-          ? 'INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID'
-          : 'INTERIOR_MANUFACTURING_UNAVAILABLE';
-        return NextResponse.json({ success: false, error: reason }, { status, headers: { 'Cache-Control': 'no-store, max-age=0' } });
+        const failure = mapInteriorProductionReleaseError(error.code, error.message);
+        return NextResponse.json({ success: false, error: failure.error }, { status: failure.status, headers: { 'Cache-Control': 'no-store, max-age=0' } });
       }
       if (!isInteriorRbacRecord(data) || !validInteriorUuid(data.manufacturingProductionOrderId) || data.status !== 'released') {
         return NextResponse.json(
