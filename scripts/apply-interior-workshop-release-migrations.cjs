@@ -34,6 +34,12 @@ const BOQ_RESTORE_APPROVED_SEAL_MIGRATION = Object.freeze({
   file: '20261213050000_interior_restore_approved_boq_snapshot_seal.sql',
   sha256: '2D236F9A4488B5F4B282DC5999B33E98A79DC792698ABA14C586999B8501D4C2',
 });
+const FIX_SEALED_SNAPSHOT_CHECK_MIGRATION = Object.freeze({
+  version: '20261213060000',
+  name: 'interior_fix_sealed_snapshot_check',
+  file: '20261213060000_interior_fix_sealed_snapshot_check.sql',
+  sha256: '1BBE54A60E9FBD6BCCCF742A0F85A47F72D2742EF72C2250492D349099475051',
+});
 function loadReviewedMigration(migration) {
   const bytes = readFileSync(join(process.cwd(), 'supabase', 'migrations', migration.file));
   const actual = createHash('sha256').update(bytes).digest('hex').toUpperCase();
@@ -250,12 +256,32 @@ async function verifyBoqRestoreApprovedSealMigration(client) {
   }
 }
 
+async function verifyFixSealedSnapshotCheckMigration(client) {
+  const result = await client.query(`SELECT count(*)::integer AS function_count,
+      coalesce(bool_and(p.oid IS NOT NULL AND p.proconfig @> ARRAY['search_path=""']
+        AND pg_get_userbyid(p.proowner)=d.owner_name AND p.prosecdef
+        AND p.prorettype='jsonb'::regtype
+        AND has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+        AND position('interior_source_uom' IN pg_get_functiondef(p.oid))>0
+        AND position('b.snapshot_sealed_at IS NULL' IN pg_get_functiondef(p.oid))>0),false) AS function_secure
+    FROM pg_proc p
+    CROSS JOIN LATERAL (SELECT pg_get_userbyid(datdba) AS owner_name FROM pg_database WHERE datname=current_database()) d
+    WHERE p.oid=to_regprocedure('public.manufacturing_resolve_interior_release(uuid,uuid,uuid,uuid,uuid)')`);
+  if (result.rows.length !== 1 || result.rows[0].function_count !== 1 || !result.rows[0].function_secure) {
+    throw new Error('FIX_SEALED_SNAPSHOT_CHECK_READBACK_FAILED');
+  }
+}
 async function main() {
   assertRunnerContext();
   const identitySource = loadReviewedMigration(IDENTITY_MIGRATION);
   const unitAlignmentSource = loadReviewedMigration(UNIT_ALIGNMENT_MIGRATION);
   const boqOneTimeSealSource = loadReviewedMigration(BOQ_ONE_TIME_SEAL_MIGRATION);
   const boqRestoreApprovedSealSource = loadReviewedMigration(BOQ_RESTORE_APPROVED_SEAL_MIGRATION);
+  const fixSealedSnapshotCheckSource = loadReviewedMigration(FIX_SEALED_SNAPSHOT_CHECK_MIGRATION);
   const databaseUrl = process.env.PRODUCTION_SUPABASE_DB_URL;
   const config = productionClientConfig(databaseUrl);
   const { Client } = require('pg');
@@ -266,6 +292,7 @@ async function main() {
     await applyGroup(client, [UNIT_ALIGNMENT_MIGRATION], new Map([[UNIT_ALIGNMENT_MIGRATION.version, unitAlignmentSource]]), verifyUnitAlignmentMigration);
     await applyGroup(client, [BOQ_ONE_TIME_SEAL_MIGRATION], new Map([[BOQ_ONE_TIME_SEAL_MIGRATION.version, boqOneTimeSealSource]]), verifyBoqOneTimeSealMigration);
     await applyGroup(client, [BOQ_RESTORE_APPROVED_SEAL_MIGRATION], new Map([[BOQ_RESTORE_APPROVED_SEAL_MIGRATION.version, boqRestoreApprovedSealSource]]), verifyBoqRestoreApprovedSealMigration);
+    await applyGroup(client, [FIX_SEALED_SNAPSHOT_CHECK_MIGRATION], new Map([[FIX_SEALED_SNAPSHOT_CHECK_MIGRATION.version, fixSealedSnapshotCheckSource]]), verifyFixSealedSnapshotCheckMigration);
   } finally {
     await client.end().catch(() => {});
   }
@@ -281,4 +308,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { IDENTITY_MIGRATION, UNIT_ALIGNMENT_MIGRATION, BOQ_ONE_TIME_SEAL_MIGRATION, BOQ_RESTORE_APPROVED_SEAL_MIGRATION, loadReviewedMigration, transactionBody, main };
+module.exports = { IDENTITY_MIGRATION, UNIT_ALIGNMENT_MIGRATION, BOQ_ONE_TIME_SEAL_MIGRATION, BOQ_RESTORE_APPROVED_SEAL_MIGRATION, FIX_SEALED_SNAPSHOT_CHECK_MIGRATION, loadReviewedMigration, transactionBody, main };
