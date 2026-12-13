@@ -145,7 +145,7 @@ BEGIN
 
   IF length(btrim(COALESCE(v_source.unit, ''))) > 0
     AND length(btrim(COALESCE(v_source.base_uom, ''))) > 0 THEN
-    IF lower(btrim(v_source.unit)) = lower(btrim(v_source.base_uom)) THEN
+    IF replace(lower(btrim(v_source.unit)), '²', '2') = replace(lower(btrim(v_source.base_uom)), '²', '2') THEN
       v_units_match := TRUE;
     ELSIF btrim(v_source.base_uom) = upper(btrim(v_source.base_uom)) THEN
       BEGIN
