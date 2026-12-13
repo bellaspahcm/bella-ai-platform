@@ -28,6 +28,12 @@ const BOQ_ONE_TIME_SEAL_MIGRATION = Object.freeze({
   file: '20261213040000_interior_boq_one_time_snapshot_seal.sql',
   sha256: 'CE7D97FC1C528A3DA3C6C4BA67A365AB58EC13B545773F5CCBCF79C0220BACD3',
 });
+const BOQ_RESTORE_APPROVED_SEAL_MIGRATION = Object.freeze({
+  version: '20261213050000',
+  name: 'interior_restore_approved_boq_snapshot_seal',
+  file: '20261213050000_interior_restore_approved_boq_snapshot_seal.sql',
+  sha256: '2D236F9A4488B5F4B282DC5999B33E98A79DC792698ABA14C586999B8501D4C2',
+});
 function loadReviewedMigration(migration) {
   const bytes = readFileSync(join(process.cwd(), 'supabase', 'migrations', migration.file));
   const actual = createHash('sha256').update(bytes).digest('hex').toUpperCase();
@@ -221,11 +227,35 @@ async function verifyBoqOneTimeSealMigration(client) {
     throw new Error('BOQ_ONE_TIME_SEAL_READBACK_FAILED');
   }
 }
+async function verifyBoqRestoreApprovedSealMigration(client) {
+  const result = await client.query(`WITH expected(signature,is_definer) AS (VALUES
+      ('public.trg_guard_interior_boq_immutability()',false),
+      ('public.interior_guard_boq_approval()',true)
+    )
+    SELECT count(*)::integer AS function_count,
+      coalesce(bool_and(p.oid IS NOT NULL AND p.proconfig @> ARRAY['search_path=""']
+        AND pg_get_userbyid(p.proowner)=d.owner_name
+        AND p.prosecdef=e.is_definer AND p.prorettype='trigger'::regtype
+        AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+        AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
+        AND position('snapshot_sealed_at' IN pg_get_functiondef(p.oid))>0
+        AND position('IN (''approved'', ''locked_for_contract'')' IN pg_get_functiondef(p.oid))>0),false) AS functions_secure
+    FROM expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
+    CROSS JOIN LATERAL (SELECT pg_get_userbyid(datdba) AS owner_name FROM pg_database WHERE datname=current_database()) d`);
+  if (result.rows.length !== 1 || result.rows[0].function_count !== 2 || !result.rows[0].functions_secure) {
+    throw new Error('BOQ_RESTORE_APPROVED_SEAL_READBACK_FAILED');
+  }
+}
+
 async function main() {
   assertRunnerContext();
   const identitySource = loadReviewedMigration(IDENTITY_MIGRATION);
   const unitAlignmentSource = loadReviewedMigration(UNIT_ALIGNMENT_MIGRATION);
   const boqOneTimeSealSource = loadReviewedMigration(BOQ_ONE_TIME_SEAL_MIGRATION);
+  const boqRestoreApprovedSealSource = loadReviewedMigration(BOQ_RESTORE_APPROVED_SEAL_MIGRATION);
   const databaseUrl = process.env.PRODUCTION_SUPABASE_DB_URL;
   const config = productionClientConfig(databaseUrl);
   const { Client } = require('pg');
@@ -235,6 +265,7 @@ async function main() {
     await applyGroup(client, [IDENTITY_MIGRATION], new Map([[IDENTITY_MIGRATION.version, identitySource]]), verifyIdentityMigration);
     await applyGroup(client, [UNIT_ALIGNMENT_MIGRATION], new Map([[UNIT_ALIGNMENT_MIGRATION.version, unitAlignmentSource]]), verifyUnitAlignmentMigration);
     await applyGroup(client, [BOQ_ONE_TIME_SEAL_MIGRATION], new Map([[BOQ_ONE_TIME_SEAL_MIGRATION.version, boqOneTimeSealSource]]), verifyBoqOneTimeSealMigration);
+    await applyGroup(client, [BOQ_RESTORE_APPROVED_SEAL_MIGRATION], new Map([[BOQ_RESTORE_APPROVED_SEAL_MIGRATION.version, boqRestoreApprovedSealSource]]), verifyBoqRestoreApprovedSealMigration);
   } finally {
     await client.end().catch(() => {});
   }
@@ -250,4 +281,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { IDENTITY_MIGRATION, UNIT_ALIGNMENT_MIGRATION, BOQ_ONE_TIME_SEAL_MIGRATION, loadReviewedMigration, transactionBody, main };
+module.exports = { IDENTITY_MIGRATION, UNIT_ALIGNMENT_MIGRATION, BOQ_ONE_TIME_SEAL_MIGRATION, BOQ_RESTORE_APPROVED_SEAL_MIGRATION, loadReviewedMigration, transactionBody, main };

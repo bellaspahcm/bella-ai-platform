@@ -41,6 +41,17 @@ describe('Interior workshop identity Production migration pin', () => {
     expect(runner).toContain(expectedSha);
     expect(runner).toContain('BOQ_ONE_TIME_SEAL_READBACK_FAILED');
   });
+
+  it('pins the approved BOQ restore-approved-seal migration artifact exactly', () => {
+    const file = '20261213050000_interior_restore_approved_boq_snapshot_seal.sql';
+    const expectedSha = '2D236F9A4488B5F4B282DC5999B33E98A79DC792698ABA14C586999B8501D4C2';
+    const bytes = readFileSync(join(root, 'supabase/migrations', file));
+
+    expect(createHash('sha256').update(bytes).digest('hex').toUpperCase()).toBe(expectedSha);
+    expect(runner).toContain(file);
+    expect(runner).toContain(expectedSha);
+    expect(runner).toContain('BOQ_RESTORE_APPROVED_SEAL_READBACK_FAILED');
+  });
   it('runs after the reviewed payment/TT99 group and before migration-ledger verification without creating a backup', () => {
     const payment = workflow.indexOf('node scripts/apply-interior-payment-tt99-migrations.cjs');
     const identity = workflow.indexOf('node scripts/apply-interior-workshop-release-migrations.cjs');
