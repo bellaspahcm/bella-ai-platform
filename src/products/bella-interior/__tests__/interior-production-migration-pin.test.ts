@@ -20,6 +20,17 @@ describe('Interior workshop identity Production migration pin', () => {
     expect(runner).toContain('IDENTITY_TRIGGER_READBACK_FAILED');
   });
 
+  it('pins the approved unit-alignment migration artifact exactly', () => {
+    const file = '20261213030000_interior_workshop_release_unit_alignment.sql';
+    const expectedSha = 'CA425286EE1DCB68780819F2C5EA50AC2B474684CCFB3628363313D9514E5F02';
+    const bytes = readFileSync(join(root, 'supabase/migrations', file));
+
+    expect(createHash('sha256').update(bytes).digest('hex').toUpperCase()).toBe(expectedSha);
+    expect(runner).toContain(file);
+    expect(runner).toContain(expectedSha);
+    expect(runner).toContain('UNIT_ALIGNMENT_RPC_READBACK_FAILED');
+  });
+
   it('runs after the reviewed payment/TT99 group and before migration-ledger verification without creating a backup', () => {
     const payment = workflow.indexOf('node scripts/apply-interior-payment-tt99-migrations.cjs');
     const identity = workflow.indexOf('node scripts/apply-interior-workshop-release-migrations.cjs');
