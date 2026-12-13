@@ -205,9 +205,12 @@ export async function GET(request: Request): Promise<NextResponse> {
     quotationVersionNumber,
   };
   const summary = {
+    id: contractRow.id,
     contractNumber: contractRow.contractNumber,
     title: contractRow.title,
     status: contractRow.status,
+    ...(typeof contractRow.boqId === 'string' ? { boqId: contractRow.boqId } : {}),
+    ...(typeof contractRow.designRevisionId === 'string' ? { designRevisionId: contractRow.designRevisionId } : {}),
     signedDate: typeof contractRow.signedDate === 'string' ? contractRow.signedDate : null,
     clientRepresentative: typeof contractRow.clientRepresentative === 'string' ? contractRow.clientRepresentative : null,
   };

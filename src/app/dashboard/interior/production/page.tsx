@@ -40,7 +40,7 @@ function isWorkshopReleaseGating(value: unknown): value is WorkshopReleaseGating
     && value.criteria.every((criterion: unknown) => isRecord(criterion)
       && typeof criterion.id === 'string'
       && typeof criterion.label === 'string'
-      && typeof criterion.satisfied === 'boolean'
+      && (typeof criterion.satisfied === 'boolean' || criterion.satisfied === null)
       && typeof criterion.evidence === 'string');
 }
 

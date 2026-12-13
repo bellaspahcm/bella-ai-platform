@@ -698,7 +698,12 @@ export async function resolveInteriorContext(
           ? await authorizeAnyPermission([INTERIOR_PERMISSIONS.approvalRead, INTERIOR_PERMISSIONS.approvalDecide, INTERIOR_PERMISSIONS.productionRelease], 'PAYMENT_GATE_READ')
         : isBomRead
           ? await authorizeAnyPermission(
-              [INTERIOR_PERMISSIONS.boqRead, INTERIOR_PERMISSIONS.bomCreate, INTERIOR_PERMISSIONS.bomApprove],
+              [
+                INTERIOR_PERMISSIONS.boqRead,
+                INTERIOR_PERMISSIONS.bomCreate,
+                INTERIOR_PERMISSIONS.bomApprove,
+                INTERIOR_PERMISSIONS.productionRelease,
+              ],
               'BOM_READ',
             )
         : isSitePhotoUpload
