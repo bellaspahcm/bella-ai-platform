@@ -275,7 +275,6 @@ async function verifyFixSealedSnapshotCheckMigration(client) {
     throw new Error('FIX_SEALED_SNAPSHOT_CHECK_READBACK_FAILED');
   }
 }
-
 async function main() {
   assertRunnerContext();
   const identitySource = loadReviewedMigration(IDENTITY_MIGRATION);

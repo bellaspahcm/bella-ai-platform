@@ -52,7 +52,6 @@ describe('Interior workshop identity Production migration pin', () => {
     expect(runner).toContain(expectedSha);
     expect(runner).toContain('BOQ_RESTORE_APPROVED_SEAL_READBACK_FAILED');
   });
-
   it('pins the approved fix-sealed-snapshot-check migration artifact exactly', () => {
     const file = '20261213060000_interior_fix_sealed_snapshot_check.sql';
     const expectedSha = '1BBE54A60E9FBD6BCCCF742A0F85A47F72D2742EF72C2250492D349099475051';
