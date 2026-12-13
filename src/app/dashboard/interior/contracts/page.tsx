@@ -1823,6 +1823,7 @@ export default function InteriorContractsPage() {
           onReleased={(orderNumber) => {
             setShowProductionReleaseDialog(false);
             setReleaseSuccessOrder(orderNumber || 'Đã phát lệnh');
+            toast.success(orderNumber ? `Đã phát lệnh sản xuất ${orderNumber}.` : 'Đã phát lệnh sản xuất thành công.');
             if (selectedProjectId) void loadData(selectedProjectId);
           }}
         />
