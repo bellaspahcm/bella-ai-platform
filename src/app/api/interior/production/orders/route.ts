@@ -4,6 +4,7 @@ import { resolveInteriorContext } from '@/products/bella-interior/lib/server-con
 import { resolveTenantProject } from '@/products/bella-interior/lib/project-resolver';
 import { SupabaseInteriorRepository } from '@/products/bella-interior/repositories/supabase.repository';
 import { interiorJsonBody, interiorRbacRpcClient, isInteriorRbacRecord, validInteriorUuid } from '@/products/bella-interior/lib/rbac-api';
+import { mapInteriorProductionReleaseError } from '@/products/bella-interior/lib/production-release-error';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,13 +73,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       p_payment_exception_id: typeof body.paymentExceptionId === 'string' ? body.paymentExceptionId : null,
     });
     if (error) {
-      const status = error.code === '42501' ? 403 : error.code === '23505' ? 409 : error.code === '23514' || error.code === '22023' ? 422 : 503;
-      const reason = error.message?.includes('INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED') ? 'INTERIOR_PAYMENT_GATE_EXCEPTION_REQUIRED'
-        : error.message?.includes('MANUFACTURING_BOQ_SNAPSHOT_UNSEALED') ? 'INTERIOR_PRODUCTION_BOQ_SNAPSHOT_UNSEALED'
-        : error.message?.includes('MANUFACTURING_APPROVED_SOURCE_CHAIN_REQUIRED') ? 'INTERIOR_PRODUCTION_SOURCE_CHAIN_INCOMPLETE'
-        : status === 403 ? 'INTERIOR_PERMISSION_DENIED' : status === 409 ? 'INTERIOR_PRODUCTION_RELEASE_CONFLICT'
-        : status === 422 ? 'INTERIOR_PRODUCTION_SOURCE_OR_STOCK_INVALID' : 'INTERIOR_MANUFACTURING_UNAVAILABLE';
-      return NextResponse.json({ success: false, error: reason }, { status, headers });
+      const failure = mapInteriorProductionReleaseError(error.code, error.message);
+      return NextResponse.json({ success: false, error: failure.error }, { status: failure.status, headers });
     }
     if (!isInteriorRbacRecord(data) || !validInteriorUuid(data.manufacturingProductionOrderId) || data.status !== 'released') {
       return NextResponse.json({ success: false, error: 'INTERIOR_PRODUCTION_RELEASE_UNCONFIRMED' }, { status: 503, headers });

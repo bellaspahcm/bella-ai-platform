@@ -179,7 +179,8 @@ export interface ProjectSummaryCardData {
 export interface WorkshopReleaseCriterion {
   id: string;
   label: string;
-  satisfied: boolean;
+  /** null means this response does not read the authoritative source for this criterion. */
+  satisfied: boolean | null;
   evidence: string;
 }
 

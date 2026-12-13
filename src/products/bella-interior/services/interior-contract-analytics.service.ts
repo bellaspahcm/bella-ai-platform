@@ -412,9 +412,9 @@ export class InteriorContractAnalyticsService {
     depositThresholdPercent?: number;
     depositThresholdAmount?: number;
     depositMilestoneName?: string;
-    designLocked?: boolean;
-    bomReady?: boolean;
-    noOpenDisputes?: boolean;
+    designLocked?: boolean | null;
+    bomReady?: boolean | null;
+    noOpenDisputes?: boolean | null;
   }): WorkshopReleaseGating {
     const {
       hasContract,
@@ -459,31 +459,37 @@ export class InteriorContractAnalyticsService {
       },
       {
         id: 'crit-design-lock',
-        label: 'Bản vẽ kỹ thuật & phối cảnh đã khóa duyệt (Approved Design Lock R1.0)',
+        label: 'Revision thiết kế liên kết với BOM đã duyệt, có bản vẽ kỹ thuật và phối cảnh 3D',
         satisfied: designLocked,
-        evidence: designLocked
-          ? 'Khóa duyệt phiên bản R1.0 ngày 06/11/2026 bởi Trần Thị Mai'
-          : 'Hồ sơ thiết kế chưa khóa duyệt',
+        evidence: designLocked === null
+          ? 'Chưa đọc bằng chứng thiết kế trong màn này; máy chủ sẽ kiểm tra revision thực khi phát lệnh.'
+          : designLocked
+            ? 'Bản vẽ kỹ thuật và phối cảnh đã khóa duyệt.'
+            : 'Hồ sơ thiết kế chưa khóa duyệt.',
       },
       {
         id: 'crit-bom-ready',
         label: 'Định mức sản xuất BOM và danh mục vật tư đã xác nhận 100%',
         satisfied: bomReady,
-        evidence: bomReady
-          ? 'BOM xác nhận 3 khu vực (Phòng khách, Phòng ngủ, Bếp)'
-          : 'Định mức BOM chưa hoàn tất',
+        evidence: bomReady === null
+          ? 'Chưa đọc thành phần BOM trong màn này; máy chủ sẽ kiểm tra BOM đã chọn khi phát lệnh.'
+          : bomReady
+            ? 'Định mức BOM và vật tư đã được xác nhận.'
+            : 'Định mức BOM chưa hoàn tất.',
       },
       {
         id: 'crit-no-open-dispute',
-        label: 'Không có phụ lục phát sinh hoặc tranh chấp chưa duyệt',
+        label: 'Không có phụ lục đang chờ duyệt hoặc thiếu bằng chứng chấp thuận khách hàng',
         satisfied: noOpenDisputes,
-        evidence: noOpenDisputes
-          ? '0 phụ lục pending, tất cả điều chỉnh đã ký kết hợp lệ'
-          : 'Có phụ lục phát sinh chưa được phê duyệt',
+        evidence: noOpenDisputes === null
+          ? 'Chưa đọc trạng thái phụ lục trong màn này; máy chủ sẽ kiểm tra hợp đồng đã chọn khi phát lệnh.'
+          : noOpenDisputes
+            ? 'Không có phụ lục đang chờ duyệt hoặc thiếu chứng từ chấp thuận.'
+            : 'Có phụ lục đang chờ duyệt hoặc thiếu chứng từ chấp thuận.',
       },
     ];
 
-    const isEligible = criteria.every((c) => c.satisfied);
+    const isEligible = criteria.every((c) => c.satisfied === true);
 
     return {
       isEligible,
@@ -1222,7 +1228,7 @@ export class InteriorContractAnalyticsService {
             },
             {
               id: 'crit-design-lock',
-              label: 'Bản vẽ kỹ thuật & phối cảnh đã khóa duyệt (Approved Design Lock R1.0)',
+              label: 'Revision thiết kế liên kết với BOM đã duyệt, có bản vẽ kỹ thuật và phối cảnh 3D',
               satisfied: true,
               evidence: 'Bản vẽ đã khóa duyệt Revision 2',
             },
@@ -1234,9 +1240,9 @@ export class InteriorContractAnalyticsService {
             },
             {
               id: 'crit-no-open-dispute',
-              label: 'Không có phụ lục phát sinh hoặc tranh chấp chưa duyệt',
+              label: 'Không có phụ lục đang chờ duyệt hoặc thiếu bằng chứng chấp thuận khách hàng',
               satisfied: true,
-              evidence: '0 tranh chấp',
+              evidence: 'Không có phụ lục chưa được chấp thuận.',
             },
           ],
         },
@@ -1562,7 +1568,7 @@ export class InteriorContractAnalyticsService {
 
     const firstPaymentMilestone = contract.milestones.slice().sort((a, b) => a.milestoneOrder - b.milestoneOrder)[0];
     const releaseGating = this.computeReleaseGating({
-      hasContract: true,
+      hasContract: contractStatus === 'signed' || contractStatus === 'active',
       contractNumber: contract.contractNumber,
       contractSignedDate: contract.signedDate
         ? new Date(contract.signedDate).toLocaleDateString('vi-VN')
@@ -1575,9 +1581,9 @@ export class InteriorContractAnalyticsService {
       depositMilestoneName: firstPaymentMilestone?.name ?? 'Đợt thu đầu tiên',
       // Database state does not currently prove design-lock, BOM, or disputes.
       // Keep production release ineligible until the server can read those gates.
-      designLocked: false,
-      bomReady: false,
-      noOpenDisputes: false,
+      designLocked: null,
+      bomReady: null,
+      noOpenDisputes: null,
     });
 
     // Build alerts from overdue / upcoming milestones
