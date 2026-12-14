@@ -81,7 +81,7 @@ export function useProductionOverview() {
       if (!response.ok) {
         if (responseBody?.error === 'PROJECT_SELECTION_REQUIRED' && Array.isArray(responseBody.availableProjects)) {
           setDataActorId(actorId);
-          setDataTenantId(actorTenantId);
+          setDataTenantId(actorTenantId ?? undefined);
           setData(null);
           setAvailableProjects(responseBody.availableProjects);
           setError(false);
