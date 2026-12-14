@@ -15,6 +15,7 @@
 
 import React, { Fragment, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import type { ProductionOrderTableRow } from '@/products/bella-interior/domain/production-overview.types';
 import OperationalAuditTrailCard from '@/components/interior/OperationalAuditTrailCard';
 import { useProductionOverview } from '@/products/bella-interior/lib/use-production-overview';
@@ -400,7 +401,7 @@ export default function ProductionDashboardPage() {
     <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-6">
       <FactoryManagement />
       <StockSetupPanel />
-      {releaseOpen && data.projectHeader.id && releaseGating?.projectId === data.projectHeader.id && <ProductionReleaseDialog key={data.projectHeader.id} projectId={data.projectHeader.id} releaseGating={releaseGating.gating} onClose={()=>setReleaseOpen(false)} onReleased={()=>void refresh()} />}
+      {releaseOpen && data.projectHeader.id && releaseGating?.projectId === data.projectHeader.id && <ProductionReleaseDialog key={data.projectHeader.id} projectId={data.projectHeader.id} releaseGating={releaseGating.gating} onClose={()=>setReleaseOpen(false)} onReleased={(orderNumber)=>{setReleaseOpen(false);toast.success(orderNumber?`Đã phát lệnh sản xuất ${orderNumber}.`:'Đã phát lệnh sản xuất thành công.');void refresh();}} />}
       {/* ═══ HEADER ══════════════════════════════════════════════════════════ */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {/* Back button */}
