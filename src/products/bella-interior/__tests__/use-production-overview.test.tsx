@@ -168,4 +168,26 @@ describe('production refresh lifecycle', () => {
     await act(async () => { jest.advanceTimersByTime(60_000); });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('preserves availableProjects on PROJECT_SELECTION_REQUIRED for the active actor and tenant', async () => {
+    (useOptionalUser as jest.Mock).mockReturnValue({
+      user: { id: 'actor-1', tenant_id: 'tenant-a' },
+      isLoading: false,
+    });
+    fetchMock.mockResolvedValueOnce(
+      response(
+        {
+          success: false,
+          error: 'PROJECT_SELECTION_REQUIRED',
+          availableProjects: [{ id: 'project-a', code: 'A', label: 'Dự án A' }],
+        } as unknown as ReturnType<typeof payload>,
+        400,
+      ),
+    );
+    const { result } = renderHook(() => useProductionOverview());
+    await act(async () => {});
+    expect(result.current.data).toBeNull();
+    expect(result.current.error).toBe(false);
+    expect(result.current.availableProjects).toEqual([{ id: 'project-a', code: 'A', label: 'Dự án A' }]);
+  });
 });
