@@ -30,7 +30,10 @@ function database(tables: Record<string, Row[]> = {}, failTable?: string) {
     };
     return chain;
   });
-  return { client: { from, rpc: jest.fn().mockResolvedValue({ data: { orders: [], items: [] }, error: null }) } as unknown as SupabaseClient<Database>, calls };
+  const rpc = jest.fn(async (name: string) => name === 'interior_list_production_projects'
+    ? { data: (data.interior_projects ?? []).map(row => ({ tenant_id: 'tenant-a', ...row })), error: null }
+    : { data: { orders: [], items: [] }, error: null });
+  return { client: { from, rpc } as unknown as SupabaseClient<Database>, calls };
 }
 
 describe('production analytics persisted read model', () => {
@@ -39,13 +42,15 @@ describe('production analytics persisted read model', () => {
 
   it('uses persisted routing completion counts and timestamps, without showing completed operations as active', async () => {
     const db=database({interior_production_orders:[],interior_production_order_items:[]});
-    jest.mocked(db.client.rpc).mockResolvedValue({error:null,count:null,status:200,statusText:'OK',data:{orders:[{
-      id:'123e4567-e89b-42d3-a456-426614174007',tenant_id:'tenant-a',project_id:'project-a',order_number:'MFG-1',
-      status:'manufacturing_completed',started_at:'2026-11-30T01:00:00Z',completed_at:'2026-11-30T03:00:00Z',
-      routing_total_operations:2,routing_completed_operations:2,
-    }],items:[{id:'123e4567-e89b-42d3-a456-426614174008',tenant_id:'tenant-a',production_order_id:'123e4567-e89b-42d3-a456-426614174007',room_zone_name:'Bếp',item_name:'Tủ',current_stage:'packed',
-      routing_stages:[{key:'cutting_cnc',label:'Cắt CNC',status:'completed',startedAt:'2026-11-30T01:00:00Z',completedAt:'2026-11-30T02:00:00Z'},
-        {key:'packed',label:'Đóng gói',status:'completed',startedAt:'2026-11-30T02:00:00Z',completedAt:'2026-11-30T03:00:00Z'}]}]}} as never);
+    jest.mocked(db.client.rpc).mockImplementation(async (name: string) => name === 'interior_list_production_projects'
+      ? { data: [{ ...project, tenant_id: 'tenant-a' }], error: null } as never
+      : ({error:null,count:null,status:200,statusText:'OK',data:{orders:[{
+        id:'123e4567-e89b-42d3-a456-426614174007',tenant_id:'tenant-a',project_id:'project-a',order_number:'MFG-1',
+        status:'manufacturing_completed',started_at:'2026-11-30T01:00:00Z',completed_at:'2026-11-30T03:00:00Z',
+        routing_total_operations:2,routing_completed_operations:2,
+      }],items:[{id:'123e4567-e89b-42d3-a456-426614174008',tenant_id:'tenant-a',production_order_id:'123e4567-e89b-42d3-a456-426614174007',room_zone_name:'Bếp',item_name:'Tủ',current_stage:'packed',
+        routing_stages:[{key:'cutting_cnc',label:'Cắt CNC',status:'completed',startedAt:'2026-11-30T01:00:00Z',completedAt:'2026-11-30T02:00:00Z'},
+          {key:'packed',label:'Đóng gói',status:'completed',startedAt:'2026-11-30T02:00:00Z',completedAt:'2026-11-30T03:00:00Z'}]}]}} as never));
     const result=await Service.getProductionOverview('tenant-a','project-a',db.client);
     expect(result.ordersTable.rows[0]).toMatchObject({progressPercent:100,progressFormatted:'100% công đoạn',startedAt:'2026-11-30T01:00:00Z'});
     expect(result.workflowStages).toHaveLength(2);
@@ -120,10 +125,10 @@ describe('production analytics persisted read model', () => {
   it('rejects unknown project instead of silently switching to the first project', async () => {
     const db = database();
     await expect(Service.getProductionOverview('tenant-a', 'not-authorized', db.client)).rejects.toThrow('PROJECT_NOT_FOUND');
-    expect(db.calls.map(c => c.table)).toEqual(['interior_projects']);
+    expect(db.calls.map(c => c.table)).toEqual([]);
   });
 
-  it.each(['interior_projects', 'interior_production_orders', 'interior_production_order_items'])('propagates %s query errors', async table => {
+  it.each(['interior_production_orders', 'interior_production_order_items'])('propagates %s query errors', async table => {
     await expect(Service.getProductionOverview('tenant-a', 'project-a', database({}, table).client)).rejects.toThrow('READ_FAILED');
   });
 

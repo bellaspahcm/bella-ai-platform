@@ -8,6 +8,7 @@ import type { ProductionOverviewResponse, ProductionOrderTableRow, ProductionOrd
 import type { WorkshopOperationStage } from '../domain/manufacturing-install/types';
 import { computeOperationalLeadTime, type OperationalStatusHistoryEntry } from '../lib/operational-audit-trail';
 import { readManufacturingInteriorOrders } from '../lib/manufacturing-order-readback';
+import { interiorRbacRpcClient, isInteriorRbacRecord } from '../lib/rbac-api';
 
 const STAGES: ReadonlyArray<{ key: WorkshopOperationStage; label: string; icon: string }> = [
   { key: 'queued', label: 'Chờ xếp lịch', icon: 'clipboard-check' },
@@ -57,6 +58,30 @@ async function readAll<T extends { id: string }>(query: () => InteriorQueryChain
   }
 }
 
+async function readProductionProjects(client: SupabaseClient<Database>, tenantId: string): Promise<RawInteriorProject[]> {
+  const { data, error } = await interiorRbacRpcClient(client).rpc('interior_list_production_projects');
+  if (error || !Array.isArray(data)) throw new Error('INTERIOR_PRODUCTION_READ_FAILED');
+  return data.map((value) => {
+    if (!isInteriorRbacRecord(value) || value.tenant_id !== tenantId
+      || typeof value.id !== 'string' || !value.id.trim()
+      || typeof value.name !== 'string' || !value.name.trim()
+      || (value.code != null && typeof value.code !== 'string')
+      || (value.customer_name != null && typeof value.customer_name !== 'string')
+      || (value.status != null && typeof value.status !== 'string')
+      || (value.created_at != null && typeof value.created_at !== 'string')) {
+      throw new Error('INTERIOR_PRODUCTION_SCOPE_MISMATCH');
+    }
+    return {
+      id: value.id,
+      code: typeof value.code === 'string' ? value.code : null,
+      name: value.name,
+      customer_name: typeof value.customer_name === 'string' ? value.customer_name : null,
+      status: typeof value.status === 'string' ? value.status : null,
+      created_at: typeof value.created_at === 'string' ? value.created_at : null,
+    };
+  });
+}
+
 function statusOf(value?: string | null): ProductionOrderStatus {
   return value && Object.prototype.hasOwnProperty.call(STATUS_LABELS, value)
     ? value as ProductionOrderStatus : 'unknown';
@@ -98,12 +123,14 @@ export class InteriorProductionAnalyticsService {
     tenantId?: string, projectId?: string, supabaseClient?: SupabaseClient<Database>,
   ): Promise<ProductionOverviewResponse> {
     if (!tenantId || !supabaseClient) throw new Error('INTERIOR_PRODUCTION_CONTEXT_REQUIRED');
-    // Catalog-verified Product DTOs queried with the caller's RLS client.
+    // Project choices come from a narrowly scoped RPC so production readers do
+    // not need project:read merely to see projects containing production work.
     const client = supabaseClient as unknown as InteriorQueryClient;
-    const projects = await readAll(() => client.from<RawInteriorProject>('interior_projects')
-      .select('id,code,name,customer_name,status,created_at').eq('tenant_id', tenantId));
+    const projects = await readProductionProjects(supabaseClient, tenantId);
     projects.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '') || a.id.localeCompare(b.id));
-    const activeProject = projectId ? projects.find(p => p.id === projectId || p.code === projectId) : undefined;
+    const activeProject = projectId
+      ? projects.find(p => p.id === projectId || p.code === projectId)
+      : projects.length === 1 ? projects[0] : undefined;
     if (projectId && !activeProject) throw new InteriorProductionProjectNotFoundError();
     if (!activeProject && projects.length > 0) {
       throw new InteriorProductionProjectSelectionRequiredError(projects.map(p => ({
