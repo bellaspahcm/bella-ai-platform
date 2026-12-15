@@ -69,11 +69,36 @@ async function snapshot(execution:Runtime,orderId:string):Promise<ProductionExec
   });
 }
 
+function safeUnavailableCode(error:unknown):string {
+  const message=error instanceof Error?error.message:'';
+  const code=typeof error==='object'&&error!==null&&'code' in error&&typeof error.code==='string'?error.code:'';
+  const knownMessages=new Set([
+    'INTERIOR_ORDER_READ_UNAVAILABLE',
+    'INTERIOR_MANUFACTURING_DATABASE_NOT_CONFIGURED',
+    'INTERIOR_MANUFACTURING_DATABASE_TARGET_MISMATCH',
+    'INTERIOR_MANUFACTURING_ORDER_SCOPE_DENIED',
+    'INTERIOR_MANUFACTURING_TRANSACTION_REQUIRED',
+  ]);
+  if(knownMessages.has(message))return message;
+  if(['28000','28P01'].includes(code))return 'INTERIOR_MANUFACTURING_DATABASE_AUTH_FAILED';
+  if(code==='3D000')return 'INTERIOR_MANUFACTURING_DATABASE_NOT_FOUND';
+  if(['42P01','42883','42704'].includes(code))return 'INTERIOR_MANUFACTURING_DATABASE_SCHEMA_NOT_READY';
+  if(/^(08[A-Z0-9]{3}|53[A-Z0-9]{3}|57P03|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EHOSTUNREACH|EAI_AGAIN|ERR_SSL_[A-Z0-9_]+|ERR_TLS_CERT_ALTNAME_INVALID|UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT_IN_CHAIN)$/.test(code)) {
+    return 'INTERIOR_MANUFACTURING_DATABASE_CONNECTION_FAILED';
+  }
+  if(message==='Invalid URL')return 'INTERIOR_MANUFACTURING_DATABASE_URL_INVALID';
+  return 'INTERIOR_EXECUTION_UNAVAILABLE';
+}
+
 function errorResponse(error:unknown) {
   const code=typeof error==='object'&&error!==null&&'code' in error?String(error.code):'';
   const status=error instanceof ManufacturingAuthorizationError||code==='42501'?403
     :code==='23505'?409:error instanceof ManufacturingValidationError||error instanceof ManufacturingStateError||['23514','22023'].includes(code)?422:503;
-  return NextResponse.json({success:false,error:status===403?'INTERIOR_EXECUTION_DENIED':status===422&&error instanceof Error?error.message:'INTERIOR_EXECUTION_UNAVAILABLE'},{status,headers});
+  const failure=status===403?'INTERIOR_EXECUTION_DENIED'
+    :status===422&&error instanceof Error?error.message
+    :status===503?safeUnavailableCode(error):'INTERIOR_EXECUTION_UNAVAILABLE';
+  if(status===503)console.error('[interior-production-execution] unavailable',{failure});
+  return NextResponse.json({success:false,error:failure},{status,headers});
 }
 
 export async function GET(request:Request) {
