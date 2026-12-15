@@ -24,14 +24,21 @@ export function ProductionExecutionPanel({projectId,orderId,onChanged,refreshTok
   const [stageQuantities,setStageQuantities]=useState<Record<string,string>>({});
   const [stageReasons,setStageReasons]=useState<Record<string,string>>({});
   const running=useRef(false);const keys=useRef<Record<string,string>>({});
+  const loadedScope=useRef('');const lastVersion=useRef(version);
   useEffect(()=>{
-    const controller=new AbortController();setLoading(true);setError('');
+    const controller=new AbortController();
+    const scopeKey=`${projectId}:${orderId}`;
+    const isInitialLoad=loadedScope.current!==scopeKey;
+    const isManualRefresh=lastVersion.current!==version;
+    lastVersion.current=version;
+    if(isInitialLoad)setLoading(true);
+    if(isInitialLoad||isManualRefresh)setError('');
     void(async()=>{try{
       const response=await fetch(`/api/interior/production/execution?projectId=${encodeURIComponent(projectId)}&orderId=${encodeURIComponent(orderId)}`,{cache:'no-store',signal:controller.signal});
       const result=await response.json();if(!response.ok||result.success!==true||!result.data?.order||!Array.isArray(result.data.operations))throw new Error(result.error||'Không tải được hồ sơ thực hiện lệnh.');
-      if(!controller.signal.aborted)setData(result.data);
-    }catch(value){if(!controller.signal.aborted){setData(null);setError(value instanceof Error?value.message:'Không tải được hồ sơ lệnh.');}}
-    finally{if(!controller.signal.aborted)setLoading(false);}})();
+      if(!controller.signal.aborted){loadedScope.current=scopeKey;setData(result.data);}
+    }catch(value){if(!controller.signal.aborted){if(isInitialLoad)setData(null);setError(value instanceof Error?value.message:'Không tải được hồ sơ lệnh.');}}
+    finally{if(!controller.signal.aborted&&isInitialLoad)setLoading(false);}})();
     return()=>controller.abort();
   },[projectId,orderId,version,refreshToken]);
   async function act(action:string,values:Record<string,unknown>={}) {
@@ -54,6 +61,8 @@ export function ProductionExecutionPanel({projectId,orderId,onChanged,refreshTok
   const issues=data.evidence.issues.flatMap(issue=>issue.lines.map(item=>({value:item.movement.id,label:`${data.catalog.find(sku=>sku.id===item.itemId)?.description||'Vật tư'} · ${item.quantity}`})));
   const selectedMovement=movement||issues[0]?.value||'';
   const operationLabels=new Map(data.routing.flatMap(revision=>revision.operations.map(item=>[item.id,item.operationName] as const)));
+  const catalogIds=new Set(data.catalog.map(sku=>sku.id));
+  const needsCatalogPrep=!data.warehouseId||!catalogIds.has(data.order.finishedGoodItemId)||data.requirements.some(item=>!catalogIds.has(item.componentItemId));
   return <section className="space-y-4 rounded-2xl border border-slate-200 p-4 text-xs dark:border-slate-700">
     <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold">Thực hiện lệnh · {data.order.orderNumber}</h3><button disabled={busy} className="underline" onClick={()=>setVersion(value=>value+1)}>Làm mới</button></div>
     <p>Mục tiêu: {data.order.targetQuantity} {data.order.uom} · {data.order.status==='completed'?'Đã hoàn thành':data.order.status==='in_progress'?'Đang sản xuất':data.order.status==='cancelled'?'Đã hủy':'Đã phát lệnh'}</p>
@@ -61,7 +70,7 @@ export function ProductionExecutionPanel({projectId,orderId,onChanged,refreshTok
     {notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-emerald-700">{notice}</p>}
     <ProductionMaterialIssuePanel key={`${orderId}:${version}`} projectId={projectId} orderId={orderId} allowLegacyIssue={false} allowReturns={!closed&&data.executions.length===0} onChanged={()=>{setVersion(value=>value+1);onChanged();}}/>
     {!closed&&<>
-      {!data.warehouseId&&<div className="rounded-xl bg-amber-50 p-3 text-amber-900"><p className="mb-2">Đăng ký mã hàng và vị trí kho từ danh mục đã chọn trong lệnh trước khi xuất hoặc nhập thành phẩm.</p><button className={button} disabled={busy} onClick={()=>void act('prepare_catalog')}>Chuẩn bị danh mục kho cho lệnh</button></div>}
+      {needsCatalogPrep&&<div className="rounded-xl bg-amber-50 p-3 text-amber-900"><p className="mb-2">Đăng ký mã hàng và vị trí kho từ danh mục đã chọn trong lệnh trước khi xuất hoặc nhập thành phẩm.</p><button className={button} disabled={busy} onClick={()=>void act('prepare_catalog')}>Chuẩn bị danh mục kho cho lệnh</button></div>}
       <details open={!data.operations.length} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><summary className="cursor-pointer font-semibold">Quy trình công đoạn</summary>
         {!data.routing.length&&<div className="mt-3 space-y-2"><label className="block">Nhập thứ tự công đoạn (mỗi dòng: mã | tên). Điều chỉnh theo quy trình xưởng trước khi tạo.</label><textarea aria-label="Quy trình công đoạn" rows={7} className={input} value={operations} disabled={disabled} onChange={event=>setOperations(event.target.value)}/><button className={button} disabled={disabled} onClick={()=>void act('create_routing',{operations:operations.split('\n').filter(line=>line.trim()).map(line=>{const [code,...name]=line.split('|');return {code:code.trim(),name:name.join('|').trim()};})})}>Tạo quy trình nháp</button></div>}
         {data.routing.map(revision=><div key={revision.id} className="mt-2 flex flex-wrap items-center gap-2"><span>{revision.revisionCode} · {revision.status==='approved'?'Đã duyệt':'Bản nháp'}</span>{revision.status==='draft'&&data.permissions.canApproveRouting&&<button className={button} disabled={disabled} onClick={()=>void act('approve_routing',{routingId:revision.id})}>Duyệt quy trình</button>}{revision.status==='approved'&&!data.operations.length&&<button className={button} disabled={disabled} onClick={()=>void act('apply_routing',{routingId:revision.id})}>Áp dụng vào lệnh</button>}</div>)}
