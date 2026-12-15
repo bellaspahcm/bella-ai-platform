@@ -229,18 +229,35 @@ function computeExecutionDuration(
   return remHours > 0 ? `${diffDays} ngày ${remHours} giờ` : `${diffDays} ngày`;
 }
 
+const VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+
+function getVietnamTodayIso(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: VIETNAM_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+function parseIsoDateUtc(isoDate: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+  if (!match) return new Date(isoDate);
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+}
+
 // ── Build week days array for a given week-start date ────────────────────
 function buildWeekDays(weekStart: Date): CalendarDayColumn[] {
   // UI shows: Thu 3 (day+0), Thu 4 (+1), Thu 5 (+2), Thu 6 (+3), Thu 7 (+4), CN (+5), Thu 2 (+6)
   // weekStart is Monday (offset 0 from Mon), UI Thu 3 = Tue = Mon+1
   const days: CalendarDayColumn[] = [];
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getVietnamTodayIso();
   for (let i = 0; i < 7; i++) {
-    const d = new Date(weekStart);
-    d.setDate(weekStart.getDate() + 1 + i); // +1: skip Monday, start from Tuesday
+    const d = new Date(weekStart.getTime());
+    d.setUTCDate(weekStart.getUTCDate() + 1 + i); // +1: skip Monday, start from Tuesday
     const fullDate = d.toISOString().split('T')[0];
-    const dd = String(d.getDate()).padStart(2, '0');
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
     days.push({
       dayOfWeek: DAY_LABELS[i],
       dateFormatted: `${dd}/${mm}`,
@@ -251,27 +268,25 @@ function buildWeekDays(weekStart: Date): CalendarDayColumn[] {
   return days;
 }
 
-// ── Compute Monday of the current week (or week at offset) ───────────────
+// ── Compute Monday of the current week (or week at offset) in Vietnam TZ ─
 function getWeekStart(offset = 0): Date {
-  const now = new Date();
-  const dow = now.getDay(); // 0=Sun..6=Sat
+  const mon = parseIsoDateUtc(getVietnamTodayIso());
+  const dow = mon.getUTCDay(); // 0=Sun..6=Sat
   const diffToMon = dow === 0 ? -6 : 1 - dow;
-  const mon = new Date(now);
-  mon.setDate(now.getDate() + diffToMon + offset * 7);
-  mon.setHours(0, 0, 0, 0);
+  mon.setUTCDate(mon.getUTCDate() + diffToMon + offset * 7);
   return mon;
 }
 
 // ── Build human-readable week range label ────────────────────────────────
 function buildWeekRangeLabel(weekStart: Date): string {
-  const tue = new Date(weekStart);
-  tue.setDate(weekStart.getDate() + 1);
-  const mon = new Date(weekStart);
-  mon.setDate(weekStart.getDate() + 7);
+  const tue = new Date(weekStart.getTime());
+  tue.setUTCDate(weekStart.getUTCDate() + 1);
+  const mon = new Date(weekStart.getTime());
+  mon.setUTCDate(weekStart.getUTCDate() + 7);
 
   const fmtDate = (d: Date) =>
-    `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-  return `${fmtDate(tue)} - ${fmtDate(mon)}/${mon.getFullYear()}`;
+    `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  return `${fmtDate(tue)} - ${fmtDate(mon)}/${mon.getUTCFullYear()}`;
 }
 
 // ── Assemble full ScheduleOverviewResponse ───────────────────────────────
@@ -543,8 +558,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const weekStartStr = weekStart.toISOString().split('T')[0];
 
   // End of week = Sunday (weekStart + 7 days)
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekStart.getDate() + 7);
+  const weekEnd = new Date(weekStart.getTime());
+  weekEnd.setUTCDate(weekStart.getUTCDate() + 7);
   const weekEndStr = weekEnd.toISOString().split('T')[0];
 
   try {
@@ -910,7 +925,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     }
 
     const weekStartStr = existing.scheduled_week_start as string;
-    const weekStart = new Date(weekStartStr);
+    const weekStart = parseIsoDateUtc(weekStartStr);
 
     const [{ data: rows }, { data: projectData }, { data: userRoleData }] = await Promise.all([
       db
@@ -990,7 +1005,7 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const weekStart = new Date(weekStartStr);
+    const weekStart = parseIsoDateUtc(weekStartStr);
     const [{ data: rows }, { data: projectData }, { data: userRoleData }] = await Promise.all([
       db
         .from('interior_scheduled_events')
