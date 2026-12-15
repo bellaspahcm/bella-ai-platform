@@ -1129,8 +1129,8 @@ export default function CustomersPage() {
               <span className="text-xs text-slate-400 font-medium">Đang tổng hợp biểu đồ tăng trưởng thực tế...</span>
             </div>
           ) : (
-            <div className="mt-4 relative h-48 w-full">
-              <svg viewBox="0 0 520 180" className="w-full h-full" preserveAspectRatio="none">
+            <div className="mt-4 relative w-full flex items-center justify-center">
+              <svg viewBox="0 0 536 176" className="w-full h-auto max-h-56" preserveAspectRatio="xMidYMid meet">
                 {/* Grid Lines */}
                 <line x1="40" y1="20" x2="490" y2="20" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="3 3" />
                 <line x1="40" y1="60" x2="490" y2="60" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="3 3" />
