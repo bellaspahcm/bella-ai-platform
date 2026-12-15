@@ -32,6 +32,23 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ success: false, error: 'INTERIOR_INVITATION_INPUT_INVALID' }, { status: 422 });
   }
 
+  const precheck = await interiorRbacRpcClient(context.supabase).rpc('interior_can_invite_user', {
+    p_role_key: roleKey,
+    p_scope_type: scopeType,
+    p_scope_id: scopeId,
+  });
+  const precheckRow = interiorMutationRow(precheck.data);
+  if (precheck.error || !precheckRow || precheckRow.allowed !== true) {
+    const reason = typeof precheckRow?.reason === 'string' ? precheckRow.reason : null;
+    const status = reason === 'ROLE_NOT_DELEGATED' || reason === 'OWNER_ONLY_TENANT_SCOPE' || reason === 'USER_MANAGEMENT_DENIED' ? 403
+      : reason === 'INVALID_SCOPE' || reason === 'INVALID_USER_ROLE_OR_SCOPE' ? 422
+        : precheck.error ? 503 : 403;
+    return NextResponse.json({ success: false, error: 'INTERIOR_INVITATION_ASSIGNMENT_FAILED', ...(reason ? { reason } : {}) }, {
+      status,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+
   let admin: ReturnType<typeof createSupabaseAdminClient<Database>>;
   try {
     const { url, adminKey } = requireSupabaseAdminEnv();
