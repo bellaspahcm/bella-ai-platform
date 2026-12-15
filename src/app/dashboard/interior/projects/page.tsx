@@ -1064,55 +1064,55 @@ export default function ProjectsPage() {
             </button>
           </div>
 
-          {/* 4 Financial Columns */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-4">
-            <div className="space-y-1">
-              <p className="text-[11px] text-slate-400 font-medium truncate">
+          {/* 2x2 Financial Summary Grid (prevents overlap inside 1/3-width card) */}
+          <div className="grid grid-cols-2 gap-3 py-4">
+            <div className="min-w-0 space-y-1 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 p-3">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
                 Tổng giá trị HĐ
               </p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
+              <p className="text-sm font-bold text-slate-900 dark:text-white tabular-nums break-words leading-snug">
                 {data.financialSummary.totalContractFormatted}
               </p>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                <Coins className="w-3 h-3 text-amber-500" />
+                <Coins className="w-3 h-3 text-amber-500 shrink-0" />
                 {data.financialSummary.contractGrowthPercent === null ? '—' : `${data.financialSummary.contractGrowthPercent}%`}
               </span>
             </div>
 
-            <div className="space-y-1">
-              <p className="text-[11px] text-slate-400 font-medium truncate">
+            <div className="min-w-0 space-y-1 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 p-3">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
                 Đã thu
               </p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
+              <p className="text-sm font-bold text-slate-900 dark:text-white tabular-nums break-words leading-snug">
                 {data.financialSummary.collectedFormatted}
               </p>
               <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                {data.financialSummary.collectedGrowthPercent !== null && <TrendingUp className="w-3 h-3" />}
+                {data.financialSummary.collectedGrowthPercent !== null && <TrendingUp className="w-3 h-3 shrink-0" />}
                 {data.financialSummary.collectedGrowthPercent === null ? '—' : `${data.financialSummary.collectedGrowthPercent}%`}
               </span>
             </div>
 
-            <div className="space-y-1">
-              <p className="text-[11px] text-slate-400 font-medium truncate">
+            <div className="min-w-0 space-y-1 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 p-3">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
                 Còn phải thu
               </p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
+              <p className="text-xs font-bold text-slate-900 dark:text-white tabular-nums break-words leading-snug">
                 {data.financialSummary.receivableFormatted}
               </p>
               <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                <Clock className="w-3 h-3" />
+                <Clock className="w-3 h-3 shrink-0" />
               </span>
             </div>
 
-            <div className="space-y-1">
-              <p className="text-[11px] text-slate-400 font-medium truncate">
+            <div className="min-w-0 space-y-1 rounded-xl bg-slate-50/70 dark:bg-slate-800/50 p-3">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
                 Lợi nhuận thực tế
               </p>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
+              <p className="text-xs font-bold text-slate-900 dark:text-white tabular-nums break-words leading-snug">
                 {data.financialSummary.actualProfitFormatted}
               </p>
               <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                {data.financialSummary.profitGrowthPercent !== null && <TrendingUp className="w-3 h-3" />}
+                {data.financialSummary.profitGrowthPercent !== null && <TrendingUp className="w-3 h-3 shrink-0" />}
                 {data.financialSummary.profitGrowthPercent === null ? '—' : `${data.financialSummary.profitGrowthPercent}%`}
               </span>
             </div>
@@ -1142,7 +1142,7 @@ export default function ProjectsPage() {
             </Link>
           </div>
 
-          <div className="py-2 space-y-2.5">
+          <div className="py-2 space-y-2.5 max-h-56 overflow-y-auto pr-1">
             {data.actionAlerts.map((alert) => (
               <div
                 key={alert.id}
