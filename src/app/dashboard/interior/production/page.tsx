@@ -999,13 +999,11 @@ export default function ProductionDashboardPage() {
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div className="min-w-0">
                 <h3 className="font-bold text-slate-900 text-base">
-                  Dấu Vết Thời Gian &amp; Lịch Sử Lệnh Sản Xuất
+                  {selectedAuditOrder.roomCategory} — {selectedAuditOrder.project}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500 break-all">
-                  Lệnh: #{selectedAuditOrder.id} — {selectedAuditOrder.project} ({selectedAuditOrder.roomCategory})
-                </p>
-                <p className="mt-1 text-xs text-slate-600">
-                  Phụ trách: <span className="font-medium text-slate-800">{selectedAuditOrder.workshopManagerName || 'Chưa có dữ liệu'}</span>
+                  Mã lệnh: <span className="font-mono">#{selectedAuditOrder.id}</span> · Phụ trách:{' '}
+                  <span className="font-medium text-slate-700">{selectedAuditOrder.workshopManagerName || 'Chưa có dữ liệu'}</span>
                 </p>
               </div>
               <button
@@ -1017,30 +1015,53 @@ export default function ProductionDashboardPage() {
               </button>
             </div>
 
-            <OperationalAuditTrailCard
-              createdAt={selectedAuditOrder.createdAt}
-              createdByName={selectedAuditOrder.createdByName || 'Chưa có dữ liệu'}
-              startedAt={selectedAuditOrder.startedAt}
-              startedByName={selectedAuditOrder.startedByName || 'Chưa có dữ liệu'}
-              completedAt={selectedAuditOrder.completedAt}
-              completedByName={selectedAuditOrder.completedByName || 'Chưa có dữ liệu'}
-              executionDuration={selectedAuditOrder.executionDuration || 'Chưa có dữ liệu'}
-              missingDataLabel="Chưa có dữ liệu"
-              statusHistory={selectedAuditOrder.statusHistory}
-              status={selectedAuditOrder.status}
-              title="Dấu vết thời gian &amp; Lịch sử sản xuất xưởng"
-            />
-            {!selectedAuditOrder.statusHistory?.length && (
-              <p className="text-xs text-slate-500">Chưa có lịch sử chuyển trạng thái được ghi nhận.</p>
-            )}
-            {selectedAuditOrder.sourceKind === 'manufacturing' && (
+            {selectedAuditOrder.sourceKind === 'manufacturing' ? (
               <ProductionExecutionPanel
                 key={selectedAuditOrder.recordId}
                 projectId={data.projectHeader.id}
                 orderId={selectedAuditOrder.recordId}
                 refreshToken={data}
                 onChanged={() => void refresh()}
+                auditTrail={
+                  <div className="space-y-3">
+                    <OperationalAuditTrailCard
+                      createdAt={selectedAuditOrder.createdAt}
+                      createdByName={selectedAuditOrder.createdByName || 'Chưa có dữ liệu'}
+                      startedAt={selectedAuditOrder.startedAt}
+                      startedByName={selectedAuditOrder.startedByName || 'Chưa có dữ liệu'}
+                      completedAt={selectedAuditOrder.completedAt}
+                      completedByName={selectedAuditOrder.completedByName || 'Chưa có dữ liệu'}
+                      executionDuration={selectedAuditOrder.executionDuration || 'Chưa có dữ liệu'}
+                      missingDataLabel="Chưa có dữ liệu"
+                      statusHistory={selectedAuditOrder.statusHistory}
+                      status={selectedAuditOrder.status}
+                      title="Dấu vết thời gian & Lịch sử sản xuất xưởng"
+                    />
+                    {!selectedAuditOrder.statusHistory?.length && (
+                      <p className="text-xs text-slate-500">Chưa có lịch sử chuyển trạng thái được ghi nhận.</p>
+                    )}
+                  </div>
+                }
               />
+            ) : (
+              <>
+                <OperationalAuditTrailCard
+                  createdAt={selectedAuditOrder.createdAt}
+                  createdByName={selectedAuditOrder.createdByName || 'Chưa có dữ liệu'}
+                  startedAt={selectedAuditOrder.startedAt}
+                  startedByName={selectedAuditOrder.startedByName || 'Chưa có dữ liệu'}
+                  completedAt={selectedAuditOrder.completedAt}
+                  completedByName={selectedAuditOrder.completedByName || 'Chưa có dữ liệu'}
+                  executionDuration={selectedAuditOrder.executionDuration || 'Chưa có dữ liệu'}
+                  missingDataLabel="Chưa có dữ liệu"
+                  statusHistory={selectedAuditOrder.statusHistory}
+                  status={selectedAuditOrder.status}
+                  title="Dấu vết thời gian & Lịch sử sản xuất xưởng"
+                />
+                {!selectedAuditOrder.statusHistory?.length && (
+                  <p className="text-xs text-slate-500">Chưa có lịch sử chuyển trạng thái được ghi nhận.</p>
+                )}
+              </>
             )}
 
             <div className="pt-2 flex justify-end">
