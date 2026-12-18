@@ -23,7 +23,7 @@ function setup() {
     getOperationProgress:jest.fn().mockResolvedValue([]),getProductionExecutions:jest.fn().mockResolvedValue([]),
     getQualityDispositions:jest.fn().mockResolvedValue([]),listRoutingRevisions:jest.fn().mockResolvedValue([]),getProductionCompletion:jest.fn().mockResolvedValue(null)};
   const db={query:jest.fn().mockResolvedValue({rows:[]})};
-  const execution={scope:{projectId},actor:{tenantId,userId:'trusted-actor'},db,repository:{...repo,withTransaction:async<T>(callback:(value:typeof repo)=>Promise<T>)=>callback(repo)},close:jest.fn(),service:{recordProductionExecution:jest.fn(),completeProductionOrder:jest.fn()},receipt:{receive:jest.fn()}};
+  const execution={scope:{projectId},actor:{tenantId,userId:'trusted-actor'},db,repository:{...repo,withTransaction:async<T>(callback:(value:typeof repo)=>Promise<T>)=>callback(repo)},close:jest.fn(),service:{recordProductionExecution:jest.fn(),completeProductionOrder:jest.fn(),updateOperationProgress:jest.fn()},receipt:{receive:jest.fn()}};
   runtime.mockResolvedValue(execution as never);return {rpc,execution,repo};
 }
 describe('Interior production execution boundary',()=>{
@@ -50,6 +50,27 @@ describe('Interior production execution boundary',()=>{
   it('denies receipt without completed routing and QC and does not call stock mutation',async()=>{
     const {execution}=setup();const response=await POST(request({action:'receive',accepted:1,rejected:0,lotNumber:'L1'}));
     expect(response.status).toBe(422);expect(execution.receipt.receive).not.toHaveBeenCalled();
+  });
+  it('denies marking a later stage ready before prior required stages complete',async()=>{
+    const {execution,repo}=setup();
+    const revId='123e4567-e89b-42d3-a456-426614174010';
+    const op1Id='123e4567-e89b-42d3-a456-426614174011';
+    const op2Id='123e4567-e89b-42d3-a456-426614174012';
+    const prog1Id='123e4567-e89b-42d3-a456-426614174013';
+    const prog2Id='123e4567-e89b-42d3-a456-426614174014';
+    repo.getProductionOrder.mockResolvedValue({id:orderId,finishedGoodItemId:'fg-1',factoryOrgUnitId:factoryId,lines:[{id:'line-1'}]});
+    repo.listRoutingRevisions.mockResolvedValue([{id:revId,finishedGoodItemId:'fg-1',operations:[
+      {id:op1Id,sequence:1,operationCode:'cutting_cnc',operationName:'Gia công',required:true},
+      {id:op2Id,sequence:2,operationCode:'workshop_qc',operationName:'KCS',required:true},
+    ]}]);
+    repo.getOperationProgress.mockResolvedValue([
+      {id:prog1Id,productionOrderLineId:'line-1',routingRevisionId:revId,routingOperationId:op1Id,status:'planned'},
+      {id:prog2Id,productionOrderLineId:'line-1',routingRevisionId:revId,routingOperationId:op2Id,status:'planned'},
+    ]);
+    const response=await POST(request({action:'stage',operationId:prog2Id,status:'ready'}));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({success:false,error:'PRIOR_STAGE_REQUIRED'});
+    expect(execution.service.updateOperationProgress).not.toHaveBeenCalled();
   });
   it('returns safe unavailable errors and closes connections when DB readback fails',async()=>{
     const {execution,repo}=setup();repo.getProductionOrder.mockRejectedValue(new Error('password=do-not-expose'));

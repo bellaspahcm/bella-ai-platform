@@ -36,6 +36,7 @@ const ERROR_LABELS: Record<string, string> = {
   PERSISTED_MATERIAL_ISSUE_REQUIRED: 'Cần có bằng chứng xuất vật tư (Bước 2) trước khi ghi nhận sản lượng.',
   EXECUTION_TARGET_OR_MATERIAL_MISMATCH: 'Số lượng sản lượng vượt mục tiêu lệnh hoặc không khớp vật tư đã xuất.',
   WORKSHOP_QC_DECISION_REQUIRED: 'Cần lưu kết quả KCS ở Bước 4 trước khi hoàn thành công đoạn KCS.',
+  PRIOR_STAGE_REQUIRED: 'Cần hoàn thành công đoạn trước đó trước khi bắt đầu bước này.',
   STORED_PROJECT_QC_EVIDENCE_REQUIRED: 'Cần chọn ảnh hoặc biên bản kiểm định đã lưu từ trang QC & bàn giao.',
   ROUTING_QUALITY_OR_RECEIPT_QUANTITY_NOT_READY: 'Cần hoàn thành hết các công đoạn và KCS trước khi nhập kho thành phẩm.',
   CATALOG_REQUIRED: 'Cần chuẩn bị danh mục kho cho lệnh trước khi nhập kho.',
@@ -227,8 +228,11 @@ export function ProductionExecutionPanel({
 
   const operationMeta = new Map(
     data.routing.flatMap((revision) =>
-      revision.operations.map((item) => [item.id, { name: item.operationName, code: item.operationCode }] as const)
+      revision.operations.map((item) => [item.id, { name: item.operationName, code: item.operationCode, sequence: item.sequence, required: item.required }] as const)
     )
+  );
+  const sortedOperations = [...data.operations].sort(
+    (a, b) => (operationMeta.get(a.routingOperationId)?.sequence ?? 999) - (operationMeta.get(b.routingOperationId)?.sequence ?? 999)
   );
 
   const executions = data.executions.map((item) => ({
@@ -917,11 +921,14 @@ export function ProductionExecutionPanel({
                       <p className="text-slate-500">Chưa áp dụng quy trình công đoạn (Bước 1).</p>
                     ) : (
                       <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-slate-800 dark:border-slate-700">
-                        {data.operations.map((op) => {
+                        {sortedOperations.map((op, opIndex) => {
                           const meta = operationMeta.get(op.routingOperationId);
                           const isQcStage = meta?.code === 'workshop_qc';
                           const isDone = op.status === 'completed';
                           const isBlocking = blockingStageId === op.id;
+                          const priorRequiredDone = sortedOperations
+                            .slice(0, opIndex)
+                            .every((prev) => operationMeta.get(prev.routingOperationId)?.required === false || prev.status === 'completed');
 
                           return (
                             <div key={op.id} className="p-3 space-y-2">
@@ -938,9 +945,9 @@ export function ProductionExecutionPanel({
                                             : 'bg-slate-100 text-slate-500'
                                     }`}
                                   >
-                                    {isDone ? '✓' : '•'}
+                                    {isDone ? '✓' : opIndex + 1}
                                   </span>
-                                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  <span className={`font-semibold ${!priorRequiredDone && !isDone ? 'text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
                                     {meta?.name || 'Công đoạn'}
                                   </span>
                                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -949,38 +956,42 @@ export function ProductionExecutionPanel({
                                 </div>
 
                                 {!isDone && (
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {op.status !== 'in_progress' && (
+                                  !priorRequiredDone ? (
+                                    <span className="text-[11px] text-slate-400">Chờ bước trước</span>
+                                  ) : (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {op.status !== 'in_progress' && (
+                                        <button
+                                          type="button"
+                                          className={secondaryBtn}
+                                          disabled={disabled}
+                                          onClick={() => handleStartStage(op.id, op.status)}
+                                        >
+                                          Bắt đầu
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
-                                        className={secondaryBtn}
-                                        disabled={disabled}
-                                        onClick={() => handleStartStage(op.id, op.status)}
+                                        className={primaryBtn}
+                                        disabled={disabled || (!isQcStage && data.executions.length === 0)}
+                                        onClick={() => handleCompleteStage(op.id, op.status, isQcStage)}
                                       >
-                                        Bắt đầu
+                                        {isQcStage && !qcDecisionRecorded ? 'Chuyển sang KCS →' : 'Hoàn thành'}
                                       </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      className={primaryBtn}
-                                      disabled={disabled || (!isQcStage && data.executions.length === 0)}
-                                      onClick={() => handleCompleteStage(op.id, op.status, isQcStage)}
-                                    >
-                                      {isQcStage && !qcDecisionRecorded ? 'Chuyển sang KCS →' : 'Hoàn thành'}
-                                    </button>
-                                    {op.status !== 'blocked' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setBlockingStageId(isBlocking ? null : op.id);
-                                          setStageReason('');
-                                        }}
-                                        className="px-2 py-1 text-[11px] text-amber-700 hover:underline cursor-pointer"
-                                      >
-                                        Báo vướng
-                                      </button>
-                                    )}
-                                  </div>
+                                      {op.status !== 'blocked' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setBlockingStageId(isBlocking ? null : op.id);
+                                            setStageReason('');
+                                          }}
+                                          className="px-2 py-1 text-[11px] text-amber-700 hover:underline cursor-pointer"
+                                        >
+                                          Báo vướng
+                                        </button>
+                                      )}
+                                    </div>
+                                  )
                                 )}
                               </div>
 
