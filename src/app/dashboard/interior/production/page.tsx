@@ -553,8 +553,8 @@ export default function ProductionDashboardPage() {
                       {row.progressPercent !== null && (
                         <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
                           <div
-                            className="h-full rounded-full"
-                            style={{ width: row.progressFormatted, backgroundColor: row.progressBarColor }}
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${row.progressPercent}%`, backgroundColor: row.progressBarColor }}
                           />
                         </div>
                       )}
@@ -828,62 +828,111 @@ export default function ProductionDashboardPage() {
 
               {/* Desktop horizontal stepper */}
               <div className="mt-5 hidden lg:flex items-start justify-between">
-                {pipelineStages.map((stage, index) => (
-                  <Fragment key={stage.key}>
-                    <div className="flex flex-col items-center text-center min-w-[76px]">
-                      <div
-                        className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
-                          stage.itemCount > 0
-                            ? 'bg-[#1E6B43] text-white shadow-xs'
-                            : 'bg-emerald-50 text-[#2D7A4F]'
-                        }`}
-                      >
-                        {stage.status === 'completed' ? (
-                          <IconCheck className="h-5 w-5" />
-                        ) : (
-                          <StageIcon iconName={stage.iconName} className="h-5 w-5" />
-                        )}
+                {pipelineStages.map((stage, index) => {
+                  const isCompleted = stage.status === 'completed';
+                  const isInProgress = stage.status === 'in_progress';
+                  return (
+                    <Fragment key={stage.key}>
+                      <div className="flex flex-col items-center text-center min-w-[76px]">
+                        <div
+                          className={`flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                            isCompleted
+                              ? 'bg-[#1E6B43] text-white shadow-xs'
+                              : isInProgress
+                                ? 'bg-emerald-100 text-[#1E6B43] ring-2 ring-[#1E6B43]/30'
+                                : 'bg-slate-100 text-slate-400'
+                          }`}
+                        >
+                          {isCompleted ? (
+                            <IconCheck className="h-5 w-5" />
+                          ) : (
+                            <StageIcon iconName={stage.iconName} className="h-5 w-5" />
+                          )}
+                        </div>
+                        <div
+                          className={`mt-2 text-xs leading-tight whitespace-nowrap ${
+                            isCompleted || isInProgress ? 'font-semibold text-slate-900' : 'font-medium text-slate-500'
+                          }`}
+                        >
+                          {stage.label}
+                        </div>
+                        <div
+                          className={`mt-1 text-[11px] whitespace-nowrap ${
+                            isCompleted
+                              ? 'font-semibold text-[#1E6B43]'
+                              : isInProgress
+                                ? 'font-semibold text-emerald-700'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {stage.statusBadge ?? stage.itemCount}
+                        </div>
                       </div>
-                      <div className="mt-2 text-xs font-medium text-slate-700 leading-tight whitespace-nowrap">
-                        {stage.label}
-                      </div>
-                      <div
-                        className={`mt-1 text-xs ${
-                          stage.itemCount > 0 ? 'font-bold text-[#1E6B43]' : 'text-slate-500'
-                        }`}
-                      >
-                        {stage.itemCount}
-                      </div>
-                    </div>
-                    {index < pipelineStages.length - 1 && (
-                      <div className="mt-5 h-px flex-1 bg-slate-200 mx-1" aria-hidden="true" />
-                    )}
-                  </Fragment>
-                ))}
+                      {index < pipelineStages.length - 1 && (
+                        <div
+                          className={`mt-5 h-px flex-1 mx-1 ${isCompleted ? 'bg-[#1E6B43]/50' : 'bg-slate-200'}`}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </Fragment>
+                  );
+                })}
               </div>
 
               {/* Mobile / Tablet compact grid */}
               <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2.5 lg:hidden">
-                {pipelineStages.map((stage) => (
-                  <div
-                    key={stage.key}
-                    className={`flex items-center gap-2.5 rounded-xl border p-3 ${
-                      stage.itemCount > 0
-                        ? 'border-emerald-200 bg-emerald-50/40'
-                        : 'border-slate-200/80 bg-white'
-                    }`}
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#2D7A4F]">
-                      <StageIcon iconName={stage.iconName} className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-slate-700">{stage.label}</div>
-                      <div className={`text-sm font-semibold ${stage.itemCount > 0 ? 'text-[#1E6B43]' : 'text-slate-500'}`}>
-                        {stage.itemCount}
+                {pipelineStages.map((stage) => {
+                  const isCompleted = stage.status === 'completed';
+                  const isInProgress = stage.status === 'in_progress';
+                  return (
+                    <div
+                      key={stage.key}
+                      className={`flex items-center gap-2.5 rounded-xl border p-3 ${
+                        isCompleted
+                          ? 'border-emerald-200 bg-emerald-50/50'
+                          : isInProgress
+                            ? 'border-emerald-200 bg-white ring-1 ring-[#1E6B43]/20'
+                            : 'border-slate-200/80 bg-white'
+                      }`}
+                    >
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                          isCompleted
+                            ? 'bg-[#1E6B43] text-white'
+                            : isInProgress
+                              ? 'bg-emerald-100 text-[#1E6B43]'
+                              : 'bg-slate-100 text-slate-400'
+                        }`}
+                      >
+                        {isCompleted ? (
+                          <IconCheck className="h-4 w-4" />
+                        ) : (
+                          <StageIcon iconName={stage.iconName} className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div
+                          className={`truncate text-xs ${
+                            isCompleted || isInProgress ? 'font-semibold text-slate-900' : 'font-medium text-slate-500'
+                          }`}
+                        >
+                          {stage.label}
+                        </div>
+                        <div
+                          className={`text-[11px] truncate ${
+                            isCompleted
+                              ? 'font-semibold text-[#1E6B43]'
+                              : isInProgress
+                                ? 'font-semibold text-emerald-700'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {stage.statusBadge ?? stage.itemCount}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
