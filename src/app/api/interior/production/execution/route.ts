@@ -136,7 +136,18 @@ export async function POST(request:Request) {
     } else if(action==='stage') {
       const status=text(body,'status');if(!['ready','in_progress','completed','blocked'].includes(status))throw new ManufacturingValidationError('INVALID_STAGE_STATUS');
       const operation=state.operations.find(item=>item.id===body.operationId);
-      const routingOperation=state.routing.flatMap(item=>item.operations).find(item=>item.id===operation?.routingOperationId);
+      const routingRevision=state.routing.find(item=>item.id===operation?.routingRevisionId);
+      const routingOperation=routingRevision?.operations.find(item=>item.id===operation?.routingOperationId)
+        ??state.routing.flatMap(item=>item.operations).find(item=>item.id===operation?.routingOperationId);
+      if(operation&&routingRevision&&routingOperation&&['ready','in_progress','completed'].includes(status)) {
+        const earlierRequired=routingRevision.operations.filter(item=>item.required&&item.sequence<routingOperation.sequence);
+        const hasIncompletePrior=earlierRequired.some(prior=>{
+          const priorProgress=state.operations.find(item=>item.productionOrderLineId===operation.productionOrderLineId
+            &&item.routingRevisionId===operation.routingRevisionId&&item.routingOperationId===prior.id);
+          return priorProgress?.status!=='completed';
+        });
+        if(hasIncompletePrior)throw new ManufacturingValidationError('PRIOR_STAGE_REQUIRED');
+      }
       if(status==='completed'&&routingOperation?.operationCode==='workshop_qc') {
         if(!state.permissions.canQc)throw new ManufacturingAuthorizationError();
         if(!state.quality.some(item=>item.productionExecutionId===body.executionId&&item.finalHandlingDecision))throw new ManufacturingValidationError('WORKSHOP_QC_DECISION_REQUIRED');
