@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/types/database.types';
 import { InteriorWarrantyAnalyticsService } from '../services/interior-warranty-analytics.service';
 
 describe('InteriorWarrantyAnalyticsService', () => {
@@ -179,6 +181,69 @@ describe('InteriorWarrantyAnalyticsService', () => {
         expect(typeof row.statusDotClass).toBe('string');
         expect(typeof row.statusLabel).toBe('string');
       }
+    });
+  });
+
+  describe('Live Supabase RPC mapping & mandatory issuance readiness', () => {
+    it('maps projectName/projectCode and computes missing prerequisite guidance when pending issuance', async () => {
+      const mockClient = {
+        rpc: jest.fn().mockImplementation(async (name: string) => {
+          if (name === 'interior_list_warranty_certificates') {
+            return {
+              data: [
+                {
+                  id: 'd9e9176d-8941-485b-9de7-d733e0a39cb7',
+                  projectId: '7d9e18ed-cb26-44cf-98b9-0ee26d0207a4',
+                  projectName: 'Quang Villa',
+                  projectCode: 'INT-2026-026',
+                  certificateNumber: 'WAR-INT-2026-026-2026-c6b02dde',
+                  customerName: 'Quang',
+                  effectiveDate: '2026-12-20T00:00:00Z',
+                  expirationDate: '2028-12-20T00:00:00Z',
+                  termsSummary: 'Bảo hành kết cấu gỗ 24 tháng.',
+                  woodworkWarrantyMonths: 24,
+                  hardwareWarrantyMonths: 60,
+                  stoneWarrantyMonths: 120,
+                  warrantyTermsStatus: 'PENDING_TERMS',
+                  issuedAt: null,
+                  issuanceReadiness: {
+                    contractReady: false,
+                    contractStatus: 'draft',
+                    hasAcceptedHandover: true,
+                    hasPassedInternalApproval: false,
+                    canIssueWarranty: true,
+                  },
+                },
+              ],
+              error: null,
+            };
+          }
+          return { data: [], error: null };
+        }),
+      } as unknown as SupabaseClient<Database>;
+
+      const response = await InteriorWarrantyAnalyticsService.getWarrantyOverview(
+        'tenant-demo',
+        undefined,
+        mockClient,
+      );
+
+      expect(response.certificates).toHaveLength(1);
+      const cert = response.certificates[0];
+      expect(cert.project).toBe('Quang Villa');
+      expect(cert.projectCode).toBe('INT-2026-026');
+      expect(cert.status).toBe('pending_issuance');
+      expect(cert.issuanceReadiness?.isReadyToIssue).toBe(false);
+      expect(cert.issuanceReadiness?.missingCount).toBe(2);
+      expect(cert.issuanceReadiness?.completedCount).toBe(2);
+
+      const contractCheck = cert.issuanceReadiness?.checks.find((c) => c.key === 'contract');
+      expect(contractCheck?.passed).toBe(false);
+      expect(contractCheck?.actionHref).toBe('/dashboard/interior/contracts?projectId=7d9e18ed-cb26-44cf-98b9-0ee26d0207a4');
+
+      const approvalCheck = cert.issuanceReadiness?.checks.find((c) => c.key === 'internal_approval');
+      expect(approvalCheck?.passed).toBe(false);
+      expect(approvalCheck?.actionHref).toBe('/dashboard/interior/qc-handover?projectId=7d9e18ed-cb26-44cf-98b9-0ee26d0207a4');
     });
   });
 });

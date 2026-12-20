@@ -7,9 +7,29 @@
 
 export type WarrantyCertificateStatus = 'pending_issuance' | 'active' | 'expiring_soon' | 'expired';
 
+export interface WarrantyIssuanceCheckItem {
+  key: 'contract' | 'internal_approval' | 'handover_accepted' | 'permission';
+  label: string;
+  passed: boolean;
+  currentState: string;
+  guidance: string;
+  actionLabel?: string;
+  actionHref?: string;
+}
+
+export interface WarrantyIssuanceReadiness {
+  isReadyToIssue: boolean;
+  completedCount: number;
+  totalCount: number;
+  missingCount: number;
+  summaryMessage: string;
+  checks: WarrantyIssuanceCheckItem[];
+}
+
 export interface WarrantyCertificateRow {
   id?: string;
   projectId?: string;
+  projectCode?: string;
   index: number;
   certificateNo: string;
   project: string;
@@ -18,6 +38,13 @@ export interface WarrantyCertificateRow {
   warrantyStartDate: string;
   warrantyExpires: string;
   coverage: string;
+  woodworkWarrantyMonths?: number;
+  hardwareWarrantyMonths?: number;
+  stoneWarrantyMonths?: number;
+  warrantyTermsStatus?: 'PENDING_TERMS' | 'CONFIRMED';
+  issuedAt?: string | null;
+  issuedByName?: string | null;
+  issuanceReadiness?: WarrantyIssuanceReadiness;
   status: WarrantyCertificateStatus;
   statusLabel: string;
   statusBadgeClass: string;
