@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { PremiumSelect } from '@/components/ui/PremiumSelect';
 import { AccountingPostingPanel } from './AccountingPostingPanel';
@@ -10,6 +10,53 @@ import type { OperationalFinanceOverview } from '@/products/bella-interior/domai
 type ProjectFilter = 'with_balance' | 'all' | 'zero';
 type MilestoneFilter = 'attention' | 'overdue' | 'remaining' | 'all';
 type ReconcileFilter = 'issues' | 'all';
+type PaymentMethodValue = 'bank_transfer' | 'cash' | 'credit_card' | 'escrow' | 'other';
+type OperationalMilestoneItem = OperationalFinanceOverview['milestones'][number];
+
+const PAYMENT_METHOD_OPTIONS: Array<{ value: PaymentMethodValue; label: string }> = [
+  { value: 'bank_transfer', label: 'Chuyển khoản ngân hàng' },
+  { value: 'cash', label: 'Tiền mặt' },
+  { value: 'credit_card', label: 'Thẻ tín dụng' },
+  { value: 'escrow', label: 'Tài khoản ký quỹ' },
+  { value: 'other', label: 'Khác' },
+];
+
+function getTodayIsoDate(): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    if (year && month && day) return `${year}-${month}-${day}`;
+  } catch {
+    // fallback below
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function mapRecordPaymentError(code: string): string {
+  switch (code) {
+    case 'INTERIOR_PERMISSION_DENIED':
+      return 'Tài khoản hiện tại không có quyền ghi nhận thanh toán.';
+    case 'INTERIOR_PAYMENT_REFERENCE_DUPLICATE':
+      return 'Mã tham chiếu chứng từ đã tồn tại trong hợp đồng này.';
+    case 'INTERIOR_PAYMENT_TARGET_NOT_FOUND_OR_UNSIGNED':
+      return 'Chỉ được ghi nhận thanh toán cho hợp đồng đã ký hợp lệ.';
+    case 'INTERIOR_PAYMENT_PRECONDITION_FAILED':
+      return 'Số tiền vượt quá số dư còn lại hoặc đợt thu không còn hợp lệ.';
+    case 'INTERIOR_PAYMENT_INPUT_INVALID':
+    case 'INTERIOR_PAYMENT_METHOD_INVALID':
+    case 'INTERIOR_PAYMENT_SCOPE_INVALID':
+      return 'Thông tin giao dịch chưa hợp lệ. Vui lòng kiểm tra lại.';
+    default:
+      return 'Chưa ghi nhận được giao dịch; số dư không thay đổi. Vui lòng thử lại.';
+  }
+}
 
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
 const cardClass = 'rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900';
@@ -87,12 +134,24 @@ export function OperationalFinanceView({
   const [projectSearch, setProjectSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState<ProjectFilter>(hasProjectsWithBalance ? 'with_balance' : 'all');
   const [milestoneFilter, setMilestoneFilter] = useState<MilestoneFilter>('attention');
+  const [milestoneProjectFilter, setMilestoneProjectFilter] = useState<string>('all');
   const [milestoneSearch, setMilestoneSearch] = useState('');
   const [showAllMilestones, setShowAllMilestones] = useState(false);
   const [receiptSearch, setReceiptSearch] = useState('');
   const [reconcileFilter, setReconcileFilter] = useState<ReconcileFilter>('issues');
   const [showTt99Setup, setShowTt99Setup] = useState(false);
   const [showReconcilePanel, setShowReconcilePanel] = useState(false);
+
+  // Payment collection modal state
+  const [collectingMilestone, setCollectingMilestone] = useState<OperationalMilestoneItem | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodValue>('bank_transfer');
+  const [paymentReferenceCode, setPaymentReferenceCode] = useState<string>('');
+  const [paymentTransactionDate, setPaymentTransactionDate] = useState<string>('');
+  const [paymentNotes, setPaymentNotes] = useState<string>('');
+  const [paymentSubmitting, setPaymentSubmitting] = useState<boolean>(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentSuccessMessage, setPaymentSuccessMessage] = useState<string | null>(null);
 
   const discrepancies = data.contracts.filter(
     (item) => Math.abs(item.scheduleVariance) > 0.01 || Math.abs(item.receiptVariance) > 0.01
@@ -120,11 +179,21 @@ export function OperationalFinanceView({
     })
     .sort((a, b) => b.remaining - a.remaining || b.contractValue - a.contractValue);
 
-  // Filter & sort milestones (overdue first, then highest remaining)
+  // Filter & sort milestones (by schedule order when scoped to one project, otherwise overdue first then highest remaining)
   const milestoneQuery = milestoneSearch.trim().toLocaleLowerCase('vi');
-  const overdueMilestones = data.milestones.filter((item) => item.overdue);
+  const milestoneProjectIds = Array.from(new Set(data.milestones.map((item) => item.projectId)));
+  const milestoneProjectOptions = [
+    { value: 'all', label: 'Tất cả dự án' },
+    ...milestoneProjectIds
+      .map((projectId) => ({ value: projectId, label: names.get(projectId) ?? projectId }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'vi')),
+  ];
+  const overdueMilestones = data.milestones.filter(
+    (item) => item.overdue && (milestoneProjectFilter === 'all' || item.projectId === milestoneProjectFilter)
+  );
   const filteredMilestones = data.milestones
     .filter((item) => {
+      if (milestoneProjectFilter !== 'all' && item.projectId !== milestoneProjectFilter) return false;
       if (milestoneFilter === 'overdue' && !item.overdue) return false;
       if (milestoneFilter === 'remaining' && item.remaining <= 0) return false;
       if (milestoneFilter === 'attention' && !item.overdue && item.remaining <= 0) return false;
@@ -134,7 +203,15 @@ export function OperationalFinanceView({
       }
       return true;
     })
-    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.remaining - a.remaining);
+    .sort((a, b) => {
+      if (milestoneProjectFilter !== 'all') {
+        const dateA = a.dueDate ?? '9999-12-31';
+        const dateB = b.dueDate ?? '9999-12-31';
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+        return a.name.localeCompare(b.name, 'vi');
+      }
+      return Number(b.overdue) - Number(a.overdue) || b.remaining - a.remaining;
+    });
   const visibleMilestones = showAllMilestones ? filteredMilestones : filteredMilestones.slice(0, 6);
 
   // Period receipts
@@ -160,9 +237,93 @@ export function OperationalFinanceView({
   }
 
   function jumpToOverdueMilestones() {
+    setMilestoneProjectFilter('all');
     setMilestoneFilter('overdue');
     setShowAllMilestones(true);
     scrollToElement('finance-milestones');
+  }
+
+  function jumpToProjectMilestones(projectId: string) {
+    setMilestoneProjectFilter(projectId);
+    setMilestoneFilter('remaining');
+    setShowAllMilestones(true);
+    scrollToElement('finance-milestones');
+  }
+
+  function openPaymentModal(milestone: OperationalMilestoneItem) {
+    setCollectingMilestone(milestone);
+    setPaymentAmount(String(Math.round(milestone.remaining)));
+    setPaymentMethod('bank_transfer');
+    setPaymentReferenceCode('');
+    setPaymentTransactionDate(getTodayIsoDate());
+    setPaymentNotes('');
+    setPaymentError(null);
+  }
+
+  function closePaymentModal() {
+    if (paymentSubmitting) return;
+    setCollectingMilestone(null);
+    setPaymentError(null);
+  }
+
+  async function handleSubmitMilestonePayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!collectingMilestone) return;
+
+    const amount = Number(paymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > collectingMilestone.remaining) {
+      setPaymentError('Nhập số tiền thực nhận lớn hơn 0 và không vượt số tiền còn phải thu của đợt này.');
+      return;
+    }
+
+    const trimmedRef = paymentReferenceCode.trim();
+    if (!trimmedRef || !paymentTransactionDate) {
+      setPaymentError('Vui lòng nhập mã tham chiếu chứng từ (UNC / số phiếu thu) và ngày giao dịch thực tế.');
+      return;
+    }
+
+    setPaymentSubmitting(true);
+    setPaymentError(null);
+    try {
+      const response = await fetch('/api/interior/contracts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'record-payment',
+          projectId: collectingMilestone.projectId,
+          contractId: collectingMilestone.contractId,
+          milestoneId: collectingMilestone.id,
+          paymentAmount: amount,
+          paymentMethod,
+          referenceCode: trimmedRef,
+          transactionDate: paymentTransactionDate,
+          ...(paymentNotes.trim() ? { notes: paymentNotes.trim() } : {}),
+        }),
+      });
+      const body: unknown = await response.json().catch(() => null);
+      if (!response.ok || !body || typeof body !== 'object' || !('success' in body) || body.success !== true) {
+        const code =
+          body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+            ? body.error
+            : '';
+        setPaymentError(mapRecordPaymentError(code));
+        return;
+      }
+
+      const projectLabel = names.get(collectingMilestone.projectId) ?? '';
+      setPaymentSuccessMessage(
+        `Đã ghi nhận thu ${money(amount)} (mã ${trimmedRef}) cho ${collectingMilestone.name}${projectLabel ? ` — ${projectLabel}` : ''}. Đang đồng bộ số dư và phiếu thu.`
+      );
+      setCollectingMilestone(null);
+      setPaymentAmount('');
+      setPaymentReferenceCode('');
+      setPaymentNotes('');
+      onRefresh();
+    } catch {
+      setPaymentError('Không thể kết nối để ghi nhận giao dịch. Vui lòng thử lại.');
+    } finally {
+      setPaymentSubmitting(false);
+    }
   }
 
   function jumpToReconcile(targetId: string) {
@@ -420,12 +581,13 @@ export function OperationalFinanceView({
                     <th className="px-4 py-3 text-right">Đã ký</th>
                     <th className="px-4 py-3 text-right">Đã thu</th>
                     <th className="px-4 py-3 text-right">Còn phải thu</th>
+                    <th className="px-4 py-3 text-right">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredProjects.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-6 text-center text-sm text-slate-500">
+                      <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
                         Không có dự án phù hợp với bộ lọc hiện tại.
                       </td>
                     </tr>
@@ -445,6 +607,20 @@ export function OperationalFinanceView({
                         <td className={`px-4 py-3 text-right whitespace-nowrap ${item.remaining > 0 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
                           {money(item.remaining)}
                         </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          {item.remaining > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => jumpToProjectMilestones(item.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#1E6B43] hover:bg-emerald-100 transition-colors cursor-pointer"
+                            >
+                              <span>Thu theo lịch</span>
+                              <IconArrowRight className="h-3 w-3" />
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -457,8 +633,27 @@ export function OperationalFinanceView({
         {/* ═══ LỊCH THU CẦN THEO DÕI ═════════════════════════════════════════ */}
         <section id="finance-milestones" className={cardClass}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Lịch thu cần theo dõi</h2>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Lịch thu theo tiến độ hợp đồng</h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Chọn dự án hoặc bấm Thu tiền trực tiếp tại từng đợt còn phải thu.
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
+              {milestoneProjectOptions.length > 1 && (
+                <div className="w-48">
+                  <PremiumSelect
+                    ariaLabel="Lọc lịch thu theo dự án"
+                    value={milestoneProjectFilter}
+                    onChange={(value) => {
+                      setMilestoneProjectFilter(value);
+                      if (value !== 'all') setShowAllMilestones(true);
+                    }}
+                    options={milestoneProjectOptions}
+                    buttonClassName="py-1.5 text-sm"
+                  />
+                </div>
+              )}
               <div className="relative">
                 <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
@@ -476,7 +671,7 @@ export function OperationalFinanceView({
                     ['attention', 'Cần theo dõi'],
                     ['overdue', `Quá hạn (${overdueMilestones.length})`],
                     ['remaining', 'Còn phải thu'],
-                    ['all', `Tất cả (${data.milestones.length})`],
+                    ['all', `Tất cả (${milestoneProjectFilter === 'all' ? data.milestones.length : data.milestones.filter((m) => m.projectId === milestoneProjectFilter).length})`],
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -496,6 +691,22 @@ export function OperationalFinanceView({
             </div>
           </div>
 
+          {paymentSuccessMessage && (
+            <div
+              role="status"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900"
+            >
+              <span>{paymentSuccessMessage}</span>
+              <button
+                type="button"
+                onClick={() => setPaymentSuccessMessage(null)}
+                className="text-emerald-700 hover:underline cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          )}
+
           {!data.milestones.length ? (
             <p className="mt-4 text-sm text-slate-500">Chưa có lịch thu của hợp đồng đã ký.</p>
           ) : (
@@ -509,12 +720,13 @@ export function OperationalFinanceView({
                       <th className="px-4 py-3 text-right">Giá trị</th>
                       <th className="px-4 py-3 text-right">Đã thu</th>
                       <th className="px-4 py-3 text-right">Còn lại</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {visibleMilestones.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
+                        <td colSpan={6} className="px-4 py-6 text-center text-sm text-slate-500">
                           Không có đợt thu phù hợp với bộ lọc hiện tại.
                         </td>
                       </tr>
@@ -539,6 +751,21 @@ export function OperationalFinanceView({
                           <td className="px-4 py-3 text-right whitespace-nowrap text-slate-600">{money(item.collected)}</td>
                           <td className={`px-4 py-3 text-right whitespace-nowrap ${item.remaining > 0 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
                             {money(item.remaining)}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            {item.remaining > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => openPaymentModal(item)}
+                                className="inline-flex items-center rounded-lg bg-[#1E6B43] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#175535] transition-colors cursor-pointer"
+                              >
+                                Thu tiền
+                              </button>
+                            ) : (
+                              <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                Đã thu đủ
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -842,6 +1069,171 @@ export function OperationalFinanceView({
           </div>
         </section>
       </div>
+
+      {/* ═══ MODAL: GHI NHẬN THU TIỀN THEO ĐỢT HỢP ĐỒNG ═══════════════════ */}
+      {collectingMilestone && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-milestone-payment-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <h3 id="record-milestone-payment-title" className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Ghi nhận thu tiền theo tiến độ hợp đồng
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {names.get(collectingMilestone.projectId) ?? 'Dự án'} · {contractNames.get(collectingMilestone.contractId) ?? ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePaymentModal}
+                disabled={paymentSubmitting}
+                aria-label="Đóng hộp thoại thu tiền"
+                className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-xs space-y-1.5 dark:border-slate-800 dark:bg-slate-800/40">
+              <div className="font-semibold text-slate-900 dark:text-slate-100">{collectingMilestone.name}</div>
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <div>
+                  <span className="block text-slate-500">Giá trị đợt</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{money(collectingMilestone.amount)}</span>
+                </div>
+                <div>
+                  <span className="block text-slate-500">Đã thu</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{money(collectingMilestone.collected)}</span>
+                </div>
+                <div>
+                  <span className="block text-slate-500">Còn phải thu</span>
+                  <span className="font-bold text-[#1E6B43]">{money(collectingMilestone.remaining)}</span>
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={(event) => void handleSubmitMilestonePayment(event)} className="mt-4 space-y-3.5 text-xs">
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="milestone-payment-amount" className="font-semibold text-slate-700 dark:text-slate-300">
+                    Số tiền thực nhận (VNĐ)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentAmount(String(Math.round(collectingMilestone.remaining)))}
+                    className="font-medium text-[#1E6B43] hover:underline cursor-pointer"
+                  >
+                    Thu đủ đợt ({money(collectingMilestone.remaining)})
+                  </button>
+                </div>
+                <input
+                  id="milestone-payment-amount"
+                  type="number"
+                  min={1}
+                  max={collectingMilestone.remaining}
+                  step="any"
+                  required
+                  value={paymentAmount}
+                  onChange={(event) => setPaymentAmount(event.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="milestone-payment-method" className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                    Phương thức thanh toán
+                  </label>
+                  <select
+                    id="milestone-payment-method"
+                    value={paymentMethod}
+                    onChange={(event) => setPaymentMethod(event.target.value as PaymentMethodValue)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                  >
+                    {PAYMENT_METHOD_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="milestone-payment-date" className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                    Ngày giao dịch thực tế
+                  </label>
+                  <input
+                    id="milestone-payment-date"
+                    type="date"
+                    required
+                    value={paymentTransactionDate}
+                    onChange={(event) => setPaymentTransactionDate(event.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="milestone-payment-ref" className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                  Mã tham chiếu chứng từ (UNC / Số phiếu thu)
+                </label>
+                <input
+                  id="milestone-payment-ref"
+                  type="text"
+                  required
+                  value={paymentReferenceCode}
+                  onChange={(event) => setPaymentReferenceCode(event.target.value)}
+                  placeholder="VD: UNC-20261220-003"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="milestone-payment-notes" className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">
+                  Ghi chú (tùy chọn)
+                </label>
+                <textarea
+                  id="milestone-payment-notes"
+                  rows={2}
+                  value={paymentNotes}
+                  onChange={(event) => setPaymentNotes(event.target.value)}
+                  placeholder="Thông tin bổ sung về đợt thanh toán..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                />
+              </div>
+
+              {paymentError && (
+                <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {paymentError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={closePaymentModal}
+                  disabled={paymentSubmitting}
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={paymentSubmitting}
+                  className="rounded-lg bg-[#1E6B43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#175535] disabled:opacity-50 cursor-pointer"
+                >
+                  {paymentSubmitting ? 'Đang ghi nhận...' : 'Xác nhận ghi nhận thu tiền'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
