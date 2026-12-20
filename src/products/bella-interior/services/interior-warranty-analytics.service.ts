@@ -3,6 +3,8 @@ import type { Database } from '@/types/database.types';
 import {
   WarrantyOverviewResponse,
   WarrantyCertificateRow,
+  WarrantyIssuanceCheckItem,
+  WarrantyIssuanceReadiness,
   WarrantyKpis,
   WarrantyCalendarDay,
   WarrantyRoadmapStep,
@@ -51,6 +53,14 @@ function formatDateVn(isoDate: string): string {
   }
 }
 
+type DbIssuanceReadiness = {
+  contractReady?: unknown;
+  contractStatus?: unknown;
+  hasAcceptedHandover?: unknown;
+  hasPassedInternalApproval?: unknown;
+  canIssueWarranty?: unknown;
+};
+
 type DbCertRow = {
   id?: unknown;
   certificate_number?: unknown;
@@ -65,11 +75,155 @@ type DbCertRow = {
   termsSummary?: unknown;
   project_id?: unknown;
   projectId?: unknown;
+  project_name?: unknown;
+  projectName?: unknown;
+  project_code?: unknown;
+  projectCode?: unknown;
+  contract_status?: unknown;
+  contractStatus?: unknown;
+  woodwork_warranty_months?: unknown;
+  woodworkWarrantyMonths?: unknown;
+  hardware_warranty_months?: unknown;
+  hardwareWarrantyMonths?: unknown;
+  stone_warranty_months?: unknown;
+  stoneWarrantyMonths?: unknown;
   warranty_terms_status?: unknown;
   warrantyTermsStatus?: unknown;
   issued_at?: unknown;
   issuedAt?: unknown;
+  issued_by_name?: unknown;
+  issuedByName?: unknown;
+  issuanceReadiness?: unknown;
 };
+
+function formatContractStatusVn(status: string | null): string {
+  switch (status) {
+    case 'draft':
+      return 'Nháp (draft)';
+    case 'in_review':
+      return 'Đang duyệt (in_review)';
+    case 'sent':
+      return 'Đã gửi khách (sent)';
+    case 'signed':
+      return 'Đã ký (signed)';
+    case 'active':
+      return 'Đang thực hiện (active)';
+    case 'executed':
+      return 'Đã thi công (executed)';
+    case 'completed':
+      return 'Hoàn thành (completed)';
+    case 'cancelled':
+      return 'Đã hủy (cancelled)';
+    default:
+      return status ? status : 'Chưa có hợp đồng';
+  }
+}
+
+function toPositiveInt(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.round(value);
+  }
+  if (typeof value === 'string' && /^[0-9]+$/.test(value)) {
+    const parsed = Number.parseInt(value, 10);
+    if (parsed > 0) return parsed;
+  }
+  return fallback;
+}
+
+function buildIssuanceReadiness(
+  rawReadiness: unknown,
+  fallbackContractStatus: unknown,
+  projectId?: string,
+): WarrantyIssuanceReadiness {
+  const readinessObj: DbIssuanceReadiness =
+    typeof rawReadiness === 'object' && rawReadiness !== null && !Array.isArray(rawReadiness)
+      ? (rawReadiness as DbIssuanceReadiness)
+      : {};
+
+  const contractStatus =
+    typeof readinessObj.contractStatus === 'string'
+      ? readinessObj.contractStatus
+      : typeof fallbackContractStatus === 'string'
+        ? fallbackContractStatus
+        : null;
+
+  const contractReady = readinessObj.contractReady === true;
+  const hasPassedInternalApproval = readinessObj.hasPassedInternalApproval === true;
+  const hasAcceptedHandover = readinessObj.hasAcceptedHandover === true;
+  const canIssueWarranty = readinessObj.canIssueWarranty === true;
+
+  const projectQuery = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  const contractsHref = `/dashboard/interior/contracts${projectQuery}`;
+  const qcHandoverHref = `/dashboard/interior/qc-handover${projectQuery}`;
+  const rolesHref = '/dashboard/interior/roles';
+
+  const checks: WarrantyIssuanceCheckItem[] = [
+    {
+      key: 'contract',
+      label: '1. Hợp đồng đã ký kết / có hiệu lực',
+      passed: contractReady,
+      currentState: contractReady
+        ? `Đã đạt — Hợp đồng ở trạng thái ${formatContractStatusVn(contractStatus)}.`
+        : `Chưa đạt — Hợp đồng hiện ở trạng thái ${formatContractStatusVn(contractStatus)}.`,
+      guidance:
+        'Vào mục Báo giá & Hợp đồng, chọn đúng dự án này và chuyển hợp đồng sang trạng thái Đã ký (signed) hoặc Đang thực hiện (active) trước khi phát hành chứng thư bảo hành.',
+      actionLabel: 'Mở Báo giá & Hợp đồng',
+      actionHref: contractsHref,
+    },
+    {
+      key: 'internal_approval',
+      label: '2. Nghiệm thu bàn giao nội bộ (O4) đạt & được phê duyệt',
+      passed: hasPassedInternalApproval,
+      currentState: hasPassedInternalApproval
+        ? 'Đã đạt — Đã có đợt nghiệm thu bàn giao (FINAL_HANDOVER) đạt không lỗi và được quản lý phê duyệt.'
+        : 'Chưa đạt — Thiếu đợt Nghiệm thu bàn giao chính thức đạt không lỗi và được quản lý phê duyệt.',
+      guidance:
+        'Vào mục QC & Nghiệm thu → chọn đúng dự án → mở "Đợt Nghiệm Thu Nội Bộ (O4)" → tạo đợt loại "Nghiệm thu bàn giao (FINAL_HANDOVER)" với kết quả "Đạt không lỗi (ACCEPTED_WITHOUT_ISSUES)" → mở tab "Phê Duyệt Quản Lý" và chọn "Phê duyệt nghiệm thu (APPROVED)".',
+      actionLabel: 'Mở QC & Nghiệm thu',
+      actionHref: qcHandoverHref,
+    },
+    {
+      key: 'handover_accepted',
+      label: '3. Biên bản bàn giao hoàn tất & khách hàng xác nhận',
+      passed: hasAcceptedHandover,
+      currentState: hasAcceptedHandover
+        ? 'Đã đạt — Biên bản bàn giao đã hoàn tất (completed) và có xác nhận của khách hàng.'
+        : 'Chưa đạt — Chưa có biên bản bàn giao ở trạng thái hoàn tất có khách hàng xác nhận.',
+      guidance:
+        'Vào mục QC & Nghiệm thu → chọn dự án → bấm "Kiểm Tra Điều Kiện Bàn Giao" → đảm bảo toàn bộ lỗi Punch List đã nghiệm thu (Verified), nhập tên đại diện khách hàng ký nhận và xác nhận hoàn tất bàn giao.',
+      actionLabel: 'Mở QC & Nghiệm thu',
+      actionHref: qcHandoverHref,
+    },
+    {
+      key: 'permission',
+      label: '4. Quyền phát hành chứng thư bảo hành',
+      passed: canIssueWarranty,
+      currentState: canIssueWarranty
+        ? 'Đã đạt — Tài khoản hiện tại có quyền phát hành chứng thư bảo hành.'
+        : 'Chưa đạt — Tài khoản hiện tại chưa được cấp quyền phát hành chứng thư bảo hành (interior:warranty:issue).',
+      guidance:
+        'Liên hệ Quản trị hệ thống (OWNER / ADMIN) vào mục Nhân sự & Phân quyền để gán vai trò OWNER, ADMIN hoặc WARRANTY (hoặc cấp quyền interior:warranty:issue) cho tài khoản này.',
+      actionLabel: 'Mở Nhân sự & Phân quyền',
+      actionHref: rolesHref,
+    },
+  ];
+
+  const completedCount = checks.filter((item) => item.passed).length;
+  const totalCount = checks.length;
+  const missingCount = totalCount - completedCount;
+
+  return {
+    isReadyToIssue: missingCount === 0,
+    completedCount,
+    totalCount,
+    missingCount,
+    summaryMessage:
+      missingCount === 0
+        ? `Đã hoàn tất ${completedCount}/${totalCount} quy trình bắt buộc — sẵn sàng xác nhận điều khoản và phát hành chứng thư chính thức.`
+        : `Chưa đủ điều kiện phát hành — còn thiếu ${missingCount}/${totalCount} quy trình bắt buộc. Vui lòng hoàn tất các mục còn thiếu bên dưới theo hướng dẫn.`,
+    checks,
+  };
+}
 
 type DbTicketRow = {
   id?: unknown;
@@ -119,20 +273,59 @@ export class InteriorWarrantyAnalyticsService {
         if (typeof certificateNumber !== 'string' || typeof effectiveDate !== 'string' || typeof expirationDate !== 'string') return [];
         const expiry = expirationDate;
         const termsStatus = c.warranty_terms_status ?? c.warrantyTermsStatus;
-        const issuedAt = c.issued_at ?? c.issuedAt;
-        const s = termsStatus === 'CONFIRMED' && typeof issuedAt === 'string' && issuedAt.length > 0
+        const issuedAtRaw = c.issued_at ?? c.issuedAt;
+        const issuedAt = typeof issuedAtRaw === 'string' && issuedAtRaw.length > 0 ? issuedAtRaw : null;
+        const s = termsStatus === 'CONFIRMED' && issuedAt !== null
           ? computeCertStatus(expiry) : 'pending_issuance';
+        const resolvedProjectId =
+          typeof c.project_id === 'string'
+            ? c.project_id
+            : typeof c.projectId === 'string'
+              ? c.projectId
+              : undefined;
+        const resolvedProjectName =
+          typeof c.projectName === 'string' && c.projectName.trim().length > 0
+            ? c.projectName.trim()
+            : typeof c.project_name === 'string' && c.project_name.trim().length > 0
+              ? c.project_name.trim()
+              : resolvedProjectId ?? '—';
+        const resolvedProjectCode =
+          typeof c.projectCode === 'string' && c.projectCode.trim().length > 0
+            ? c.projectCode.trim()
+            : typeof c.project_code === 'string' && c.project_code.trim().length > 0
+              ? c.project_code.trim()
+              : undefined;
+        const resolvedIssuedByName =
+          typeof c.issuedByName === 'string' && c.issuedByName.trim().length > 0
+            ? c.issuedByName.trim()
+            : typeof c.issued_by_name === 'string' && c.issued_by_name.trim().length > 0
+              ? c.issued_by_name.trim()
+              : null;
+        const normalizedTermsStatus: 'PENDING_TERMS' | 'CONFIRMED' =
+          termsStatus === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_TERMS';
+        const issuanceReadiness =
+          s === 'pending_issuance'
+            ? buildIssuanceReadiness(c.issuanceReadiness, c.contractStatus ?? c.contract_status, resolvedProjectId)
+            : undefined;
         return [{
           id: typeof c.id === 'string' ? c.id : undefined,
-          projectId: typeof c.project_id === 'string' ? c.project_id : typeof c.projectId === 'string' ? c.projectId : undefined,
+          projectId: resolvedProjectId,
+          projectCode: resolvedProjectCode,
           index: i + 1,
           certificateNo: certificateNumber,
-          project: typeof c.project_id === 'string' ? c.project_id : typeof c.projectId === 'string' ? c.projectId : '—',
+          project: resolvedProjectName,
           client: typeof c.customer_name === 'string' ? c.customer_name : typeof c.customerName === 'string' ? c.customerName : '—',
           handoverDate: formatDateVn(effectiveDate),
           warrantyStartDate: formatDateVn(effectiveDate),
           warrantyExpires: formatDateVn(expiry),
           coverage: typeof c.terms_summary === 'string' ? c.terms_summary : typeof c.termsSummary === 'string' ? c.termsSummary : 'Chưa có nội dung bảo hành',
+          woodworkWarrantyMonths: toPositiveInt(c.woodworkWarrantyMonths ?? c.woodwork_warranty_months, 24),
+          hardwareWarrantyMonths: toPositiveInt(c.hardwareWarrantyMonths ?? c.hardware_warranty_months, 60),
+          stoneWarrantyMonths: toPositiveInt(c.stoneWarrantyMonths ?? c.stone_warranty_months, 120),
+          warrantyTermsStatus: normalizedTermsStatus,
+          issuedAt: issuedAt ? formatDateVn(issuedAt) : null,
+          issuedByName: resolvedIssuedByName,
+          issuanceReadiness,
           status: s,
           statusLabel: statusLabel(s),
           statusBadgeClass: statusBadgeClass(s),
