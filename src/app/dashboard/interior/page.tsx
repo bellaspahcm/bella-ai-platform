@@ -521,8 +521,13 @@ export default function InteriorDashboardPage() {
               <div className="p-2 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
                 <Zap className="w-4 h-4 fill-current" />
               </div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Việc cần xử lý
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Việc cần xử lý</span>
+                {portfolioData?.actionAlerts && portfolioData.actionAlerts.length > 0 && (
+                  <span className="inline-flex items-center justify-center rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                    {portfolioData.actionAlerts.length}
+                  </span>
+                )}
               </h2>
             </div>
             <Link
@@ -533,7 +538,7 @@ export default function InteriorDashboardPage() {
             </Link>
           </div>
 
-          <div className="space-y-3 pt-1">
+          <div className="space-y-3 pt-1 max-h-[260px] overflow-y-auto pr-1.5">
             {portfolioData?.actionAlerts && portfolioData.actionAlerts.length > 0 ? (
               portfolioData.actionAlerts.map((alert) => {
                 const matchedProject = projects.find((p) => p.id === alert.relatedProjectId || p.code === alert.relatedProjectId);
