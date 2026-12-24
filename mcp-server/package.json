@@ -29,6 +29,7 @@
     "body-parser": "^2.3.0",
     "esbuild": "^0.28.1",
     "hono": "^4.13.7",
-    "proxy-addr": "^2.0.8"
+    "proxy-addr": "^2.0.8",
+    "cross-spawn": "^7.1.2"
   }
 }
