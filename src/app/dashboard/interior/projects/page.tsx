@@ -740,11 +740,11 @@ export default function ProjectsPage() {
 
                     {/* Cột 5: Tiến độ */}
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="space-y-1 w-24">
+                      <div className="space-y-1 min-w-[170px]">
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
                           {project.progressPercent === null ? 'Chưa có dữ liệu' : `${project.progressPercent}%`}
                         </span>
-                        <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-1.5 w-28 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-blue-600 rounded-full"
                             style={{ width: `${project.progressPercent ?? 0}%` }}
