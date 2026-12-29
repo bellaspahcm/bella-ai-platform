@@ -899,7 +899,7 @@ export default function InteriorProjectFinancePage() {
       </div>
 
       {/* ─── 07. FOOTER BANNER: Bella Interior Luxury Living ─── */}
-      <div className="interior-banner-frame relative rounded-3xl overflow-hidden shadow-sm border border-emerald-900/30 bg-gradient-to-br from-[#0F241E] via-[#143329] to-[#0B1B17] min-h-[168px] sm:min-h-[196px] flex flex-col justify-end p-6 sm:p-8">
+      <div className="relative rounded-3xl overflow-hidden shadow-sm border border-emerald-900/30 bg-gradient-to-br from-[#0F241E] via-[#143329] to-[#0B1B17] min-h-[168px] sm:min-h-[196px] flex flex-col justify-end p-6 sm:p-8">
         <div className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-emerald-400/12 blur-2xl" />
         <div className="pointer-events-none absolute left-1/3 bottom-0 w-44 h-44 rounded-full bg-amber-400/8 blur-2xl" />
         <div className="relative z-10 space-y-1">
