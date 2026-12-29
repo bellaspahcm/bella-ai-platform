@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -332,16 +331,16 @@ export default function InteriorDashboardPage() {
           </p>
         </div>
 
-        {/* Executive Live Pulse Card (replaces broken external stock image) */}
-        <div className="interior-banner-frame relative z-10 w-full md:w-80 lg:w-96 flex-shrink-0 rounded-2xl bg-white/[0.08] backdrop-blur-md border border-white/15 p-4 shadow-lg space-y-3.5">
+        {/* Executive Live Pulse Card — explicit high-contrast dark surface (no interior-banner-frame override) */}
+        <div className="relative z-10 w-full md:w-80 lg:w-96 flex-shrink-0 rounded-2xl bg-[#0A1628]/90 border border-slate-600/60 p-4 shadow-lg space-y-3.5 text-white">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               <span>Tình hình vận hành</span>
             </div>
             <Link
               href="/dashboard/interior/projects"
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-white/80 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-200 hover:text-white transition-colors"
             >
               <span>Xem dự án</span>
               <ArrowRight className="w-3 h-3" />
@@ -349,20 +348,20 @@ export default function InteriorDashboardPage() {
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-center">
-              <p className="text-[10px] font-medium text-slate-300 truncate">Đang chạy</p>
+            <div className="rounded-xl bg-slate-800/90 border border-slate-700/80 px-2.5 py-2.5 text-center">
+              <p className="text-[11px] font-medium text-slate-300 truncate">Đang chạy</p>
               <p className="text-lg font-black text-white leading-tight mt-0.5">
                 {portfolioData ? portfolioData.kpis.inProgress.value : projects.length}
               </p>
             </div>
-            <div className="rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-center">
-              <p className="text-[10px] font-medium text-slate-300 truncate">Tiến độ TB</p>
-              <p className="text-lg font-black text-emerald-300 leading-tight mt-0.5">
+            <div className="rounded-xl bg-slate-800/90 border border-slate-700/80 px-2.5 py-2.5 text-center">
+              <p className="text-[11px] font-medium text-slate-300 truncate">Tiến độ TB</p>
+              <p className="text-lg font-black text-sky-300 leading-tight mt-0.5">
                 {currentPeriodData.overallPercent === null ? '—' : `${currentPeriodData.overallPercent}%`}
               </p>
             </div>
-            <div className="rounded-xl bg-white/[0.07] border border-white/10 px-2.5 py-2 text-center">
-              <p className="text-[10px] font-medium text-slate-300 truncate">Cần xử lý</p>
+            <div className="rounded-xl bg-slate-800/90 border border-slate-700/80 px-2.5 py-2.5 text-center">
+              <p className="text-[11px] font-medium text-slate-300 truncate">Cần xử lý</p>
               <p className="text-lg font-black text-amber-300 leading-tight mt-0.5">
                 {portfolioData?.actionAlerts?.length ?? 0}
               </p>
@@ -370,15 +369,15 @@ export default function InteriorDashboardPage() {
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-slate-300">
+            <div className="flex items-center justify-between text-xs text-slate-200">
               <span>Tiến độ tổng thể chuỗi</span>
               <span className="font-bold text-white">
                 {currentPeriodData.overallPercent === null ? 'Chưa có dữ liệu' : `${currentPeriodData.overallPercent}%`}
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-slate-700 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-500"
+                className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-500"
                 style={{ width: `${currentPeriodData.overallPercent ?? 0}%` }}
               />
             </div>
@@ -1011,80 +1010,47 @@ export default function InteriorDashboardPage() {
         )}
       </div>
 
-      {/* ─── 05. TÀI CHÍNH &amp; CẢNH BÁO + BANNER PROMO ──────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left Card: Tài chính &amp; cảnh báo */}
-        <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
-                <Wallet className="w-4 h-4" />
-              </div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Tài chính &amp; Cảnh báo
-              </h2>
+      {/* ─── 05. TÀI CHÍNH &amp; CẢNH BÁO ──────────────────────────────── */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
+              <Wallet className="w-4 h-4" />
             </div>
-            <Link
-              href="/dashboard/interior/finance"
-              className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 transition-colors"
-            >
-              Xem chi tiết <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              Tài chính &amp; Cảnh báo
+            </h2>
           </div>
-
-          <div className="space-y-3 pt-1">
-            {/* Metric 1 */}
-            <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Công nợ đến hạn</p>
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mt-0.5">Chưa có dữ liệu</p>
-              </div>
-            </div>
-
-            {/* Metric 2 */}
-            <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Chi phí vượt dự toán</p>
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mt-0.5">Chưa có dữ liệu</p>
-              </div>
-            </div>
-
-            {/* Metric 3 */}
-            <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Biên lợi nhuận dự kiến</p>
-                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 mt-0.5">Chưa có dữ liệu</p>
-              </div>
-            </div>
-          </div>
+          <Link
+            href="/dashboard/interior/finance"
+            className="text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center gap-1 transition-colors whitespace-nowrap"
+          >
+            Xem chi tiết <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
-        {/* Right Card: Banner Promo Bella Interior OS */}
-        <div className="interior-banner-frame relative rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 dark:border-slate-800 min-h-[260px] flex flex-col justify-end p-6 sm:p-8 group">
-          <img
-            src={'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg'}
-            alt="Bella Interior OS Promo"
-            className="interior-banner-image absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-          />
-          <div className="interior-banner-overlay absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          {/* Metric 1 */}
+          <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Công nợ đến hạn</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">Chưa có dữ liệu</p>
+            </div>
+          </div>
 
-          <div className="relative z-10 space-y-3">
-            <span className="interior-banner-kicker text-[11px] font-bold uppercase tracking-wider text-amber-400">
-              Kiến trúc &amp; Nội thất Đẳng cấp
-            </span>
-            <h3 className="text-2xl font-black text-white leading-tight">
-              Bella Interior OS
-            </h3>
-            <p className="interior-promo-description text-xs text-slate-300 max-w-md leading-relaxed">
-              Kiến tạo không gian sống đẳng cấp với chuỗi giá trị khép kín từ bản vẽ thiết kế đến hoàn thiện thực tế tại công trình.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/dashboard/interior/design"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-md transition-all active:scale-95"
-              >
-                Khám phá hệ thống <ArrowRight className="w-4 h-4" />
-              </Link>
+          {/* Metric 2 */}
+          <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Chi phí vượt dự toán</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">Chưa có dữ liệu</p>
+            </div>
+          </div>
+
+          {/* Metric 3 */}
+          <div className="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Biên lợi nhuận dự kiến</p>
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200 mt-0.5">Chưa có dữ liệu</p>
             </div>
           </div>
         </div>

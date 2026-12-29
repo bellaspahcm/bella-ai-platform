@@ -725,7 +725,7 @@ export default function WarrantyDashboardPage() {
         <select
           value={selectedProjectFilter}
           onChange={(e) => setSelectedProjectFilter(e.target.value)}
-          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-hidden cursor-pointer"
+          className="w-full sm:w-auto sm:max-w-[220px] max-w-full truncate px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-hidden cursor-pointer"
         >
           <option value="all">Tất cả dự án</option>
           {data.filterOptions.projects.filter((p) => p !== 'Tất cả dự án').map((p) => (
@@ -737,7 +737,7 @@ export default function WarrantyDashboardPage() {
         <select
           value={selectedClientFilter}
           onChange={(e) => setSelectedClientFilter(e.target.value)}
-          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-hidden cursor-pointer"
+          className="w-full sm:w-auto sm:max-w-[220px] max-w-full truncate px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-hidden cursor-pointer"
         >
           <option value="all">Tất cả khách hàng</option>
           {data.filterOptions.clients.filter((c) => c !== 'Tất cả khách hàng').map((c) => (
@@ -749,7 +749,7 @@ export default function WarrantyDashboardPage() {
         <select
           value={selectedStatusFilter}
           onChange={(e) => setSelectedStatusFilter(e.target.value)}
-          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-hidden cursor-pointer"
+          className="w-full sm:w-auto max-w-full truncate px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:border-slate-300 focus:outline-hidden cursor-pointer"
         >
           {data.filterOptions.statuses.map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>

@@ -21,6 +21,8 @@ import {
   Search,
   Bell,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ArrowRight,
   Maximize2,
   Box,
@@ -122,6 +124,8 @@ function InteriorDesignStudioContent() {
   const [viewMode, setViewMode] = useState<'gallery' | 'list'>('gallery');
   const [hubSearchQuery, setHubSearchQuery] = useState<string>('');
   const [hubStatusFilter, setHubStatusFilter] = useState<string>('all');
+  const [hubPage, setHubPage] = useState<number>(1);
+  const [hubPageSize, setHubPageSize] = useState<number>(9);
   const [showProjectDropdown, setShowProjectDropdown] = useState<boolean>(false);
   const [switcherSearch, setSwitcherSearch] = useState<string>('');
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -320,6 +324,12 @@ function InteriorDesignStudioContent() {
   };
 
   const filteredProjects = filterDesignCatalogue(projectOptions, hubSearchQuery, hubStatusFilter);
+  const totalHubProjects = filteredProjects.length;
+  const totalHubPages = Math.max(1, Math.ceil(totalHubProjects / hubPageSize));
+  const safeHubPage = Math.min(hubPage, totalHubPages);
+  const hubStartIndex = (safeHubPage - 1) * hubPageSize;
+  const hubEndIndex = Math.min(hubStartIndex + hubPageSize, totalHubProjects);
+  const paginatedHubProjects = filteredProjects.slice(hubStartIndex, hubEndIndex);
 
   // Filtered projects for the Quick Switcher dropdown inside Studio
   const filteredSwitcherProjects = projectOptions.filter((p) => {
@@ -697,7 +707,10 @@ function InteriorDesignStudioContent() {
                 type="text"
                 placeholder="Tìm theo tên dự án, mã INT/PRJ, khách hàng..."
                 value={hubSearchQuery}
-                onChange={(e) => setHubSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setHubSearchQuery(e.target.value);
+                  setHubPage(1);
+                }}
                 className="w-full pl-10 pr-9 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/40"
               />
               {hubSearchQuery && (
@@ -725,7 +738,10 @@ function InteriorDesignStudioContent() {
                   <button
                     key={f.key}
                     type="button"
-                    onClick={() => setHubStatusFilter(f.key)}
+                    onClick={() => {
+                      setHubStatusFilter(f.key);
+                      setHubPage(1);
+                    }}
                     aria-pressed={hubStatusFilter === f.key}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       hubStatusFilter === f.key
@@ -797,8 +813,8 @@ function InteriorDesignStudioContent() {
             </div>
           ) : viewMode === 'gallery' ? (
             /* ─── GALLERY VIEW (CARDS WITH 3D RENDERS) ─── */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProjects.map((p) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+              {paginatedHubProjects.map((p) => {
                 const cover = p.design.coverUrl;
                 const statusLabel = designRevisionLabel(p.design.status, p.design.access);
                 const statusBadge = formatProjectStatusBadge(p.design.status ?? 'unknown');
@@ -808,47 +824,64 @@ function InteriorDesignStudioContent() {
                   <div
                     key={p.id}
                     onClick={() => handleSelectProject(p.id)}
-                    className="group bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-xl hover:border-amber-400/60 dark:hover:border-amber-500/40 transition-all duration-300 flex flex-col cursor-pointer transform hover:-translate-y-1"
+                    className="group bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-xl hover:border-amber-400/60 dark:hover:border-amber-500/40 transition-all duration-300 flex flex-col cursor-pointer transform hover:-translate-y-1"
                   >
-                    {/* Card Cover Image */}
-                    <div className="relative aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-                      <ResilientImage
-                        src={cover}
-                        alt={p.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        fallback={
-                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-500">
-                            <ImageIcon className="w-10 h-10" />
-                            <span className="text-xs">{p.design.access === 'restricted' ? 'Không có quyền xem ảnh' : 'Chưa có ảnh phối cảnh'}</span>
-                          </div>
-                        }
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30" />
+                    {/* Card Cover Image (compact header when no cover image) */}
+                    {cover ? (
+                      <div className="relative h-40 sm:h-auto sm:aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
+                        <ResilientImage
+                          src={cover}
+                          alt={p.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          fallback={
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-slate-400 bg-slate-800">
+                              <ImageIcon className="w-7 h-7 opacity-70" />
+                              <span className="text-[11px]">{p.design.access === 'restricted' ? 'Không có quyền xem ảnh' : 'Chưa có ảnh phối cảnh'}</span>
+                            </div>
+                          }
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30" />
 
-                      {/* Top Badges */}
-                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md text-white font-mono text-[11px] font-bold border border-white/20">
-                          {p.code}
-                        </span>
-                        <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold backdrop-blur-md border ${statusBadge}`}>
-                          {statusLabel}
-                        </span>
+                        {/* Top Badges */}
+                        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md text-white font-mono text-[11px] font-bold border border-white/20">
+                            {p.code}
+                          </span>
+                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold backdrop-blur-md border ${statusBadge}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        {/* Bottom Info Overlay */}
+                        <div className="absolute bottom-3 left-3 right-3 text-white">
+                          <p className="text-[11px] font-medium text-amber-300 flex items-center gap-1">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{p.site_address || 'Chưa có địa chỉ'}</span>
+                          </p>
+                        </div>
                       </div>
-
-                      {/* Bottom Info Overlay */}
-                      <div className="absolute bottom-3 left-3 right-3 text-white">
-                        <p className="text-[11px] font-medium text-amber-300 flex items-center gap-1">
-                          <MapPin className="w-3 h-3" />
+                    ) : (
+                      <div className="bg-gradient-to-r from-slate-800 via-slate-900 to-slate-800 px-4 py-3 space-y-2 border-b border-slate-700/60">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-lg bg-white/10 text-white font-mono text-[11px] font-bold border border-white/15">
+                            {p.code}
+                          </span>
+                          <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold border ${statusBadge}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-medium text-amber-300 flex items-center gap-1 min-w-0">
+                          <MapPin className="w-3 h-3 shrink-0" />
                           <span className="truncate">{p.site_address || 'Chưa có địa chỉ'}</span>
                         </p>
                       </div>
-                    </div>
+                    )}
 
                     {/* Card Content */}
-                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                      <div className="space-y-1.5">
-                        <h3 className="text-base font-extrabold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-1">
+                    <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between space-y-3 sm:space-y-4">
+                      <div className="space-y-1">
+                        <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors line-clamp-1">
                           {p.name}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -860,11 +893,11 @@ function InteriorDesignStudioContent() {
                       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-center">
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Phối cảnh</span>
-                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.visualCount === null ? 'Không có quyền xem' : `${p.design.visualCount} phối cảnh`}</span>
+                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.visualCount === null ? 'Giới hạn' : `${p.design.visualCount} ảnh`}</span>
                         </div>
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Bản vẽ CAD</span>
-                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.drawingCount === null ? 'Không có quyền xem' : `${p.design.drawingCount} tệp`}</span>
+                          <span className="text-xs font-black text-slate-800 dark:text-slate-200">{p.design.drawingCount === null ? 'Giới hạn' : `${p.design.drawingCount} tệp`}</span>
                         </div>
                         <div className="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl" title="Ngân sách dự kiến của khách hàng">
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Ngân sách KH</span>
@@ -873,14 +906,14 @@ function InteriorDesignStudioContent() {
                       </div>
 
                       {/* Action Button */}
-                      <div className="pt-1">
+                      <div className="pt-0.5">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleSelectProject(p.id);
                           }}
-                          className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-amber-600 dark:bg-slate-800 dark:hover:bg-amber-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="w-full py-2 px-4 rounded-xl bg-slate-900 hover:bg-amber-600 dark:bg-slate-800 dark:hover:bg-amber-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <span>Mở Design Studio</span>
                           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
@@ -907,7 +940,7 @@ function InteriorDesignStudioContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredProjects.map((p) => {
+                    {paginatedHubProjects.map((p) => {
                       const cover = p.design.coverUrl;
                       const statusLabel = designRevisionLabel(p.design.status, p.design.access);
                       const statusBadge = formatProjectStatusBadge(p.design.status ?? 'unknown');
@@ -975,6 +1008,70 @@ function InteriorDesignStudioContent() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {/* Hub Pagination Bar */}
+          {!catalogue.error && !projectsLoading && totalHubProjects > 0 && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs shadow-2xs">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5 text-slate-500 dark:text-slate-400">
+                <span>
+                  Hiển thị{' '}
+                  <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                    {hubStartIndex + 1}–{hubEndIndex}
+                  </strong>{' '}
+                  / <strong className="font-semibold text-slate-800 dark:text-slate-200">{totalHubProjects}</strong> dự án
+                </span>
+                <label className="inline-flex items-center gap-1.5">
+                  <span>Mỗi trang:</span>
+                  <select
+                    aria-label="Số dự án mỗi trang"
+                    value={hubPageSize}
+                    onChange={(e) => {
+                      setHubPageSize(Number(e.target.value));
+                      setHubPage(1);
+                    }}
+                    className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-hidden cursor-pointer"
+                  >
+                    <option value={6}>6</option>
+                    <option value={9}>9</option>
+                    <option value={18}>18</option>
+                    <option value={30}>30</option>
+                  </select>
+                </label>
+              </div>
+
+              {totalHubPages > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeHubPage <= 1}
+                    onClick={() => {
+                      setHubPage((prev) => Math.max(1, prev - 1));
+                      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Trước</span>
+                  </button>
+                  <span className="px-2.5 py-1 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                    Trang {safeHubPage} / {totalHubPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeHubPage >= totalHubPages}
+                    onClick={() => {
+                      setHubPage((prev) => Math.min(totalHubPages, prev + 1));
+                      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    <span>Sau</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

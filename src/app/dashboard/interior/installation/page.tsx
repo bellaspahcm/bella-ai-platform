@@ -577,14 +577,55 @@ export default function InteriorInstallationPage() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F8FAFC] p-8">
-        <p role="status" className="max-w-lg text-center text-sm text-slate-600">
-          {selectedProjectId ? 'Dữ liệu lắp đặt chưa khả dụng hoặc bạn chưa được cấp quyền đọc.' : 'Chọn dự án để xem tiến độ lắp đặt.'}
-        </p>
-        {!selectedProjectId && <select aria-label="Chọn dự án thi công" value="" onChange={(event) => setSelectedProjectId(event.target.value)} className="rounded-xl border border-slate-300 bg-white px-4 py-2">
-          <option value="">Chọn dự án</option>
-          {projects.map((project) => <option key={project.id} value={project.id}>{project.code} — {project.name}</option>)}
-        </select>}
+      <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center bg-[#F8FAFC] p-4 sm:p-8">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center shrink-0">
+              <IconTool className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base font-bold text-slate-900 leading-tight">
+                Hiện Trường Lắp Đặt &amp; Nhật Ký
+              </h1>
+              <p role="status" className="text-xs text-slate-500 mt-0.5">
+                {selectedProjectId ? 'Dữ liệu lắp đặt chưa khả dụng hoặc bạn chưa được cấp quyền đọc.' : 'Chọn dự án để xem tiến độ lắp đặt.'}
+              </p>
+            </div>
+          </div>
+
+          {!selectedProjectId && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="installation-project-select"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Dự án thi công
+              </label>
+              <select
+                id="installation-project-select"
+                aria-label="Chọn dự án thi công"
+                value=""
+                onChange={(event) => setSelectedProjectId(event.target.value)}
+                className="w-full max-w-full truncate rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-2xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              >
+                <option value="">-- Chọn dự án để xem tiến độ --</option>
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.code} — {project.name}
+                  </option>
+                ))}
+              </select>
+              {projects.length === 0 && (
+                <p className="text-xs text-slate-500 pt-1">
+                  Chưa có dự án nào trong phạm vi tài khoản.{' '}
+                  <Link href="/dashboard/interior/projects" className="font-semibold text-emerald-700 hover:underline">
+                    Mở danh sách dự án
+                  </Link>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
