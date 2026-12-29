@@ -767,7 +767,7 @@ export default function WarrantyDashboardPage() {
       {/* ─── MAIN CONTENT: TABLE (2/3) + RIGHT COLUMN (1/3) ────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* LEFT 2 COLS: CERTIFICATES OR TICKETS TABLE */}
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
+        <div className="lg:col-span-2 min-w-0 bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col justify-between">
           {activeTab === 'tickets' ? (
             <div className="overflow-x-auto">
               {ticketsLoading ? (
@@ -1051,16 +1051,53 @@ export default function WarrantyDashboardPage() {
       {/* ─── BOTTOM SECTION: ROADMAP (2/3) + RECENT ACTIVITIES (1/3) ─────── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* LEFT 2 COLS: QUY TRÌNH QUẢN LÝ BẢO HÀNH (5 STAGES) */}
-        <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center space-x-2 text-slate-800 font-bold text-sm mb-6">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+        <div className="lg:col-span-2 min-w-0 bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs">
+          <div className="flex items-center space-x-2 text-slate-800 font-bold text-sm mb-4 sm:mb-6">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>Quy trình Quản lý Bảo hành</span>
-            <Info className="w-3.5 h-3.5 text-slate-400 cursor-pointer" />
+            <Info className="w-3.5 h-3.5 text-slate-400 cursor-pointer shrink-0" />
           </div>
 
-          <div className="relative flex items-center justify-between px-4 sm:px-8">
+          {/* Mobile Vertical Timeline (< sm) */}
+          <div className="sm:hidden relative space-y-3 pl-2">
+            <div className="absolute left-[23px] top-4 bottom-4 w-0.5 bg-emerald-200" />
+            {data.roadmap.map((step) => {
+              const renderStepIcon = (name: string) => {
+                switch (name) {
+                  case 'file-text':
+                    return <FileText className="w-4 h-4" />;
+                  case 'headset':
+                    return <Headset className="w-4 h-4" />;
+                  case 'wrench':
+                    return <Wrench className="w-4 h-4" />;
+                  case 'check-circle':
+                    return <CheckCircle2 className="w-4 h-4" />;
+                  case 'star':
+                    return <Star className="w-4 h-4" />;
+                  default:
+                    return <CheckCircle2 className="w-4 h-4" />;
+                }
+              };
+
+              return (
+                <div key={`mobile-step-${step.stepNumber}`} className="relative z-10 flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                    {renderStepIcon(step.iconName)}
+                  </div>
+                  <div className="flex-1 rounded-xl bg-slate-50/80 border border-slate-100 px-3 py-2">
+                    <span className="text-xs font-semibold text-slate-800 leading-snug block">
+                      {step.title}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Horizontal Stepper (sm+) */}
+          <div className="hidden sm:flex relative items-start justify-between px-4 md:px-8">
             {/* Connecting green line across steps */}
-            <div className="absolute left-8 right-8 top-5 h-0.5 bg-emerald-500 -z-0" />
+            <div className="absolute left-10 right-10 top-5 h-0.5 bg-emerald-500 -z-0" />
 
             {data.roadmap.map((step) => {
               const renderStepIcon = (name: string) => {
@@ -1081,11 +1118,11 @@ export default function WarrantyDashboardPage() {
               };
 
               return (
-                <div key={step.stepNumber} className="relative z-10 flex flex-col items-center text-center">
-                  <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-xs mb-2">
+                <div key={step.stepNumber} className="relative z-10 flex flex-col items-center text-center w-24">
+                  <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-xs mb-2 shrink-0">
                     {renderStepIcon(step.iconName)}
                   </div>
-                  <span className="text-xs font-semibold text-slate-800 max-w-[90px] leading-tight">
+                  <span className="text-xs font-semibold text-slate-800 leading-tight">
                     {step.title}
                   </span>
                 </div>

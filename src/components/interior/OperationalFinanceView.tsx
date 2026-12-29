@@ -337,8 +337,8 @@ export function OperationalFinanceView({
       : 'Chưa xác định';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] p-4 text-slate-900 dark:bg-slate-950 dark:text-slate-100 md:p-6">
-      <div className="mx-auto max-w-6xl space-y-4">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#F8FAFC] p-3.5 text-slate-900 dark:bg-slate-950 dark:text-slate-100 sm:p-4 md:p-6">
+      <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4">
         {/* ═══ HEADER ════════════════════════════════════════════════════════ */}
         <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -539,11 +539,11 @@ export function OperationalFinanceView({
         </section>
 
         {/* ═══ TỔNG HỢP THEO DỰ ÁN ═══════════════════════════════════════════ */}
-        <section className={cardClass}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <section className={`${cardClass} min-w-0`}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Tổng hợp theo dự án</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="relative w-full sm:w-48">
                 <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -551,10 +551,10 @@ export function OperationalFinanceView({
                   onChange={(event) => setProjectSearch(event.target.value)}
                   placeholder="Tìm dự án"
                   aria-label="Tìm dự án"
-                  className="w-48 rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
                 />
               </div>
-              <div className="w-40">
+              <div className="w-full sm:w-40">
                 <PremiumSelect
                   ariaLabel="Lọc dự án theo công nợ"
                   value={projectFilter}
@@ -573,75 +573,127 @@ export function OperationalFinanceView({
           {!data.projects.length ? (
             <p className="mt-4 text-sm text-slate-500">Chưa có dự án trong phạm vi truy cập.</p>
           ) : (
-            <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200/70">
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-[#F3F5F2] text-xs font-semibold text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3">Dự án</th>
-                    <th className="px-4 py-3 text-right">Đã ký</th>
-                    <th className="px-4 py-3 text-right">Đã thu</th>
-                    <th className="px-4 py-3 text-right">Còn phải thu</th>
-                    <th className="px-4 py-3 text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {filteredProjects.length === 0 ? (
+            <>
+              {/* Mobile Project Cards (< md) */}
+              <div className="mt-4 space-y-2.5 md:hidden">
+                {filteredProjects.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200/70 px-4 py-6 text-center text-sm text-slate-500">
+                    Không có dự án phù hợp với bộ lọc hiện tại.
+                  </p>
+                ) : (
+                  filteredProjects.map((item) => (
+                    <div
+                      key={`mobile-proj-${item.id}`}
+                      className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3.5 space-y-2.5"
+                    >
+                      <Link
+                        className="block font-semibold text-sm text-slate-900 hover:text-[#1E6B43] hover:underline dark:text-slate-100 leading-snug"
+                        href={`/dashboard/interior/contracts?projectId=${encodeURIComponent(item.id)}`}
+                      >
+                        {item.name}
+                      </Link>
+                      <div className="grid grid-cols-3 gap-2 rounded-lg bg-white border border-slate-100 p-2.5 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="block text-slate-400">Đã ký</span>
+                          <span className="font-semibold text-slate-700 break-words">{money(item.contractValue)}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-slate-400">Đã thu</span>
+                          <span className="font-semibold text-emerald-700 break-words">{money(item.collected)}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-slate-400">Còn thu</span>
+                          <span className={item.remaining > 0 ? 'font-bold text-slate-900 break-words' : 'text-slate-500'}>
+                            {money(item.remaining)}
+                          </span>
+                        </div>
+                      </div>
+                      {item.remaining > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => jumpToProjectMilestones(item.id)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-[#1E6B43] hover:bg-emerald-100 transition-colors cursor-pointer"
+                        >
+                          <span>Thu theo lịch</span>
+                          <IconArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Desktop Table (md+) */}
+              <div className="mt-4 hidden md:block overflow-x-auto rounded-xl border border-slate-200/70">
+                <table className="w-full text-left text-sm">
+                  <thead className="sticky top-0 bg-[#F3F5F2] text-xs font-semibold text-slate-600">
                     <tr>
-                      <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
-                        Không có dự án phù hợp với bộ lọc hiện tại.
-                      </td>
+                      <th className="px-4 py-3">Dự án</th>
+                      <th className="px-4 py-3 text-right">Đã ký</th>
+                      <th className="px-4 py-3 text-right">Đã thu</th>
+                      <th className="px-4 py-3 text-right">Còn phải thu</th>
+                      <th className="px-4 py-3 text-right">Thao tác</th>
                     </tr>
-                  ) : (
-                    filteredProjects.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="px-4 py-3">
-                          <Link
-                            className="font-semibold text-slate-900 hover:text-[#1E6B43] hover:underline dark:text-slate-100"
-                            href={`/dashboard/interior/contracts?projectId=${encodeURIComponent(item.id)}`}
-                          >
-                            {item.name}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap text-slate-700">{money(item.contractValue)}</td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap text-slate-700">{money(item.collected)}</td>
-                        <td className={`px-4 py-3 text-right whitespace-nowrap ${item.remaining > 0 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
-                          {money(item.remaining)}
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
-                          {item.remaining > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => jumpToProjectMilestones(item.id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#1E6B43] hover:bg-emerald-100 transition-colors cursor-pointer"
-                            >
-                              <span>Thu theo lịch</span>
-                              <IconArrowRight className="h-3 w-3" />
-                            </button>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredProjects.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
+                          Không có dự án phù hợp với bộ lọc hiện tại.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      filteredProjects.map((item) => (
+                        <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="px-4 py-3">
+                            <Link
+                              className="font-semibold text-slate-900 hover:text-[#1E6B43] hover:underline dark:text-slate-100"
+                              href={`/dashboard/interior/contracts?projectId=${encodeURIComponent(item.id)}`}
+                            >
+                              {item.name}
+                            </Link>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap text-slate-700">{money(item.contractValue)}</td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap text-slate-700">{money(item.collected)}</td>
+                          <td className={`px-4 py-3 text-right whitespace-nowrap ${item.remaining > 0 ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+                            {money(item.remaining)}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            {item.remaining > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => jumpToProjectMilestones(item.id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#1E6B43] hover:bg-emerald-100 transition-colors cursor-pointer"
+                              >
+                                <span>Thu theo lịch</span>
+                                <IconArrowRight className="h-3 w-3" />
+                              </button>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
 
         {/* ═══ LỊCH THU CẦN THEO DÕI ═════════════════════════════════════════ */}
-        <section id="finance-milestones" className={cardClass}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+        <section id="finance-milestones" className={`${cardClass} min-w-0`}>
+          <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+            <div className="min-w-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Lịch thu theo tiến độ hợp đồng</h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 Chọn dự án hoặc bấm Thu tiền trực tiếp tại từng đợt còn phải thu.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center w-full lg:w-auto">
               {milestoneProjectOptions.length > 1 && (
-                <div className="w-48">
+                <div className="w-full sm:w-48">
                   <PremiumSelect
                     ariaLabel="Lọc lịch thu theo dự án"
                     value={milestoneProjectFilter}
@@ -654,7 +706,7 @@ export function OperationalFinanceView({
                   />
                 </div>
               )}
-              <div className="relative">
+              <div className="relative w-full sm:w-48">
                 <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -662,7 +714,7 @@ export function OperationalFinanceView({
                   onChange={(event) => setMilestoneSearch(event.target.value)}
                   placeholder="Tìm hợp đồng, đợt thu"
                   aria-label="Tìm hợp đồng, đợt thu"
-                  className="w-48 rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
+                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none focus:ring-1 focus:ring-[#1E6B43]"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -711,7 +763,79 @@ export function OperationalFinanceView({
             <p className="mt-4 text-sm text-slate-500">Chưa có lịch thu của hợp đồng đã ký.</p>
           ) : (
             <>
-              <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200/70">
+              {/* Mobile Milestone Cards (< md) */}
+              <div className="mt-4 space-y-3 md:hidden">
+                {visibleMilestones.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200/70 px-4 py-6 text-center text-sm text-slate-500">
+                    Không có đợt thu phù hợp với bộ lọc hiện tại.
+                  </p>
+                ) : (
+                  visibleMilestones.map((item) => (
+                    <div
+                      key={`mobile-ms-${item.id}`}
+                      className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-2xs space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#1E6B43] break-all">
+                            {contractNames.get(item.contractId)}
+                          </p>
+                          <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                            {item.name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500">{names.get(item.projectId)}</p>
+                        </div>
+                        {item.overdue && (
+                          <span className="shrink-0 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200/70">
+                            Quá hạn
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-slate-500">
+                        <span>Hạn thanh toán:</span>
+                        <span className="font-medium text-slate-700">{item.dueDate ?? 'Chưa xác định'}</span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="block text-slate-400">Giá trị</span>
+                          <span className="font-semibold text-slate-700 break-words">{money(item.amount)}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-slate-400">Đã thu</span>
+                          <span className="font-semibold text-emerald-700 break-words">{money(item.collected)}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-slate-400">Còn lại</span>
+                          <span className={item.remaining > 0 ? 'font-bold text-slate-900 break-words' : 'text-slate-500'}>
+                            {money(item.remaining)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {item.remaining > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => openPaymentModal(item)}
+                          className="w-full inline-flex items-center justify-center rounded-lg bg-[#1E6B43] px-3 py-2 text-xs font-semibold text-white hover:bg-[#175535] transition-colors cursor-pointer"
+                        >
+                          Thu tiền
+                        </button>
+                      ) : (
+                        <div className="text-center">
+                          <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            Đã thu đủ
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Desktop Table (md+) */}
+              <div className="mt-4 hidden md:block overflow-x-auto rounded-xl border border-slate-200/70">
                 <table className="w-full text-left text-sm">
                   <thead className="sticky top-0 bg-[#F3F5F2] text-xs font-semibold text-slate-600">
                     <tr>
@@ -795,10 +919,10 @@ export function OperationalFinanceView({
         </section>
 
         {/* ═══ PHIẾU THU TRONG KỲ & CHỈ SỐ CHỜ ĐỐI SOÁT ══════════════════════ */}
-        <section className="grid gap-4 lg:grid-cols-12">
-          <div className={`${cardClass} lg:col-span-7`}>
+        <section className="grid gap-4 lg:grid-cols-12 min-w-0">
+          <div className={`${cardClass} lg:col-span-7 min-w-0`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Phiếu thu đã ghi nhận trong kỳ</h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Tổng phiếu thu lũy kế: {money(data.totals.recordedReceipts)} (tiền ghi nhận thu, không phải doanh thu kế toán).
@@ -819,10 +943,10 @@ export function OperationalFinanceView({
             )}
 
             <div className="mt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <h3 className="text-sm font-semibold text-slate-800">Chi tiết phiếu thu trong kỳ</h3>
                 {periodReceipts.length > 0 && (
-                  <div className="relative">
+                  <div className="relative w-full sm:w-48">
                     <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                     <input
                       type="text"
@@ -830,7 +954,7 @@ export function OperationalFinanceView({
                       onChange={(event) => setReceiptSearch(event.target.value)}
                       placeholder="Tìm mã phiếu, hợp đồng"
                       aria-label="Tìm phiếu thu"
-                      className="w-44 rounded-lg border border-slate-200 bg-white py-1 pl-8 pr-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none"
+                      className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#1E6B43] focus:outline-none"
                     />
                   </div>
                 )}
@@ -839,40 +963,62 @@ export function OperationalFinanceView({
               {periodReceipts.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">Chưa có phiếu thu trong kỳ này.</p>
               ) : (
-                <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200/70">
-                  <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#F3F5F2] font-semibold text-slate-600">
-                      <tr>
-                        <th className="px-3 py-2.5">Ngày thu</th>
-                        <th className="px-3 py-2.5">Mã tham chiếu</th>
-                        <th className="px-3 py-2.5">Hợp đồng</th>
-                        <th className="px-3 py-2.5 text-right">Số tiền</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredReceipts.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50/70">
-                          <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{item.date}</td>
-                          <td className="px-3 py-2.5 font-mono text-slate-800">{item.reference}</td>
-                          <td className="px-3 py-2.5 text-slate-700">{contractNames.get(item.contractId)}</td>
-                          <td className="px-3 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
-                            {money(item.amount)}
-                          </td>
+                <>
+                  {/* Mobile Receipt Cards (< md) */}
+                  <div className="mt-3 space-y-2 md:hidden">
+                    {filteredReceipts.map((item) => (
+                      <div
+                        key={`mobile-rcpt-${item.id}`}
+                        className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-semibold text-slate-800 break-all">{item.reference}</span>
+                          <span className="font-bold text-[#1E6B43] whitespace-nowrap shrink-0">{money(item.amount)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span className="truncate">{contractNames.get(item.contractId)}</span>
+                          <span className="whitespace-nowrap shrink-0">{item.date}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Receipt Table (md+) */}
+                  <div className="mt-3 hidden md:block overflow-x-auto rounded-xl border border-slate-200/70">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-[#F3F5F2] font-semibold text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2.5">Ngày thu</th>
+                          <th className="px-3 py-2.5">Mã tham chiếu</th>
+                          <th className="px-3 py-2.5">Hợp đồng</th>
+                          <th className="px-3 py-2.5 text-right">Số tiền</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredReceipts.map((item) => (
+                          <tr key={item.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{item.date}</td>
+                            <td className="px-3 py-2.5 font-mono text-slate-800">{item.reference}</td>
+                            <td className="px-3 py-2.5 text-slate-700">{contractNames.get(item.contractId)}</td>
+                            <td className="px-3 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                              {money(item.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
 
-          <div className={`${cardClass} lg:col-span-5`}>
+          <div className={`${cardClass} lg:col-span-5 min-w-0`}>
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Chỉ số chờ nguồn đối soát</h2>
             <ul className="mt-3 divide-y divide-slate-100 text-sm">
               {data.unavailable.map((item) => (
-                <li key={item} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-slate-700">{item}</span>
+                <li key={item} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 py-2.5">
+                  <span className="text-slate-700 min-w-0">{item}</span>
                   <span className="shrink-0 text-xs text-slate-500">Chưa có nguồn đối soát</span>
                 </li>
               ))}

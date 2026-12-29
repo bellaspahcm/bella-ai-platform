@@ -571,7 +571,7 @@ export default function SchedulePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto">
           {/* Top user profile header */}
           <InteriorUserBar />
 
@@ -583,10 +583,10 @@ export default function SchedulePage() {
               setCreateError(null);
               setIsCreateModalOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-xs sm:text-sm shadow-sm hover:shadow transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 w-full sm:w-auto shadow-sm hover:shadow transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            Tạo công việc mới
+            <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
+            <span>Tạo công việc mới</span>
           </button>
         </div>
       </div>
@@ -1627,22 +1627,22 @@ export default function SchedulePage() {
 
           <div className="mt-3 space-y-3">
             {data.projectProgress.map((proj) => (
-              <div key={proj.id} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
+              <div key={proj.id} className="space-y-1.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-700 text-slate-500">
                       <Building className="w-3.5 h-3.5" />
                     </div>
-                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate text-[11px]">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate text-xs sm:text-[11px]">
                       {proj.projectName}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 pl-8 sm:pl-0">
                     <span className="font-bold text-[11px] text-slate-900 dark:text-white">
                       {proj.progressPercent === null ? '—' : `${proj.progressPercent}%`}
                     </span>
                     <span
-                      className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold border ${proj.statusBadgeClass}`}
+                      className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${proj.statusBadgeClass}`}
                     >
                       {proj.statusLabel}
                     </span>

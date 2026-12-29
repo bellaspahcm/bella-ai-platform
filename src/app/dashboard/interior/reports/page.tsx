@@ -804,15 +804,18 @@ export default function InteriorReportsAnalyticsPage() {
           </div>
 
           {/* QUY TRÌNH QUẢN LÝ DỰ ÁN */}
-          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs">
+          <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200/80 shadow-xs">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Layers className="w-4 h-4 text-emerald-600" />
               <h2 className="text-sm font-bold text-slate-800">Quy trình quản lý dự án</h2>
             </div>
 
-            <div className="grid grid-cols-5 gap-2 mt-4 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-2 mt-4 text-center">
               {data.lifecycleSteps.map((step) => (
-                <div key={step.stepNumber} className="flex flex-col items-center group">
+                <div
+                  key={step.stepNumber}
+                  className="flex flex-col items-center p-2.5 sm:p-0 rounded-xl bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0 group"
+                >
                   <div className={`w-9 h-9 rounded-xl ${step.iconClass} flex items-center justify-center shadow-xs mb-1.5 transition group-hover:scale-105`}>
                     {step.stepNumber === 1 && <FileText className="w-4 h-4" />}
                     {step.stepNumber === 2 && <Headset className="w-4 h-4" />}
@@ -820,10 +823,10 @@ export default function InteriorReportsAnalyticsPage() {
                     {step.stepNumber === 4 && <CheckCircle2 className="w-4 h-4" />}
                     {step.stepNumber === 5 && <BarChart3 className="w-4 h-4" />}
                   </div>
-                  <span className="text-[10px] font-semibold text-slate-700 leading-tight">
+                  <span className="text-[11px] sm:text-[10px] font-semibold text-slate-700 leading-tight">
                     {step.title}
                   </span>
-                  <span className={`mt-1 text-[9px] ${step.statusClass}`}>
+                  <span className={`mt-1 text-[10px] sm:text-[9px] ${step.statusClass}`}>
                     {step.status === 'completed' ? 'Có dữ liệu' : step.status === 'active' ? 'Đang xử lý' : step.status === 'upcoming' ? 'Chưa bắt đầu' : 'Chưa xác minh'}
                   </span>
                 </div>

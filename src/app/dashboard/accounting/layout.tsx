@@ -123,20 +123,22 @@ export default function AccountingLayout({
   }, []);
 
   return (
-    <div className="accounting-content flex-1 flex flex-col bg-slate-50/20 dark:bg-[#11100F] overflow-auto">
+    <div className="accounting-content relative flex-1 flex flex-col min-w-0 w-full max-w-full bg-slate-50/20 dark:bg-[#11100F] overflow-x-clip">
       {/* Decorative top ambient glow */}
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-primary/5 dark:bg-primary/5 rounded-full blur-[120px]" />
+      </div>
 
       {/* Sub-Navigation Header Bar */}
-      <header className="sticky top-0 z-20 backdrop-blur-md bg-white/70 dark:bg-[#11100F]/80 border-b border-primary/15 dark:border-[#3E3A35]/50 px-4 md:px-6 py-3 shrink-0 transition-colors duration-300">
-        <div className="flex flex-col gap-3 max-w-7xl mx-auto">
+      <header className="relative md:sticky md:top-0 z-20 backdrop-blur-md bg-white/95 dark:bg-[#11100F]/95 border-b border-primary/15 dark:border-[#3E3A35]/50 px-4 md:px-6 py-3 shrink-0 transition-colors duration-300">
+        <div className="flex flex-col gap-3 max-w-7xl mx-auto min-w-0">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="w-full lg:w-auto">
-              <h1 className="text-base sm:text-lg font-bold text-[#4C243B] dark:text-[#EFE9E1] tracking-tight flex items-center gap-2 whitespace-nowrap">
+            <div className="w-full lg:w-auto min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-[#4C243B] dark:text-[#EFE9E1] tracking-tight flex items-center gap-2">
                 <Scale className="w-4 h-4 sm:w-5 sm:h-5 text-primary dark:text-primary shrink-0" />
-                Kế toán sổ cái
+                <span>Kế toán sổ cái</span>
               </h1>
-              <p className="text-xs font-medium text-slate-500 dark:text-[#CDBCAB]/60 mt-0.5 whitespace-nowrap">
+              <p className="text-xs font-medium text-slate-500 dark:text-[#CDBCAB]/60 mt-0.5 leading-relaxed">
                 Quản trị tài chính chuẩn Thông tư 99/2025/TT-BTC
               </p>
             </div>
