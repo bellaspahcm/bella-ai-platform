@@ -170,7 +170,7 @@ export function DashboardAuthorizedShell({ children }: { children: React.ReactNo
 
   if (isEmbedded) {
     return (
-      <main className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-auto bg-transparent">
+      <main className="flex-1 flex flex-col min-w-0 max-w-full overflow-x-hidden bg-transparent">
         {children}
       </main>
     );
@@ -182,11 +182,11 @@ export function DashboardAuthorizedShell({ children }: { children: React.ReactNo
   );
 
   return (
-    <div className="dashboard-shell flex h-screen overflow-hidden bg-background">
+    <div className="dashboard-shell flex h-screen w-full overflow-hidden bg-background">
       <Sidebar />
       <main
-        className={`dashboard-main beauty-erp-content flex-1 flex flex-col min-w-0 pt-16 lg:pt-0 max-w-full overflow-y-auto overflow-x-auto ${
-          isInteriorMobileShell ? 'pb-20 lg:pb-0' : ''
+        className={`dashboard-main beauty-erp-content flex-1 flex flex-col min-w-0 pt-16 lg:pt-0 max-w-full overflow-y-auto overflow-x-hidden ${
+          isInteriorMobileShell ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0' : ''
         }`}
       >
         {children}

@@ -12,7 +12,7 @@ import React from 'react';
  */
 export default function InteriorLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="interior-content flex-1 w-full min-h-full">
+    <div className="interior-content flex-1 w-full min-w-0 max-w-full min-h-full overflow-x-hidden">
       {children}
     </div>
   );

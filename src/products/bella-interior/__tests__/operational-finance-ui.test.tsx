@@ -93,7 +93,7 @@ describe('Finance persisted view', () => {
 
     render(<OperationalFinanceView data={SAMPLE_OVERVIEW} period="3_months" refreshing={false} onPeriod={jest.fn()} onRefresh={onRefresh} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Thu tiền/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Thu tiền/i })[0]);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const amountInput = screen.getByLabelText(/Số tiền thực nhận/i) as HTMLInputElement;
@@ -133,7 +133,7 @@ describe('Finance persisted view', () => {
 
     render(<OperationalFinanceView data={SAMPLE_OVERVIEW} period="3_months" refreshing={false} onPeriod={jest.fn()} onRefresh={onRefresh} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Thu tiền/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Thu tiền/i })[0]);
     fireEvent.change(screen.getByLabelText(/Mã tham chiếu chứng từ/i), { target: { value: 'HĐ002' } });
     fireEvent.change(screen.getByLabelText(/Ngày giao dịch thực tế/i), { target: { value: '2026-12-20' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận ghi nhận thu tiền/i }));

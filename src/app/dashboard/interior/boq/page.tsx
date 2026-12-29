@@ -1148,36 +1148,36 @@ export default function InteriorBOQPage() {
       {/* ─── Mode Switcher (BOQ vs BOM) &amp; Filter / Export Actions ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {/* Switchers */}
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setCurrentTab('boq')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all w-full sm:w-auto ${
               currentTab === 'boq'
                 ? 'bg-[#0f4c3a] text-white shadow-sm'
                 : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50'
             }`}
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
             <span>BOQ – Dự toán thương mại</span>
           </button>
 
           <button
             type="button"
             onClick={() => setCurrentTab('bom')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl text-xs font-bold transition-all w-full sm:w-auto ${
               currentTab === 'bom'
                 ? 'bg-[#0f4c3a] text-white shadow-sm'
                 : 'bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50'
             }`}
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="w-3.5 h-3.5 shrink-0" />
             <span>BOM – Định mức sản xuất</span>
           </button>
         </div>
 
         {/* Action Tools */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handleExportReport}
@@ -1234,7 +1234,11 @@ export default function InteriorBOQPage() {
       )}
 
       {/* ─── Main Content Table Card ─── */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xs overflow-hidden min-w-0">
+        <div className="flex items-center justify-between px-3.5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-[11px] font-medium text-slate-500 md:hidden">
+          <span>Bảng chi tiết {currentTab === 'boq' ? 'BOQ' : 'BOM'}</span>
+          <span>Vuốt ngang để xem đủ cột →</span>
+        </div>
         {currentTab === 'boq' ? (
           /* Tripartite Costing Itemized BOQ Table */
           <div className="overflow-x-auto">
@@ -1522,22 +1526,22 @@ export default function InteriorBOQPage() {
         </div>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => setSelectedDrawerItem(data.zoneGroups[0]?.items[0] || null)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
           >
-            <Eye className="w-3.5 h-3.5 text-slate-500" />
+            <Eye className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>Xem chi tiết</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportReport}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold shadow-sm hover:shadow transition-all"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 rounded-xl bg-[#0f4c3a] hover:bg-[#0c3c2e] text-white text-xs font-semibold shadow-sm hover:shadow transition-all"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>Xuất báo cáo</span>
           </button>
         </div>

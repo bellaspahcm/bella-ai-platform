@@ -773,28 +773,30 @@ export default function InteriorContractsPage() {
           </div>
 
           {/* Right: Action Buttons Group */}
-          <div className="flex items-center gap-2.5 flex-wrap self-start xl:self-center">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              title="Tải lại dữ liệu hợp đồng"
-              className="h-10 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition-all shadow-2xs flex items-center gap-1.5"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Làm mới</span>
-            </button>
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full xl:w-auto self-start xl:self-center">
+            <div className="flex items-center gap-2 sm:contents">
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                title="Tải lại dữ liệu hợp đồng"
+                className="h-10 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold transition-all shadow-2xs inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Làm mới</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setShowNewContractModal(true)}
-              disabled={!canOpenCommercialWorkflow(data.workflowCommands)}
-              title="Mở quy trình báo giá, chấp thuận khách hàng và hợp đồng."
-              className="h-10 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{data.hasContract ? 'Báo giá & Duyệt' : '+ Tạo Hợp Đồng Mới'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setShowNewContractModal(true)}
+                disabled={!canOpenCommercialWorkflow(data.workflowCommands)}
+                title="Mở quy trình báo giá, chấp thuận khách hàng và hợp đồng."
+                className="flex-1 sm:flex-none h-10 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{data.hasContract ? 'Báo giá & Duyệt' : '+ Tạo Hợp Đồng Mới'}</span>
+              </button>
+            </div>
 
             <button
               type="button"
@@ -807,9 +809,9 @@ export default function InteriorContractsPage() {
                     ? 'Xem yêu cầu ngoại lệ thanh toán và quyết định theo quyền được cấp'
                     : 'Bạn cần quyền phát lệnh hoặc quyền duyệt ngoại lệ để mở quy trình này'
               }
-              className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 flex items-center gap-2"
+              className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3.5 h-3.5 shrink-0" />
               <span>{data.workflowCommands?.releaseProductionAvailable ? 'Chọn xưởng nhận lệnh' : 'Duyệt ngoại lệ thanh toán'}</span>
             </button>
 
@@ -822,9 +824,9 @@ export default function InteriorContractsPage() {
                   ? `Đã phát hành: ${warrantyIssuedCertNumber}`
                   : 'Phát hành chứng thư bảo hành chính thức (D13 — yêu cầu bàn giao đã được khách hàng chấp nhận)'
               }
-              className="h-10 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-2"
+              className="h-10 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-sm transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4 shrink-0" />
               <span>
                 {warrantyIssuedCertNumber
                   ? `CT: ${warrantyIssuedCertNumber}`
@@ -943,33 +945,33 @@ export default function InteriorContractsPage() {
       {/* ─── 3. MAIN SECTION (2 COLUMNS: 75% / 25%) ────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
         {/* LEFT COLUMN (~75% / 3 cols) */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-3 space-y-6 min-w-0">
           {/* CARD A: TIẾN ĐỘ THANH TOÁN THEO GIAI ĐOẠN HỢP ĐỒNG (STEPPER) */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-emerald-600" />
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 min-w-0">
+                <BarChart3 className="w-5 h-5 text-emerald-600 shrink-0" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                   Tiến độ Thanh toán Theo Giai Đoạn Hợp Đồng
                 </h2>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="w-32 bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="flex-1 sm:w-32 bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
                   <div
                     className="bg-emerald-500 h-full rounded-full transition-all"
                     style={{ width: `${progressStepper.completionPercentage}%` }}
                   />
                 </div>
-                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
                   {progressStepper.completionFormatted}
                 </span>
               </div>
             </div>
 
             {/* Visual Stepper */}
-            <div className="mt-6 relative">
-              {/* Stepper Connecting Line */}
-              <div className="absolute top-4 left-6 right-6 h-0.5 bg-slate-200 dark:bg-slate-800 -z-0" />
+            <div className="mt-5 sm:mt-6 relative">
+              {/* Stepper Connecting Line (desktop only to avoid cutting through 2-col mobile grid) */}
+              <div className="hidden sm:block absolute top-4 left-6 right-6 h-0.5 bg-slate-200 dark:bg-slate-800 -z-0" />
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 relative z-10">
                 {progressStepper.steps.map((step) => {
@@ -1007,7 +1009,7 @@ export default function InteriorContractsPage() {
             </div>
           </div>
 
-          {/* CARD B: DANH SÁCH ĐỢT THANH TOÁN (DATA TABLE) */}
+          {/* CARD B: DANH SÁCH ĐỢT THANH TOÁN (DATA TABLE + MOBILE CARDS) */}
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1018,7 +1020,62 @@ export default function InteriorContractsPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {milestones.map((m) => {
+                let badgeClass = 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400';
+                if (m.statusBadgeVariant === 'success') {
+                  badgeClass = 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+                } else if (m.statusBadgeVariant === 'warning') {
+                  badgeClass = 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+                } else if (m.statusBadgeVariant === 'danger') {
+                  badgeClass = 'bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-200 dark:border-red-800';
+                }
+
+                return (
+                  <div key={`mobile-${m.id}`} className="p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white leading-snug">{m.phaseName}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Tỷ lệ {m.percentageFormatted} · Hạn {m.dueDateFormatted}
+                        </p>
+                      </div>
+                      <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full shrink-0 whitespace-nowrap ${badgeClass}`}>
+                        {m.statusLabel}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2.5 text-[11px]">
+                      <div>
+                        <span className="block text-slate-400">Giá trị</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">{m.amountFormatted}</span>
+                      </div>
+                      <div>
+                        <span className="block text-slate-400">Đã thu</span>
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">{m.collectedFormatted}</span>
+                      </div>
+                      <div>
+                        <span className="block text-slate-400">Còn thiếu</span>
+                        <span className={m.remainingAmount > 0 ? 'font-bold text-amber-600 dark:text-amber-400' : 'text-slate-400'}>
+                          {m.remainingFormatted}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMilestone(m)}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs transition-colors"
+                    >
+                      <span>Xem chi tiết &amp; Thu tiền</span>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[950px]">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 uppercase text-[10px] tracking-wider font-semibold border-b border-slate-200 dark:border-slate-800 whitespace-nowrap">
                   <tr>
@@ -1236,9 +1293,9 @@ export default function InteriorContractsPage() {
       {/* ─── 4. BOTTOM SECTION: TABS & PROJECT SUMMARY ─────────────────────────── */}
       <div id="bottom-tabs-section" className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
         {/* LEFT TABBED CONTAINER (~75% / 3 cols) */}
-        <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="lg:col-span-3 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
           {/* Tab Navigation Header */}
-          <div className="flex items-center gap-6 px-6 pt-4 border-b border-slate-200 dark:border-slate-800 overflow-x-auto text-xs font-semibold">
+          <div className="flex items-center gap-4 sm:gap-6 px-4 sm:px-6 pt-3.5 sm:pt-4 border-b border-slate-200 dark:border-slate-800 overflow-x-auto [scrollbar-width:none] text-xs font-semibold">
             <button
               type="button"
               onClick={() => setActiveTab('info')}
