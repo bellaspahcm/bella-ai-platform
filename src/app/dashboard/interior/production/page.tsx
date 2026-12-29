@@ -360,7 +360,7 @@ export default function ProductionDashboardPage() {
             <p>{error ? 'Không thể tải dữ liệu sản xuất hoặc tài khoản chưa được cấp quyền.' : availableProjects.length > 0 ? 'Chọn dự án để xem dữ liệu sản xuất.' : 'Chưa có dự án trong phạm vi tài khoản.'}</p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               {availableProjects.length > 0 && (
-                <div className="w-64 text-left">
+                <div className="w-full max-w-xs text-left">
                   <PremiumSelect
                     ariaLabel="Chọn dự án khác"
                     value={selectedProjectId}
