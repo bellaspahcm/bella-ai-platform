@@ -1234,41 +1234,42 @@ export default function CustomersPage() {
       </div>
 
       {/* ─── Row 3: Toolbar &amp; Filters ─── */}
-      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0 overflow-hidden">
         {/* Left: Search &amp; Filter Dropdowns */}
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <div className="relative w-full sm:w-72">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          <div className="relative w-full sm:w-72 min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm kiếm khách hàng, điện thoại, email..."
-              className="w-full pl-9 pr-3 py-1.5 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-orange-500"
+              className="w-full min-w-0 pl-9 pr-3 py-2 sm:py-1.5 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-orange-500"
             />
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto min-w-0">
             <select
+              aria-label="Lọc theo loại khách hàng"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="appearance-none pl-3 pr-7 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+              className="w-full sm:w-auto max-w-full truncate pl-3 pr-7 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
             >
-              <option value="all">Loại khách hàng ⌵</option>
+              <option value="all">Loại khách hàng</option>
               <option value="enterprise">Doanh nghiệp</option>
               <option value="individual">Cá nhân</option>
               <option value="organization">Tổ chức</option>
             </select>
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto min-w-0">
             <select
               aria-label="Lọc theo nguồn khách hàng"
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
-              className="appearance-none pl-3 pr-7 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+              className="w-full sm:w-auto max-w-full truncate pl-3 pr-7 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
             >
-              <option value="all">Nguồn khách hàng ⌵</option>
+              <option value="all">Nguồn khách hàng</option>
               {sourceOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -1277,14 +1278,14 @@ export default function CustomersPage() {
             </select>
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto min-w-0">
             <select
               aria-label="Lọc theo người phụ trách"
               value={managerFilter}
               onChange={(e) => setManagerFilter(e.target.value)}
-              className="appearance-none pl-3 pr-7 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+              className="w-full sm:w-auto sm:max-w-[220px] max-w-full truncate pl-3 pr-7 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
             >
-              <option value="all">Người phụ trách ⌵</option>
+              <option value="all">Người phụ trách</option>
               {managerOptions.map((manager) => (
                 <option key={manager} value={manager}>
                   {manager}
@@ -1293,13 +1294,14 @@ export default function CustomersPage() {
             </select>
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto min-w-0">
             <select
+              aria-label="Lọc theo trạng thái"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="appearance-none pl-3 pr-7 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+              className="w-full sm:w-auto max-w-full truncate pl-3 pr-7 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
             >
-              <option value="all">Trạng thái ⌵</option>
+              <option value="all">Trạng thái</option>
               <option value="lead">1. Khách hàng tiềm năng</option>
               <option value="survey">2. Khảo sát &amp; tư vấn</option>
               <option value="quotation">3. Báo giá đề xuất</option>
@@ -1319,7 +1321,7 @@ export default function CustomersPage() {
               setManagerFilter('all');
               setStatusFilter('all');
             }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750 transition-colors cursor-pointer w-full sm:w-auto"
           >
             {typeFilter !== 'all' || sourceFilter !== 'all' || managerFilter !== 'all' || statusFilter !== 'all' || searchQuery.trim() !== ''
               ? 'Xóa bộ lọc'
@@ -1328,7 +1330,7 @@ export default function CustomersPage() {
         </div>
 
         {/* Right: View Mode Toggle */}
-        <div className="flex items-center gap-1 border border-slate-200 dark:border-slate-700 rounded-xl p-0.5 bg-slate-50 dark:bg-slate-800">
+        <div className="flex items-center self-start lg:self-auto gap-1 border border-slate-200 dark:border-slate-700 rounded-xl p-0.5 bg-slate-50 dark:bg-slate-800 shrink-0">
           <button
             type="button"
             onClick={() => setViewMode('list')}
