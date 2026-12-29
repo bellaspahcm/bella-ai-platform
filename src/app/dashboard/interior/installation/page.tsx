@@ -1,5 +1,4 @@
 'use client';
-/* eslint-disable @next/next/no-img-element */
 
 /**
  * Bella Interior OS — Hiện Trường Lắp Đặt & Nhật Ký Thi Công (Site Operations)
@@ -21,6 +20,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { ResilientImage } from '@/components/interior/ResilientImage';
 import { useEvidenceDeletions } from '@/products/bella-interior/lib/use-evidence-deletions';
 import OperationalAuditTrailCard from '@/components/interior/OperationalAuditTrailCard';
 import { computeOperationalLeadTime } from '@/products/bella-interior/lib/operational-audit-trail';
@@ -628,25 +628,25 @@ export default function InteriorInstallationPage() {
             <IconArrowLeft className="w-4 h-4 text-slate-600" />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <h1 className="text-base md:text-lg font-bold text-slate-900 tracking-tight">
               Hiện Trường Lắp Đặt &amp; Nhật Ký Thi Công
             </h1>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
               {currentProject?.status ? currentProject.status.toUpperCase() : projectHeader.badgeLabel}
             </span>
           </div>
 
           {/* Interactive Project Selector */}
-          <div className="relative flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100 transition-colors">
-            <span className="text-slate-500 mr-1.5 font-medium">Dự án:</span>
-            <div className="w-3.5 h-3.5 rounded-full bg-amber-500/20 text-amber-600 flex items-center justify-center text-[9px] font-bold mr-1.5">
+          <div className="relative flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100 transition-colors max-w-full min-w-0">
+            <span className="text-slate-500 mr-1.5 font-medium shrink-0">Dự án:</span>
+            <div className="w-3.5 h-3.5 rounded-full bg-amber-500/20 text-amber-600 flex items-center justify-center text-[9px] font-bold mr-1.5 shrink-0">
               🏛
             </div>
             <select
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-4"
+              className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-4 max-w-[200px] sm:max-w-[300px] truncate"
               aria-label="Chọn dự án thi công"
             >
               {projects.length > 0 ? (
@@ -663,7 +663,7 @@ export default function InteriorInstallationPage() {
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
           <button
             onClick={() => {
               void fetchAnalyticsOverview(selectedProjectId || undefined, timelineRange);
@@ -671,7 +671,7 @@ export default function InteriorInstallationPage() {
                 void fetchSiteDiaries(selectedProjectId);
               }
             }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 shadow-2xs transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 shadow-2xs transition-colors whitespace-nowrap"
           >
             <IconRefresh className="w-3.5 h-3.5 text-slate-500" />
             Làm mới
@@ -679,28 +679,28 @@ export default function InteriorInstallationPage() {
           <button
             type="button"
             onClick={() => setShowCreatePlanModal(true)}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
           >
             <IconPlus className="w-3.5 h-3.5" />
             Lập Kế Hoạch Lắp Đặt
           </button>
           <button
             onClick={() => setShowNewDiaryModal(true)}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#f59e0b] hover:bg-[#d97706] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#f59e0b] hover:bg-[#d97706] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
           >
             <IconPlus className="w-3.5 h-3.5" />
             Ghi Nhật Ký Hôm Nay
           </button>
           <Link
             href="/dashboard/interior/site-diary"
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+            className="inline-flex items-center gap-1 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
           >
             PWA Giám sát
             <IconArrowRight className="w-3.5 h-3.5" />
           </Link>
           <Link
             href={selectedProjectId ? `/dashboard/interior/qc-handover?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/qc-handover'}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#10b981] hover:bg-[#059669] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#10b981] hover:bg-[#059669] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
           >
             Nghiệm Thu QC &amp; Punch List
             <IconArrowRight className="w-3.5 h-3.5" />
@@ -709,16 +709,16 @@ export default function InteriorInstallationPage() {
       </div>
 
       {/* ═══ 2. SUB-HEADER TABS ══════════════════════════════════════════════ */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] pb-1 max-w-full">
         <button
           onClick={() => setActiveTab('rooms')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'rooms'
               ? 'bg-[#064e3b] text-white shadow-xs'
               : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
           }`}
         >
-          <IconTool className="w-4 h-4 text-emerald-400" />
+          <IconTool className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>Kế Hoạch &amp; Tiến Độ Từng Phòng</span>
           <span
             className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
@@ -731,13 +731,13 @@ export default function InteriorInstallationPage() {
 
         <button
           onClick={() => setActiveTab('diaries')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'diaries'
               ? 'bg-[#064e3b] text-white shadow-xs'
               : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
           }`}
         >
-          <IconCalendar className="w-4 h-4 text-slate-400" />
+          <IconCalendar className="w-4 h-4 text-slate-400 shrink-0" />
           <span>Nhật Ký Thi Công Hiện Trường (Site Diary)</span>
           <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
             {siteDiaries.length}
@@ -897,10 +897,16 @@ export default function InteriorInstallationPage() {
                   >
                     {room.imageUrl ? (
                       <div className="relative h-40 w-full overflow-hidden bg-slate-100">
-                        <img
+                        <ResilientImage
                           src={room.imageUrl}
                           alt={room.roomName}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          fallback={
+                            <div className="w-full h-full bg-gradient-to-br from-slate-100 via-emerald-50/40 to-slate-100 flex flex-col items-center justify-center gap-1.5 text-slate-500">
+                              <IconTool className="w-6 h-6 text-emerald-600/70" />
+                              <span className="font-mono text-[11px] font-bold text-slate-600">{room.code}</span>
+                            </div>
+                          }
                         />
                         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                           <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${room.statusBadgeClass}`}>

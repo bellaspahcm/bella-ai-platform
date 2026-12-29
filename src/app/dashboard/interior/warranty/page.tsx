@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useCallback, useState, useEffect } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
+import { ResilientImage } from '@/components/interior/ResilientImage';
 import { useSearchParams } from 'next/navigation';
 import {
   ShieldCheck,
@@ -434,7 +434,7 @@ export default function WarrantyDashboardPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 font-sans p-6 space-y-6">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 font-sans p-4 sm:p-6 space-y-6">
       {/* ─── TOAST NOTIFICATION ────────────────────────────────────────── */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-xl shadow-xl flex items-center space-x-3 text-sm animate-fade-in border border-slate-700">
@@ -444,34 +444,33 @@ export default function WarrantyDashboardPage() {
       )}
 
       {/* ─── TOP HEADER BAR ────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-1">
         {/* Left: Home & Project Selector */}
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 min-w-0">
           <Link
             href="/dashboard/interior"
             title="Quay lại Tổng quan"
-            className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-sm transition"
+            className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-sm transition shrink-0"
           >
             <Home className="w-4 h-4" />
           </Link>
 
-          <div className="flex items-center space-x-2 text-sm text-slate-600">
-            <span className="font-medium text-slate-500">Dự án:</span>
-            <div className="flex items-center space-x-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm hover:border-slate-300 transition">
-              <div className="w-6 h-6 rounded-md overflow-hidden bg-slate-100 flex-shrink-0 relative">
-                {data.project.thumbnailUrl ? <Image
+          <div className="flex items-center gap-2 text-sm text-slate-600 min-w-0 flex-1 sm:flex-initial">
+            <span className="font-medium text-slate-500 shrink-0 hidden sm:inline">Dự án:</span>
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-lg shadow-sm hover:border-slate-300 transition min-w-0 max-w-full">
+              <div className="w-6 h-6 rounded-md overflow-hidden bg-slate-100 flex-shrink-0 flex items-center justify-center">
+                <ResilientImage
                   src={data.project.thumbnailUrl}
                   alt={data.project.name}
-                  fill
-                  sizes="24px"
-                  className="object-cover"
-                /> : <FileText className="m-auto h-4 w-4 text-slate-400" />}
+                  className="w-full h-full object-cover"
+                  fallback={<FileText className="h-3.5 w-3.5 text-emerald-600" />}
+                />
               </div>
               <select
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 aria-label="Chọn dự án bảo hành"
-                className="bg-transparent text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer pr-2"
+                className="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none cursor-pointer pr-2 min-w-0 max-w-[200px] sm:max-w-[280px] truncate"
               >
                 <option value="all">Tất cả dự án (Tổng quan)</option>
                 {projects.map((p) => (
@@ -485,12 +484,12 @@ export default function WarrantyDashboardPage() {
         </div>
 
         {/* Right: Quick Actions */}
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full md:w-auto">
           <button
             onClick={() => {
               void fetchOverview(selectedProjectId ?? undefined);
             }}
-            className="flex items-center space-x-2 px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 shadow-sm transition"
+            className="flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 shadow-sm transition whitespace-nowrap shrink-0"
           >
             <RotateCw className="w-3.5 h-3.5 text-slate-500" />
             <span>Làm mới</span>
@@ -507,7 +506,7 @@ export default function WarrantyDashboardPage() {
           <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm mt-0.5">
             <ShieldCheck className="w-6 h-6 text-white" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
               Warranty &amp; Aftercare
             </h1>
@@ -518,7 +517,7 @@ export default function WarrantyDashboardPage() {
         </div>
 
         {/* Expiry Alert Card (Right) */}
-        <div className="flex items-center justify-between space-x-4 px-4 py-2.5 bg-amber-50 border border-amber-200/90 rounded-xl text-xs md:text-sm shadow-xs max-w-md">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 bg-amber-50 border border-amber-200/90 rounded-xl text-xs md:text-sm shadow-xs max-w-md">
           <div className="flex items-center space-x-2.5 text-amber-900 font-medium">
             <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
             <span>{data.expiryAlert.message}</span>
@@ -950,33 +949,32 @@ export default function WarrantyDashboardPage() {
         {/* RIGHT 1 COL: BANNER + WARRANTY CALENDAR */}
         <div className="space-y-6">
           {/* Card 1: Reassurance Banner "Bảo hành an tâm" */}
-          <div className="relative rounded-xl overflow-hidden border border-slate-200/80 shadow-xs bg-[#EAF5F0] flex flex-col justify-between min-h-[170px] p-5">
-            <div className="relative z-10 max-w-[65%]">
-              <div className="flex items-center space-x-2 text-emerald-800 font-bold text-sm mb-1">
-                <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center">
-                  <ShieldCheck className="w-3.5 h-3.5" />
+          <div className="relative rounded-xl overflow-hidden border border-emerald-200/80 shadow-xs bg-gradient-to-br from-[#EAF5F0] via-[#E1F3EB] to-[#D1ECE0] flex flex-col justify-between min-h-[170px] p-5">
+            <div className="pointer-events-none absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-emerald-500/12 blur-xl" />
+            <div className="pointer-events-none absolute right-4 bottom-4 opacity-15 text-emerald-800">
+              <ShieldCheck className="w-20 h-20" />
+            </div>
+            <div className="relative z-10 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
+                  <div className="w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  </div>
+                  <span>{data.reassuranceBanner.title}</span>
                 </div>
-                <span>{data.reassuranceBanner.title}</span>
+                <span className="px-2 py-0.5 rounded-full bg-white/80 border border-emerald-200 text-[10px] font-bold text-emerald-800 whitespace-nowrap shrink-0">
+                  24 tháng · 24h
+                </span>
               </div>
-              <p className="text-xs text-slate-600 mb-4 leading-relaxed font-normal">
+              <p className="text-xs text-slate-700 leading-relaxed font-normal max-w-xs">
                 {data.reassuranceBanner.subtitle}
               </p>
               <button
                 onClick={() => showToast('Cam kết bảo hành Bella: Bảo hành 24 tháng, cam kết mặt bằng xử lý trong 24h.')}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-[#064E3B] hover:bg-emerald-950 text-white text-xs font-semibold rounded-lg shadow-sm transition"
+                className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-[#064E3B] hover:bg-emerald-950 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
               >
                 <span>{data.reassuranceBanner.buttonText}</span>
               </button>
-            </div>
-
-            {/* Background image right cut */}
-            <div className="absolute right-0 top-0 bottom-0 w-2/5 overflow-hidden">
-              <Image
-                src={data.reassuranceBanner.imageUrl}
-                alt="Bảo hành an tâm"
-                fill
-                className="object-cover object-center opacity-90"
-              />
             </div>
           </div>
 
