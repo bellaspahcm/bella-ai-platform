@@ -446,8 +446,8 @@ export default function ProductionDashboardPage() {
       <div className="p-5 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-900">Lệnh sản xuất</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial min-w-0">
               <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -455,7 +455,7 @@ export default function ProductionDashboardPage() {
                 aria-label="Tìm kiếm lệnh sản xuất"
                 value={orderSearch}
                 onChange={event => setOrderSearch(event.target.value)}
-                className="w-56 rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#2D7A4F] focus:outline-none focus:ring-1 focus:ring-[#2D7A4F]"
+                className="w-full sm:w-56 rounded-lg border border-slate-200 bg-white py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#2D7A4F] focus:outline-none focus:ring-1 focus:ring-[#2D7A4F]"
               />
             </div>
             <button
@@ -725,7 +725,7 @@ export default function ProductionDashboardPage() {
 
           {/* ═══ HORIZONTAL SECTION TABS ═══════════════════════════════════ */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
-            <div className="flex items-center gap-6 overflow-x-auto" role="tablist" aria-label="Điều hướng sản xuất xưởng">
+            <div className="flex items-center gap-5 sm:gap-6 overflow-x-auto [scrollbar-width:none] max-w-full" role="tablist" aria-label="Điều hướng sản xuất xưởng">
               {navTabs.map((tab) => {
                 const isActive = sectionTab === tab.id;
                 return (

@@ -10,6 +10,7 @@ import { emptyDesignOverview } from '@/products/bella-interior/lib/empty-design-
 import { useDesignCatalogue } from '@/products/bella-interior/lib/use-design-catalogue';
 import { designRevisionLabel, filterDesignCatalogue, formatDesignBudget } from '@/products/bella-interior/lib/design-catalogue';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
+import { ResilientImage } from '@/components/interior/ResilientImage';
 import {
   Layers,
   CheckCircle2,
@@ -811,7 +812,18 @@ function InteriorDesignStudioContent() {
                   >
                     {/* Card Cover Image */}
                     <div className="relative aspect-video w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-                      {cover ? <img src={cover} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" /> : <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-500"><ImageIcon className="w-10 h-10" /><span className="text-xs">{p.design.access === 'restricted' ? 'Không có quyền xem ảnh' : 'Chưa có ảnh phối cảnh'}</span></div>}
+                      <ResilientImage
+                        src={cover}
+                        alt={p.name}
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        fallback={
+                          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-500">
+                            <ImageIcon className="w-10 h-10" />
+                            <span className="text-xs">{p.design.access === 'restricted' ? 'Không có quyền xem ảnh' : 'Chưa có ảnh phối cảnh'}</span>
+                          </div>
+                        }
+                      />
                       <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/30" />
 
                       {/* Top Badges */}
@@ -909,7 +921,12 @@ function InteriorDesignStudioContent() {
                         >
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
-                              {cover ? <img src={cover} alt={p.name} className="w-12 h-10 object-cover rounded-lg shrink-0 border border-slate-200 dark:border-slate-700" /> : <ImageIcon aria-label="Chưa có ảnh phối cảnh" className="w-12 h-10 text-slate-400 shrink-0" />}
+                              <ResilientImage
+                                src={cover}
+                                alt={p.name}
+                                className="w-12 h-10 object-cover rounded-lg shrink-0 border border-slate-200 dark:border-slate-700"
+                                fallback={<ImageIcon aria-label="Chưa có ảnh phối cảnh" className="w-12 h-10 text-slate-400 shrink-0" />}
+                              />
                               <div className="min-w-0">
                                 <p className="font-bold text-slate-900 dark:text-white truncate group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
                                   {p.name}
@@ -984,7 +1001,7 @@ function InteriorDesignStudioContent() {
             </div>
 
             {/* Search, Notifications & User */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-end gap-3 w-full sm:w-auto">
               {/* Search Box */}
               <div className="relative hidden md:block">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1004,28 +1021,28 @@ function InteriorDesignStudioContent() {
           {/* ─── Project Title & Action Buttons Row (Interactive Project Switcher!) ─── */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             {/* Title, Switcher Dropdown & Status Badge */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative inline-block" ref={dropdownRef}>
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <div className="relative inline-block max-w-full" ref={dropdownRef}>
                 <button
                   type="button"
                   onClick={() => setShowProjectDropdown((prev) => !prev)}
-                  className="flex items-center gap-2.5 px-3.5 py-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 rounded-2xl text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all cursor-pointer group"
+                  className="flex items-center gap-2.5 px-3.5 py-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 rounded-2xl text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-800 shadow-xs transition-all cursor-pointer group max-w-full"
                   title="Bấm để chọn chuyển đổi sang dự án khác"
                 >
                   <Building className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <div className="text-left">
+                  <div className="text-left min-w-0">
                     <span className="block text-[10px] uppercase font-bold tracking-wider text-slate-400">
                       Dự án thiết kế
                     </span>
-                    <span className="text-lg sm:text-xl font-extrabold tracking-tight truncate max-w-[280px] sm:max-w-[420px] block leading-tight">
+                    <span className="text-lg sm:text-xl font-extrabold tracking-tight truncate max-w-[200px] sm:max-w-[420px] block leading-tight">
                       {data.project.name}
                     </span>
                   </div>
-                  <ChevronDown className={`w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-transform duration-200 ${showProjectDropdown ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-4 h-4 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-transform duration-200 shrink-0 ${showProjectDropdown ? 'rotate-180' : ''}`} />
                 </button>
 
                 {showProjectDropdown && (
-                  <div className="interior-project-selector-menu absolute top-full left-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1">
+                  <div className="interior-project-selector-menu absolute top-full left-0 mt-2 w-[min(20rem,calc(100vw-2rem))] sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1">
                     <div className="p-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
                       <div className="relative">
                         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1714,7 +1731,12 @@ function InteriorDesignStudioContent() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      {material.thumbnailImage ? <img src={material.thumbnailImage} alt={material.name} className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 dark:border-slate-700 shrink-0" /> : <ImageIcon aria-label={material.imageAvailability === 'unavailable' ? 'Ảnh vật liệu chưa khả dụng' : 'Chưa có ảnh vật liệu'} className="w-10 h-10 text-slate-400 shrink-0" />}
+                      <ResilientImage
+                        src={material.thumbnailImage}
+                        alt={material.name}
+                        className="w-10 h-10 rounded-lg object-cover border border-slate-200/80 dark:border-slate-700 shrink-0"
+                        fallback={<ImageIcon aria-label={material.imageAvailability === 'unavailable' ? 'Ảnh vật liệu chưa khả dụng' : 'Chưa có ảnh vật liệu'} className="w-10 h-10 text-slate-400 shrink-0" />}
+                      />
                       <div>
                         <div className="text-xs font-bold text-slate-900 dark:text-white">
                           {material.name}
@@ -1938,7 +1960,12 @@ function InteriorDesignStudioContent() {
                   className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3">
-                    {mat.thumbnailImage ? <img src={mat.thumbnailImage} alt={mat.name} className="w-12 h-12 rounded-lg object-cover border" /> : <ImageIcon aria-label={mat.imageAvailability === 'unavailable' ? 'Ảnh vật liệu chưa khả dụng' : 'Chưa có ảnh vật liệu'} className="w-12 h-12 text-slate-400 shrink-0" />}
+                    <ResilientImage
+                      src={mat.thumbnailImage}
+                      alt={mat.name}
+                      className="w-12 h-12 rounded-lg object-cover border shrink-0"
+                      fallback={<ImageIcon aria-label={mat.imageAvailability === 'unavailable' ? 'Ảnh vật liệu chưa khả dụng' : 'Chưa có ảnh vật liệu'} className="w-12 h-12 text-slate-400 shrink-0" />}
+                    />
                     <div>
                       <div className="text-xs font-bold text-slate-900 dark:text-white">{mat.name}</div>
                       <div className="text-[11px] font-mono text-slate-400">{mat.code} · Thương hiệu: {mat.brand}</div>

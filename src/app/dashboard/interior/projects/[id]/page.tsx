@@ -151,7 +151,7 @@ export default function ProjectDetailPage({
   }
 
   return (
-    <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* ── Top Breadcrumb & Navigation ── */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
@@ -177,8 +177,8 @@ export default function ProjectDetailPage({
       {/* ── Project Header Card ── */}
       <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                 {project.code}
               </span>
@@ -276,10 +276,10 @@ export default function ProjectDetailPage({
       </div>
 
       {/* ── Navigation Tabs ── */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-6">
+      <div className="flex overflow-x-auto [scrollbar-width:none] border-b border-slate-200 dark:border-slate-800 gap-4 sm:gap-6 -mx-1 px-1">
         <button
           onClick={() => setActiveTab('overview')}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'overview'
               ? 'border-amber-600 text-amber-600 dark:text-amber-400'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -289,7 +289,7 @@ export default function ProjectDetailPage({
         </button>
         <button
           onClick={() => setActiveTab('materials')}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'materials'
               ? 'border-amber-600 text-amber-600 dark:text-amber-400'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -299,7 +299,7 @@ export default function ProjectDetailPage({
         </button>
         <button
           onClick={() => setActiveTab('timeline')}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'timeline'
               ? 'border-amber-600 text-amber-600 dark:text-amber-400'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -309,7 +309,7 @@ export default function ProjectDetailPage({
         </button>
         <button
           onClick={() => setActiveTab('handover')}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all whitespace-nowrap shrink-0 ${
             activeTab === 'handover'
               ? 'border-amber-600 text-amber-600 dark:text-amber-400'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
@@ -319,13 +319,13 @@ export default function ProjectDetailPage({
         </button>
         <button
           onClick={() => setActiveTab('audit')}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-1.5 ${
+          className={`pb-3 text-sm font-semibold border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             activeTab === 'audit'
               ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
               : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
-          <History className="w-4 h-4" />
+          <History className="w-4 h-4 shrink-0" />
           <span>Dấu Vết Lịch Sử &amp; Hiệu Suất</span>
         </button>
       </div>

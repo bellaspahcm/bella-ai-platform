@@ -1,8 +1,8 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ResilientImage } from '@/components/interior/ResilientImage';
 import {
   FolderKanban,
   Plus,
@@ -475,15 +475,15 @@ export default function ProjectsPage() {
         </div>
 
         {/* User bar & Actions */}
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto">
           <InteriorUserBar />
 
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-semibold text-xs sm:text-sm shadow-sm transition-all cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-semibold text-xs sm:text-sm whitespace-nowrap shrink-0 w-full sm:w-auto shadow-sm transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 shrink-0" />
             Tạo dự án mới
           </button>
         </div>
@@ -825,9 +825,18 @@ export default function ProjectsPage() {
                   className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-3 flex flex-col justify-between"
                 >
                   <div className="space-y-3">
-                    <div className="relative h-40 w-full rounded-xl overflow-hidden bg-slate-100">
-                      {project.imageUrl ? <img src={project.imageUrl} alt={project.name} className="w-full h-full object-cover" /> :
-                        <div className="flex h-full items-center justify-center text-sm text-slate-500">Chưa có ảnh dự án</div>}
+                    <div className="relative h-40 w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800">
+                      <ResilientImage
+                        src={project.imageUrl}
+                        alt={project.name}
+                        className="w-full h-full object-cover"
+                        fallback={
+                          <div className="flex h-full flex-col items-center justify-center gap-1.5 text-slate-400 dark:text-slate-500">
+                            <FolderKanban className="w-7 h-7 opacity-60" />
+                            <span className="text-xs font-medium">Chưa có ảnh dự án</span>
+                          </div>
+                        }
+                      />
                       <div className="absolute top-2.5 right-2.5">
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs ${project.stageBadgeClass}`}>
                           {project.stageLabel}

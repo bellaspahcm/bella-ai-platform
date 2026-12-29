@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -900,19 +899,14 @@ export default function InteriorProjectFinancePage() {
       </div>
 
       {/* ─── 07. FOOTER BANNER: Bella Interior Luxury Living ─── */}
-      <div className="interior-banner-frame relative rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 dark:border-slate-800 min-h-[200px] sm:min-h-[240px] flex flex-col justify-end p-6 sm:p-8 group">
-        <img
-          src={'https://pub-a9633dba6b104c5e951ebd3609e71520.r2.dev/interior/finance/financial-report-cover.jpg'}
-          alt="Bella Interior Living Room"
-          className="interior-banner-image absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-        />
-        <div className="interior-banner-overlay absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/40 to-transparent" />
-
+      <div className="interior-banner-frame relative rounded-3xl overflow-hidden shadow-sm border border-emerald-900/30 bg-gradient-to-br from-[#0F241E] via-[#143329] to-[#0B1B17] min-h-[168px] sm:min-h-[196px] flex flex-col justify-end p-6 sm:p-8">
+        <div className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-emerald-400/12 blur-2xl" />
+        <div className="pointer-events-none absolute left-1/3 bottom-0 w-44 h-44 rounded-full bg-amber-400/8 blur-2xl" />
         <div className="relative z-10 space-y-1">
-          <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <h3 className="text-xl sm:text-3xl font-black text-white tracking-tight">
             {footerBanner.title}
           </h3>
-          <p className="text-xs sm:text-sm font-medium text-slate-200">
+          <p className="text-xs sm:text-sm font-medium text-emerald-100/85">
             {footerBanner.subtitle}
           </p>
         </div>

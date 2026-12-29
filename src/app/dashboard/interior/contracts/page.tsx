@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
+import { ResilientImage } from '@/components/interior/ResilientImage';
 import { toast } from 'sonner';
 import CommercialWorkflowModal from './commercial-workflow-modal';
 import CreateAddendumModal from './create-addendum-modal';
@@ -1545,22 +1545,14 @@ export default function InteriorContractsPage() {
           </h3>
 
           <div className="mt-4 flex items-center gap-4">
-            {projectSummary.imageUrl ? (
-              <div className="relative w-24 h-16 rounded-lg overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
-                <Image
-                  src={projectSummary.imageUrl}
-                  alt={projectSummary.imageAlt}
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                  unoptimized
-                />
-              </div>
-            ) : (
-              <div className="w-24 h-16 rounded-lg shrink-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
-                <Building className="w-6 h-6" />
-              </div>
-            )}
+            <div className="relative w-24 h-16 rounded-lg overflow-hidden shrink-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400">
+              <ResilientImage
+                src={projectSummary.imageUrl}
+                alt={projectSummary.imageAlt}
+                className="w-full h-full object-cover"
+                fallback={<Building className="w-6 h-6" />}
+              />
+            </div>
             <div className="flex-1 min-w-0">
               <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Tiến độ dự án

@@ -669,7 +669,7 @@ export default function InteriorBOQPage() {
       {/* ─── Top Header: Breadcrumbs &amp; Search / User Bar ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         {/* Breadcrumb + Interactive Project Switcher Dropdown */}
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 min-w-0">
           <Link
             href="/dashboard/interior"
             className="hover:text-slate-900 dark:hover:text-white transition-colors flex items-center gap-1"
@@ -686,22 +686,22 @@ export default function InteriorBOQPage() {
           <span className="text-slate-300 dark:text-slate-700">&rsaquo;</span>
 
           {/* Project Switcher Dropdown Component */}
-          <div className="relative inline-block" ref={dropdownRef}>
+          <div className="relative inline-block max-w-full" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setShowProjectDropdown((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-all cursor-pointer group"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/80 text-slate-900 dark:text-white border border-slate-200/90 dark:border-slate-800 shadow-2xs transition-all cursor-pointer group max-w-full"
               title="Nhấn để đổi sang dự án khác"
             >
               <Building className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span className="font-bold text-slate-900 dark:text-white truncate max-w-[200px] sm:max-w-[320px]">
+              <span className="font-bold text-slate-900 dark:text-white truncate max-w-[150px] sm:max-w-[320px]">
                 {currentProject.name || 'Chọn dự án'}
               </span>
-              <span className="text-[11px] font-mono text-slate-400 font-normal">
+              <span className="text-[11px] font-mono text-slate-400 font-normal hidden sm:inline">
                 ({currentProject.code || '—'})
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-transform duration-200 ${
+                className={`w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-200 transition-transform duration-200 shrink-0 ${
                   showProjectDropdown ? 'rotate-180' : ''
                 }`}
               />
@@ -709,7 +709,7 @@ export default function InteriorBOQPage() {
 
             {/* Dropdown Menu */}
             {showProjectDropdown && (
-              <div className="interior-project-selector-menu absolute top-full left-0 mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1">
+              <div className="interior-project-selector-menu absolute top-full left-0 mt-2 w-[min(20rem,calc(100vw-2rem))] sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1">
                 <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -759,7 +759,7 @@ export default function InteriorBOQPage() {
         </div>
 
         {/* Search, Notifications &amp; User */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-end gap-3 w-full sm:w-auto">
           {/* Search Box */}
           <div className="relative hidden md:block">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
