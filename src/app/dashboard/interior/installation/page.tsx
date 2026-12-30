@@ -659,35 +659,53 @@ export default function InteriorInstallationPage() {
       )}
 
       {/* ═══ 1. HEADER ROW ═══════════════════════════════════════════════════ */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
-        {/* Left: Back button & Title & Interactive Project selector */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/dashboard/interior"
-            className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors shadow-xs"
-          >
-            <IconArrowLeft className="w-4 h-4 text-slate-600" />
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <h1 className="text-base md:text-lg font-bold text-slate-900 tracking-tight">
-              Hiện Trường Lắp Đặt &amp; Nhật Ký Thi Công
-            </h1>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-600 border border-blue-200 whitespace-nowrap">
-              {currentProject?.status ? currentProject.status.toUpperCase() : projectHeader.badgeLabel}
-            </span>
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3.5">
+        {/* Top Row: Back + Title + Status + Refresh */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Link
+              href="/dashboard/interior"
+              aria-label="Quay lại Tổng quan"
+              className="flex items-center justify-center w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors shrink-0 mt-0.5"
+            >
+              <IconArrowLeft className="w-4 h-4 text-slate-600" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-snug">
+                  Hiện Trường Lắp Đặt &amp; Nhật Ký Thi Công
+                </h1>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/80 whitespace-nowrap">
+                  {currentProject?.status ? currentProject.status.toUpperCase() : projectHeader.badgeLabel}
+                </span>
+              </div>
+            </div>
           </div>
 
+          <button
+            type="button"
+            onClick={() => {
+              void fetchAnalyticsOverview(selectedProjectId || undefined, timelineRange);
+              if (selectedProjectId) {
+                void fetchSiteDiaries(selectedProjectId);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <IconRefresh className="w-3.5 h-3.5 text-slate-500" />
+            <span className="hidden sm:inline">Làm mới</span>
+          </button>
+        </div>
+
+        {/* Bottom Row: Project Selector + Clean 2x2 Action Hierarchy */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-100">
           {/* Interactive Project Selector */}
-          <div className="relative flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100 transition-colors max-w-full min-w-0">
-            <span className="text-slate-500 mr-1.5 font-medium shrink-0">Dự án:</span>
-            <div className="w-3.5 h-3.5 rounded-full bg-amber-500/20 text-amber-600 flex items-center justify-center text-[9px] font-bold mr-1.5 shrink-0">
-              🏛
-            </div>
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs text-slate-700 w-full lg:w-auto lg:min-w-[260px] min-w-0">
+            <span className="text-slate-500 font-semibold shrink-0">Dự án:</span>
             <select
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-4 max-w-[200px] sm:max-w-[300px] truncate"
+              className="w-full min-w-0 bg-transparent font-semibold text-slate-900 focus:outline-none cursor-pointer truncate"
               aria-label="Chọn dự án thi công"
             >
               {projects.length > 0 ? (
@@ -701,51 +719,40 @@ export default function InteriorInstallationPage() {
               )}
             </select>
           </div>
-        </div>
 
-        {/* Right: Actions */}
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-          <button
-            onClick={() => {
-              void fetchAnalyticsOverview(selectedProjectId || undefined, timelineRange);
-              if (selectedProjectId) {
-                void fetchSiteDiaries(selectedProjectId);
-              }
-            }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 shadow-2xs transition-colors whitespace-nowrap"
-          >
-            <IconRefresh className="w-3.5 h-3.5 text-slate-500" />
-            Làm mới
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowCreatePlanModal(true)}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
-          >
-            <IconPlus className="w-3.5 h-3.5" />
-            Lập Kế Hoạch Lắp Đặt
-          </button>
-          <button
-            onClick={() => setShowNewDiaryModal(true)}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#f59e0b] hover:bg-[#d97706] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
-          >
-            <IconPlus className="w-3.5 h-3.5" />
-            Ghi Nhật Ký Hôm Nay
-          </button>
-          <Link
-            href="/dashboard/interior/site-diary"
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
-          >
-            PWA Giám sát
-            <IconArrowRight className="w-3.5 h-3.5" />
-          </Link>
-          <Link
-            href={selectedProjectId ? `/dashboard/interior/qc-handover?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/qc-handover'}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 bg-[#10b981] hover:bg-[#059669] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
-          >
-            Nghiệm Thu QC &amp; Punch List
-            <IconArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          {/* Primary & Secondary Actions */}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
+            <button
+              type="button"
+              onClick={() => setShowCreatePlanModal(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <IconPlus className="w-3.5 h-3.5 shrink-0" />
+              <span>Lập kế hoạch</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNewDiaryModal(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <IconPlus className="w-3.5 h-3.5 shrink-0" />
+              <span>Ghi nhật ký</span>
+            </button>
+            <Link
+              href="/dashboard/interior/site-diary"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <span>PWA Giám sát</span>
+              <IconArrowRight className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            </Link>
+            <Link
+              href={selectedProjectId ? `/dashboard/interior/qc-handover?projectId=${encodeURIComponent(selectedProjectId)}` : '/dashboard/interior/qc-handover'}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <span>QC &amp; Punch List</span>
+              <IconArrowRight className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+            </Link>
+          </div>
         </div>
       </div>
 

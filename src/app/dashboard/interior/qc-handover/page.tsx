@@ -595,78 +595,83 @@ export default function InteriorQCHandoverPage() {
       )}
 
       {/* ═══ 1. HEADER ROW ═══════════════════════════════════════════════════ */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-100 shadow-sm">
-        {/* Left: Back button & Interactive Project selector */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/dashboard/interior"
-            className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors shadow-2xs"
-          >
-            <IconArrowLeft className="w-4 h-4 text-slate-600" />
-          </Link>
-
-          {/* Interactive Project Selector */}
-          <div className="relative flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100 transition-colors max-w-full min-w-0">
-            <span className="text-slate-500 mr-1.5 font-medium shrink-0">Dự án:</span>
-            <div className="w-4 h-4 rounded-full bg-amber-500/20 text-amber-700 flex items-center justify-center text-[10px] font-bold mr-1.5 shrink-0">
-              🏛
-            </div>
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer pr-4 max-w-[200px] sm:max-w-[300px] truncate"
-              aria-label="Chọn dự án kiểm tra chất lượng"
+      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3.5">
+        {/* Top Row: Back + Project Selector + Refresh */}
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <Link
+              href="/dashboard/interior"
+              aria-label="Quay lại Tổng quan"
+              className="flex items-center justify-center w-8 h-8 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors shrink-0"
             >
-              {projects.length > 0 ? (
-                projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.code})
-                  </option>
-                ))
-              ) : (
-                <option value={projectHeader.id}>{projectHeader.selectorLabel}</option>
-              )}
-            </select>
-          </div>
-        </div>
+              <IconArrowLeft className="w-4 h-4 text-slate-600" />
+            </Link>
 
-        {/* Right: Actions */}
-        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            {/* Interactive Project Selector */}
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs text-slate-700 flex-1 sm:flex-initial sm:min-w-[260px] min-w-0">
+              <span className="text-slate-500 font-semibold shrink-0 hidden sm:inline">Dự án:</span>
+              <select
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                className="w-full min-w-0 bg-transparent font-semibold text-slate-900 focus:outline-none cursor-pointer truncate"
+                aria-label="Chọn dự án kiểm tra chất lượng"
+              >
+                {projects.length > 0 ? (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.code})
+                    </option>
+                  ))
+                ) : (
+                  <option value={projectHeader.id}>{projectHeader.selectorLabel}</option>
+                )}
+              </select>
+            </div>
+          </div>
+
           <button
+            type="button"
             onClick={() => {
               void fetchAnalytics(selectedProjectId || undefined);
               if (selectedProjectId) void fetchPunchList(selectedProjectId);
             }}
-            className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-50 shadow-2xs transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <IconRefresh className="w-3.5 h-3.5 text-slate-500" />
-            Làm mới
+            <span className="hidden sm:inline">Làm mới</span>
           </button>
+        </div>
+
+        {/* Bottom Row: Structured Action Buttons */}
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
           <button
+            type="button"
             onClick={() => setShowNewPunchModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#f59e0b] hover:bg-[#d97706] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#f59e0b] hover:bg-[#d97706] text-white rounded-xl text-xs font-semibold shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
           >
-            <IconFileText className="w-3.5 h-3.5" />
-            Lập Biên Bản Punch List
+            <IconFileText className="w-3.5 h-3.5 shrink-0" />
+            <span>Lập Punch List</span>
           </button>
           <button
+            type="button"
             onClick={handleInitiateHandover}
             disabled={handoverRequesting}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-colors text-white whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold shadow-2xs transition-colors text-white whitespace-nowrap cursor-pointer ${
               isHandoverBlocked
-                ? 'bg-slate-700 hover:bg-slate-800'
+                ? 'bg-slate-800 hover:bg-slate-900'
                 : 'bg-[#10b981] hover:bg-[#059669]'
             }`}
           >
-            <IconCheckCircle className="w-3.5 h-3.5" />
-            {isHandoverBlocked ? 'Kiểm Tra Điều Kiện Bàn Giao' : 'Nghiệm Thu Bàn Giao'}
+            <IconCheckCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{isHandoverBlocked ? 'Điều Kiện Bàn Giao' : 'Nghiệm Thu Bàn Giao'}</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowInternalSessionsModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-2xs transition-colors whitespace-nowrap"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
           >
-            <IconShieldCheck className="w-3.5 h-3.5 text-slate-500" />
-            Đợt Nghiệm Thu Nội Bộ (O4)
+            <IconShieldCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span>Đợt Nghiệm Thu Nội Bộ (O4)</span>
           </button>
         </div>
       </div>
