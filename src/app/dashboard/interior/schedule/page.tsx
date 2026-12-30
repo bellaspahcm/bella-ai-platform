@@ -683,91 +683,93 @@ export default function SchedulePage() {
         {/* Weekly Matrix Control Area (Col 9) */}
         <div className="lg:col-span-9 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-2xs flex flex-col justify-between">
           {/* Schedule Navigation Bar */}
-          <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            {/* View Switchers */}
-            <div className="flex items-center gap-1">
+          <div className="p-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shrink-0">
+            {/* View Switchers: single-row horizontal segmented bar */}
+            <div className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto [scrollbar-width:none] w-full lg:w-auto max-w-full">
               <button
                 type="button"
                 onClick={() => setActiveTab('week')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   activeTab === 'week'
-                    ? 'bg-blue-900 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#1B365D] text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-white/70 dark:hover:bg-slate-700/60'
                 }`}
               >
-                <CalendarIcon className="w-3.5 h-3.5" />
-                Lịch tuần
+                <CalendarIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Lịch tuần</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('month')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   activeTab === 'month'
-                    ? 'bg-blue-900 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#1B365D] text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-white/70 dark:hover:bg-slate-700/60'
                 }`}
               >
-                <CalendarDays className="w-3.5 h-3.5" />
-                Lịch tháng
+                <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+                <span>Lịch tháng</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('timeline')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   activeTab === 'timeline'
-                    ? 'bg-blue-900 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#1B365D] text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-white/70 dark:hover:bg-slate-700/60'
                 }`}
               >
-                <GanttChartSquare className="w-3.5 h-3.5" />
-                Timeline
+                <GanttChartSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>Timeline</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('resource')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   activeTab === 'resource'
-                    ? 'bg-blue-900 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#1B365D] text-white shadow-2xs dark:bg-blue-600'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 hover:bg-white/70 dark:hover:bg-slate-700/60'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" />
-                Nguồn lực
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Nguồn lực</span>
               </button>
             </div>
 
             {/* Date Navigator */}
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="flex items-center justify-between lg:justify-end gap-2 w-full lg:w-auto">
+              <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 flex-1 sm:flex-initial">
                 <button
                   type="button"
                   onClick={() => setWeekOffset((prev) => prev - 1)}
-                  className="p-1 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  className="p-0.5 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
                   aria-label="Tuần trước"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <ChevronLeft className="w-4 h-4" />
                 </button>
-                <CalendarIcon className="w-3.5 h-3.5 text-slate-400" />
-                <span>{computeWeekRangeLabel(weekOffset)}</span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <CalendarIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>{computeWeekRangeLabel(weekOffset)}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => setWeekOffset((prev) => prev + 1)}
-                  className="p-1 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  className="p-0.5 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer shrink-0"
                   aria-label="Tuần sau"
                 >
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={handleGoToToday}
-                className="px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Hôm nay
               </button>
               {isLoading && (
-                <span className="inline-flex items-center gap-1 text-xs text-slate-400 animate-pulse">
+                <span className="inline-flex items-center gap-1 text-xs text-slate-400 animate-pulse whitespace-nowrap shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-blue-400 inline-block" />
                   Đang tải...
                 </span>
