@@ -4,10 +4,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
-  INTERIOR_ROLES,
   INTERIOR_ROLE_CHANGE_EVENT,
   getInteriorRoleDisplayName,
-  normalizeInteriorRoleKey,
   getSimulatedInteriorRole,
   setSimulatedInteriorRole,
   type InteriorRoleKey,
@@ -741,10 +739,6 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
   // ─── Effective Permissions & Active Tab Guard ───────────────────────────────
   const effectiveCaps = resolveEffectiveCapabilities(selfAccess?.capabilities ?? null, simulatedRole);
   const displayRoleKey = simulatedRole ?? selfAccess?.primaryRoleKey ?? 'SITE_MANAGER';
-  const canAdminSimulate =
-    selfAccess?.primaryRoleKey === 'ADMIN'
-    || selfAccess?.primaryRoleKey === 'OWNER'
-    || selfAccess?.roles.some((r) => r.roleKey === 'ADMIN' || r.roleKey === 'OWNER');
 
   useEffect(() => {
     if (!selectedProjectId || isLoadingAccess) return;
@@ -1023,17 +1017,9 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
     }
   };
 
-  const handleSwitchSimulatedRole = (roleKey: string) => {
-    if (!roleKey) {
-      setSimulatedRoleState(null);
-      setSimulatedInteriorRole(null);
-      return;
-    }
-    const normalized = normalizeInteriorRoleKey(roleKey);
-    if (normalized) {
-      setSimulatedRoleState(normalized);
-      setSimulatedInteriorRole(normalized);
-    }
+  const handleExitSimulatedRole = () => {
+    setSimulatedRoleState(null);
+    setSimulatedInteriorRole(null);
   };
 
   const currentProject = projects.find((p) => p.id === selectedProjectId);
@@ -1121,6 +1107,15 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
               {getInteriorRoleDisplayName(displayRoleKey)}
               {simulatedRole ? ' (Xem thử UI)' : ''}
             </span>
+            {simulatedRole && (
+              <button
+                type="button"
+                onClick={handleExitSimulatedRole}
+                className="text-[11px] font-semibold text-amber-700 hover:text-amber-800 underline cursor-pointer"
+              >
+                Về quyền thật
+              </button>
+            )}
 
             {/* Secondary assigned roles */}
             {selfAccess && selfAccess.roles.length > 1 && (
@@ -1140,28 +1135,6 @@ export default function SiteDiaryPwaView({ standaloneMode = false }: SiteDiaryPw
                   ...selfAccess.directGrants.map((g) => `${g.permissionId} (${g.scopeType})`),
                 ].join(' • ')}
               </span>
-            </div>
-          )}
-
-          {/* Admin Role UI Simulator */}
-          {canAdminSimulate && (
-            <div className="w-full min-w-0 flex flex-col sm:flex-row sm:items-center gap-1.5 text-[11px]">
-              <label htmlFor="pwa-role-preview" className="text-slate-500 dark:text-slate-400 shrink-0">
-                Xem UI theo role:
-              </label>
-              <select
-                id="pwa-role-preview"
-                value={simulatedRole ?? ''}
-                onChange={(e) => handleSwitchSimulatedRole(e.target.value)}
-                className="w-full min-w-0 max-w-full sm:flex-1 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              >
-                <option value="">Theo quyền thật ({selfAccess?.primaryRoleKey || 'Active'})</option>
-                {INTERIOR_ROLES.map((r) => (
-                  <option key={r.roleKey} value={r.roleKey}>
-                    {r.badgeLabel} ({r.displayName})
-                  </option>
-                ))}
-              </select>
             </div>
           )}
         </div>
