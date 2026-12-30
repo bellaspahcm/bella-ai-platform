@@ -803,61 +803,63 @@ export default function InteriorDashboardPage() {
       </div>
 
       {/* ─── 04. DANH SÁCH DỰ ÁN (PROJECT LIST TABLE) ────────────────── */}
-      <div id="projects" className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
-              <Building2 className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Danh sách dự án
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Theo dõi tiến độ từ giai đoạn chốt phương án đến nghiệm thu bảo hành
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Stage filter pills */}
-            <div className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-              {[
-                { id: 'all', label: 'Tất cả' },
-                { id: 'design', label: 'Thiết kế' },
-                { id: 'production', label: 'Xưởng sản xuất' },
-                { id: 'installation', label: 'Lắp đặt' },
-                { id: 'handover', label: 'Bảo hành' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(tab.id);
-                    setProjectPage(1);
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    activeTab === tab.id
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+      <div id="projects" className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-4 sm:space-y-5">
+        <div className="space-y-3.5">
+          {/* Header Row: Title + "Xem tất cả" aligned cleanly */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="p-2 rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400 shrink-0 mt-0.5">
+                <Building2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                  Danh sách dự án
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                  Theo dõi tiến độ từ giai đoạn chốt phương án đến nghiệm thu bảo hành
+                </p>
+              </div>
             </div>
 
             <Link
               href="/dashboard/interior/projects"
-              className="text-xs font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 transition-colors px-2"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
-              Xem tất cả <ArrowRight className="w-3.5 h-3.5" />
+              <span>Xem tất cả</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
+          </div>
+
+          {/* Stage filter pills: single-row horizontal segmented bar */}
+          <div className="flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto [scrollbar-width:none] w-full sm:w-fit max-w-full">
+            {[
+              { id: 'all', label: 'Tất cả' },
+              { id: 'design', label: 'Thiết kế' },
+              { id: 'production', label: 'Xưởng sản xuất' },
+              { id: 'installation', label: 'Lắp đặt' },
+              { id: 'handover', label: 'Bảo hành' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setProjectPage(1);
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  activeTab === tab.id
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Data Table */}
-        <div className="overflow-x-auto -mx-6 px-6">
+        <div className="overflow-x-auto -mx-4 px-4 sm:-mx-6 sm:px-6">
           <table className="w-full text-left text-xs sm:text-sm min-w-[1100px]">
             <thead className="bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-y border-slate-100 dark:border-slate-800 whitespace-nowrap">
               <tr>
