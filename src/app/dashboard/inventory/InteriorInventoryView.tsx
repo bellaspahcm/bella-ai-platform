@@ -728,53 +728,59 @@ export function InteriorInventoryView() {
         </div>
 
         {/* Period Date Filter */}
-        <div className="customer-detail-card flex flex-wrap items-end gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-sm dark:border-[#3E3A35]/60 dark:bg-[#1C1B19]">
-          <div className="flex items-center gap-1.5 pb-1">
+        <div className="customer-detail-card w-full lg:w-auto flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-sm dark:border-[#3E3A35]/60 dark:bg-[#1C1B19] lg:flex-row lg:items-end">
+          <div className="flex items-center justify-between gap-2 lg:contents">
+            <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#11100F]">
+              <button
+                type="button"
+                onClick={() => applyQuickRange('this_month')}
+                className="rounded-lg bg-white px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-700 shadow-2xs transition-colors hover:text-primary dark:bg-[#1C1B19] dark:text-[#EFE9E1] whitespace-nowrap cursor-pointer"
+              >
+                Tháng này
+              </button>
+              <button
+                type="button"
+                onClick={() => applyQuickRange('last_month')}
+                className="rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-600 transition-colors hover:bg-white/70 hover:text-primary dark:text-[#CDBCAB] dark:hover:bg-[#1C1B19]/70 whitespace-nowrap cursor-pointer"
+              >
+                Tháng trước
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => applyQuickRange('this_month')}
-              className="rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-600 transition-colors hover:bg-primary/10 hover:text-primary dark:bg-[#11100F] dark:text-[#CDBCAB]"
+              onClick={handleExportMovementCsv}
+              className="lg:order-last inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 text-[10px] font-black uppercase tracking-widest text-primary-foreground shadow-sm transition-all hover:bg-primary-hover active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Tháng này
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickRange('last_month')}
-              className="rounded-xl bg-slate-100 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-slate-600 transition-colors hover:bg-primary/10 hover:text-primary dark:bg-[#11100F] dark:text-[#CDBCAB]"
-            >
-              Tháng trước
+              <Download className="h-3.5 w-3.5" /> Xuất XNT
             </button>
           </div>
 
-          <label className="grid gap-1">
-            <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-slate-400">
-              <Calendar className="h-3 w-3" /> Từ ngày
-            </span>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 outline-none dark:border-[#3E3A35] dark:bg-[#11100F] dark:text-[#EFE9E1]"
-            />
-          </label>
+          <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-end">
+            <label className="grid gap-1 min-w-0">
+              <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                <Calendar className="h-3 w-3 shrink-0" /> Từ ngày
+              </span>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="h-9 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 sm:px-3 text-xs font-bold text-slate-800 outline-none dark:border-[#3E3A35] dark:bg-[#11100F] dark:text-[#EFE9E1]"
+              />
+            </label>
 
-          <label className="grid gap-1">
-            <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">Đến ngày</span>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 outline-none dark:border-[#3E3A35] dark:bg-[#11100F] dark:text-[#EFE9E1]"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={handleExportMovementCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-[10px] font-black uppercase tracking-widest text-primary-foreground shadow-sm transition-all hover:bg-primary-hover active:scale-95"
-          >
-            <Download className="h-3.5 w-3.5" /> Xuất XNT
-          </button>
+            <label className="grid gap-1 min-w-0">
+              <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                <Calendar className="h-3 w-3 shrink-0" /> Đến ngày
+              </span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="h-9 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 sm:px-3 text-xs font-bold text-slate-800 outline-none dark:border-[#3E3A35] dark:bg-[#11100F] dark:text-[#EFE9E1]"
+              />
+            </label>
+          </div>
         </div>
       </div>
 
@@ -854,7 +860,7 @@ export function InteriorInventoryView() {
       </div>
 
       {/* ── INTERIOR WAREHOUSE TABS ── */}
-      <div className="flex gap-4 overflow-x-auto border-b border-slate-200 pb-px dark:border-[#3E3A35]/60 sm:gap-6">
+      <div className="flex gap-4 overflow-x-auto [scrollbar-width:none] border-b border-slate-200 pb-px dark:border-[#3E3A35]/60 sm:gap-6">
         <button
           type="button"
           onClick={() => setActiveTab('stock')}
@@ -900,13 +906,13 @@ export function InteriorInventoryView() {
         <div className="space-y-6 xl:col-span-2">
           {interiorTab === 'stock' ? (
             <div className="space-y-6">
-              {/* Category Chips Filter */}
-              <div className="flex flex-wrap items-center gap-2">
+              {/* Category Chips Filter: single-row horizontal scrollable strip */}
+              <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] pb-1 -mx-1 px-1 max-w-full">
                 <button
                   type="button"
                   onClick={() => setCategoryFilter('all')}
                   className={cn(
-                    'rounded-full px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider transition-all',
+                    'rounded-full px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider transition-all whitespace-nowrap shrink-0 cursor-pointer',
                     categoryFilter === 'all'
                       ? 'bg-primary text-primary-foreground shadow-sm'
                       : 'border border-slate-200 bg-white text-slate-500 hover:border-primary/40 dark:border-[#3E3A35] dark:bg-[#1C1B19] dark:text-[#CDBCAB]'
@@ -920,7 +926,7 @@ export function InteriorInventoryView() {
                     type="button"
                     onClick={() => setCategoryFilter(category)}
                     className={cn(
-                      'rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-all',
+                      'rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer',
                       categoryFilter === category
                         ? 'bg-primary text-primary-foreground shadow-sm'
                         : 'border border-slate-200 bg-white text-slate-600 hover:border-primary/40 dark:border-[#3E3A35] dark:bg-[#1C1B19] dark:text-[#CDBCAB]'
