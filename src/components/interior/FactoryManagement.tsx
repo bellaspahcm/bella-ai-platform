@@ -178,38 +178,52 @@ function FactoryManagementContent() {
           factories.map((factory) => (
             <div
               key={factory.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-white px-4 py-3 transition-colors hover:border-slate-300/80"
+              className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:px-4 sm:py-3.5 transition-colors hover:border-slate-300/80 space-y-3 md:space-y-0 md:flex md:items-center md:justify-between md:gap-4"
             >
-              <div className="flex items-center gap-3 min-w-[200px]">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#2D7A4F]">
-                  <IconFactory className="h-5 w-5" />
+              {/* Header: Icon + Factory Name/Code + Mobile Status Pill */}
+              <div className="flex items-start justify-between gap-3 md:min-w-[210px]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#2D7A4F] border border-emerald-100">
+                    <IconFactory className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{factory.name}</p>
+                    <p className="truncate text-[11px] font-mono uppercase tracking-wide text-slate-500">{factory.code}</p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">{factory.name}</p>
-                  <p className="truncate text-xs font-mono uppercase tracking-wide text-slate-500">{factory.code}</p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[220px] md:justify-center">
                 <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
-                    factory.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                  className={`md:hidden inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                    factory.active
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                      : 'bg-slate-100 text-slate-600 border border-slate-200/70'
                   }`}
                 >
                   {factory.active ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                 </span>
-                <span className="hidden md:inline-block h-4 w-px bg-slate-200" aria-hidden="true" />
-                <p className="text-sm text-slate-500 truncate">
-                  {[factory.address, factory.contact, factory.phone].filter(Boolean).join(' · ') || 'Chưa có thông tin liên hệ'}
-                </p>
               </div>
 
-              {canManage && (
-                <div className="flex items-center gap-3">
-                  <span className="hidden md:inline-block h-4 w-px bg-slate-200" aria-hidden="true" />
+              {/* Desktop Status + Contact Info */}
+              <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-slate-100 md:pt-0 md:border-t-0 md:flex-1 md:min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <span
+                    className={`hidden md:inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 ${
+                      factory.active
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200/70'
+                    }`}
+                  >
+                    {factory.active ? 'Đang hoạt động' : 'Ngừng hoạt động'}
+                  </span>
+                  <span className="hidden md:inline-block h-4 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+                  <p className="text-xs sm:text-sm text-slate-500 truncate">
+                    {[factory.address, factory.contact, factory.phone].filter(Boolean).join(' · ') || 'Chưa có thông tin liên hệ'}
+                  </p>
+                </div>
+
+                {canManage && (
                   <button
                     type="button"
-                    className="text-sm font-medium text-[#2D7A4F] hover:text-[#1F5938] hover:underline cursor-pointer"
+                    className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     onClick={() => {
                       setEditingId(factory.id);
                       setForm({
@@ -224,8 +238,8 @@ function FactoryManagementContent() {
                   >
                     Chỉnh sửa
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           ))
         )}
