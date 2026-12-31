@@ -280,6 +280,17 @@ export function InteriorInventoryView() {
   const initialRange = useMemo(() => getDefaultMonthRange(), []);
   const [dateFrom, setDateFrom] = useState<string>(initialRange.dateFrom);
   const [dateTo, setDateTo] = useState<string>(initialRange.dateTo);
+  const activeQuickRange = useMemo<'this_month' | 'last_month' | null>(() => {
+    const thisMonth = getDefaultMonthRange();
+    if (dateFrom === thisMonth.dateFrom && dateTo === thisMonth.dateTo) return 'this_month';
+    const now = new Date();
+    const prevEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+    const prevStart = new Date(prevEnd.getFullYear(), prevEnd.getMonth(), 1);
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (dateFrom === fmt(prevStart) && dateTo === fmt(prevEnd)) return 'last_month';
+    return null;
+  }, [dateFrom, dateTo]);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedSkuCard, setSelectedSkuCard] = useState<string>('all');
   const [logKindFilter, setLogKindFilter] = useState<LogKindFilter>('all');
@@ -733,15 +744,27 @@ export function InteriorInventoryView() {
             <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#11100F]">
               <button
                 type="button"
+                aria-pressed={activeQuickRange === 'this_month'}
                 onClick={() => applyQuickRange('this_month')}
-                className="rounded-lg bg-white px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-700 shadow-2xs transition-colors hover:text-primary dark:bg-[#1C1B19] dark:text-[#EFE9E1] whitespace-nowrap cursor-pointer"
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer',
+                  activeQuickRange === 'this_month'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-[#1C1B19] dark:text-[#EFE9E1]'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-primary dark:text-[#CDBCAB] dark:hover:bg-[#1C1B19]/70'
+                )}
               >
                 Tháng này
               </button>
               <button
                 type="button"
+                aria-pressed={activeQuickRange === 'last_month'}
                 onClick={() => applyQuickRange('last_month')}
-                className="rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-600 transition-colors hover:bg-white/70 hover:text-primary dark:text-[#CDBCAB] dark:hover:bg-[#1C1B19]/70 whitespace-nowrap cursor-pointer"
+                className={cn(
+                  'rounded-lg px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer',
+                  activeQuickRange === 'last_month'
+                    ? 'bg-white text-slate-900 shadow-2xs dark:bg-[#1C1B19] dark:text-[#EFE9E1]'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-primary dark:text-[#CDBCAB] dark:hover:bg-[#1C1B19]/70'
+                )}
               >
                 Tháng trước
               </button>

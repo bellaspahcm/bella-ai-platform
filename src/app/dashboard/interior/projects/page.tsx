@@ -20,7 +20,6 @@ import {
   BarChart3,
   CircleDollarSign,
   Bell,
-  ChevronDown,
   CheckCircle2,
   Info,
   Clock,
@@ -1066,13 +1065,9 @@ export default function ProjectsPage() {
                 Tình hình tài chính dự án
               </h2>
             </div>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            >
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
               {data.financialSummary.period}
-              <ChevronDown className="w-3 h-3" />
-            </button>
+            </span>
           </div>
 
           {/* 2x2 Financial Summary Grid (prevents overlap inside 1/3-width card) */}

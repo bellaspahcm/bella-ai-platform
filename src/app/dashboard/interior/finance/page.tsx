@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import InteriorUserBar from '@/components/interior/InteriorUserBar';
 import {
   Calendar,
   RefreshCw,
   Bell,
+  Check,
   ChevronDown,
   TrendingUp,
   Layers,
@@ -43,9 +44,40 @@ export default function InteriorProjectFinancePage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('Không thể tải dữ liệu tài chính. Vui lòng thử lại.');
-  const [selectedQuarter] = useState(() => { const now = new Date(); return `Quý ${Math.floor(now.getUTCMonth() / 3) + 1}/${now.getUTCFullYear()}`; });
+  const [selectedQuarter, setSelectedQuarter] = useState(() => { const now = new Date(); return `Quý ${Math.floor(now.getUTCMonth() / 3) + 1}/${now.getUTCFullYear()}`; });
   const [selectedPeriod, setSelectedPeriod] = useState<'3_months' | '6_months' | '1_year'>('3_months');
-  const [selectedCashFlowRange] = useState('6 tháng');
+  const [isQuarterDropdownOpen, setIsQuarterDropdownOpen] = useState(false);
+  const [isCashFlowDropdownOpen, setIsCashFlowDropdownOpen] = useState(false);
+  const quarterDropdownRef = useRef<HTMLDivElement>(null);
+  const cashFlowDropdownRef = useRef<HTMLDivElement>(null);
+
+  const quarterOptions = React.useMemo(() => {
+    const now = new Date();
+    const curQ = Math.floor(now.getUTCMonth() / 3) + 1;
+    const curY = now.getUTCFullYear();
+    return Array.from({ length: 4 }, (_, idx) => {
+      const total = curY * 4 + (curQ - 1) - idx;
+      const y = Math.floor(total / 4);
+      const q = (total % 4) + 1;
+      return `Quý ${q}/${y}`;
+    });
+  }, []);
+
+  const cashFlowRangeLabel = selectedPeriod === '3_months' ? '3 tháng' : selectedPeriod === '6_months' ? '6 tháng' : '12 tháng';
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (quarterDropdownRef.current && !quarterDropdownRef.current.contains(target)) {
+        setIsQuarterDropdownOpen(false);
+      }
+      if (cashFlowDropdownRef.current && !cashFlowDropdownRef.current.contains(target)) {
+        setIsCashFlowDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Modals for Phases 2, 3, 4
   const [selectedProjectForDrilldown, setSelectedProjectForDrilldown] = useState<ProjectPLItem | null>(null);
@@ -169,15 +201,39 @@ export default function InteriorProjectFinancePage() {
           </Link>
 
           {/* Quarter Dropdown */}
-          <div className="relative">
+          <div className="relative" ref={quarterDropdownRef}>
             <button
               type="button"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              aria-expanded={isQuarterDropdownOpen}
+              onClick={() => setIsQuarterDropdownOpen((prev) => !prev)}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-200 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <Calendar className="w-3.5 h-3.5 text-slate-500" />
               <span>{selectedQuarter}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isQuarterDropdownOpen ? 'rotate-180' : ''}`} />
             </button>
+            {isQuarterDropdownOpen && (
+              <div className="absolute right-0 mt-1.5 w-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30">
+                {quarterOptions.map((quarter) => (
+                  <button
+                    key={quarter}
+                    type="button"
+                    onClick={() => {
+                      setSelectedQuarter(quarter);
+                      setIsQuarterDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      selectedQuarter === quarter
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span>{quarter}</span>
+                    {selectedQuarter === quarter && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Refresh Button */}
@@ -585,14 +641,44 @@ export default function InteriorProjectFinancePage() {
               </div>
 
               {/* Range Dropdown */}
-              <div className="relative">
+              <div className="relative" ref={cashFlowDropdownRef}>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  aria-expanded={isCashFlowDropdownOpen}
+                  onClick={() => setIsCashFlowDropdownOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  <span>{selectedCashFlowRange}</span>
-                  <ChevronDown className="w-3 h-3 text-slate-400" />
+                  <span>{cashFlowRangeLabel}</span>
+                  <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isCashFlowDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
+                {isCashFlowDropdownOpen && (
+                  <div className="absolute right-0 mt-1.5 w-32 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30">
+                    {(
+                      [
+                        { value: '3_months', label: '3 tháng' },
+                        { value: '6_months', label: '6 tháng' },
+                        { value: '1_year', label: '12 tháng' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPeriod(opt.value);
+                          setIsCashFlowDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          selectedPeriod === opt.value
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {selectedPeriod === opt.value && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
