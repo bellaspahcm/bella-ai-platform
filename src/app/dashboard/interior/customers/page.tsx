@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -21,6 +21,7 @@ import {
   PieChart as PieChartIcon,
   Lightbulb,
   MoreHorizontal,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -200,9 +201,56 @@ function isDuplicateCandidatePreview(value: unknown): value is DuplicateCandidat
     && candidate.matchedCriteria.every((criterion) => typeof criterion === 'string');
 }
 
+type FunnelPeriodKey = 'all' | 'this_month' | 'last_month' | 'this_quarter' | 'this_year';
+type GrowthRangeKey = '12m' | '6m' | '3m' | 'this_quarter';
+
+const FUNNEL_PERIOD_OPTIONS: ReadonlyArray<{ key: FunnelPeriodKey; label: string }> = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'this_month', label: 'Tháng này' },
+  { key: 'last_month', label: 'Tháng trước' },
+  { key: 'this_quarter', label: 'Quý này' },
+  { key: 'this_year', label: 'Năm nay' },
+];
+
+const GROWTH_RANGE_OPTIONS: ReadonlyArray<{ key: GrowthRangeKey; label: string }> = [
+  { key: '12m', label: '12 tháng' },
+  { key: '6m', label: '6 tháng' },
+  { key: '3m', label: '3 tháng' },
+  { key: 'this_quarter', label: 'Quý này' },
+];
+
+function isDateInFunnelPeriod(isoDate: string | undefined, period: FunnelPeriodKey, now: Date): boolean {
+  if (period === 'all') return true;
+  if (!isoDate) return false;
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return false;
+
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const pYear = parsed.getFullYear();
+  const pMonth = parsed.getMonth();
+
+  if (period === 'this_month') return pYear === year && pMonth === month;
+  if (period === 'last_month') {
+    const prev = new Date(year, month - 1, 1);
+    return pYear === prev.getFullYear() && pMonth === prev.getMonth();
+  }
+  if (period === 'this_quarter') {
+    const q = Math.floor(month / 3);
+    return pYear === year && Math.floor(pMonth / 3) === q;
+  }
+  return pYear === year;
+}
+
 export default function CustomersPage() {
   const [data, setData] = useState<CustomerOverviewResponse>(INITIAL_CUSTOMER_OVERVIEW);
   const [isLoading, setIsLoading] = useState(true);
+  const [funnelPeriod, setFunnelPeriod] = useState<FunnelPeriodKey>('all');
+  const [isFunnelDropdownOpen, setIsFunnelDropdownOpen] = useState(false);
+  const funnelDropdownRef = useRef<HTMLDivElement>(null);
+  const [growthRange, setGrowthRange] = useState<GrowthRangeKey>('12m');
+  const [isGrowthDropdownOpen, setIsGrowthDropdownOpen] = useState(false);
+  const growthDropdownRef = useRef<HTMLDivElement>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
@@ -392,6 +440,64 @@ export default function CustomersPage() {
   useEffect(() => {
     void refreshCustomers();
   }, [refreshCustomers]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (funnelDropdownRef.current && !funnelDropdownRef.current.contains(target)) {
+        setIsFunnelDropdownOpen(false);
+      }
+      if (growthDropdownRef.current && !growthDropdownRef.current.contains(target)) {
+        setIsGrowthDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const displayedSalesFunnel = useMemo(() => {
+    if (funnelPeriod === 'all') return data.salesFunnel;
+    const now = new Date();
+    const scoped = data.customers.filter((c) => isDateInFunnelPeriod(c.createdAt, funnelPeriod, now));
+    const activePipeline = scoped.filter((c) => c.status !== 'merged');
+    const totalPipeline = activePipeline.length || scoped.length;
+    const step2 = scoped.filter((c) => ['survey', 'quotation', 'negotiating', 'transacting', 'completed'].includes(c.status) || c.totalValue > 0).length;
+    const step3 = scoped.filter((c) => ['quotation', 'negotiating', 'transacting', 'completed'].includes(c.status) || c.totalValue > 0).length;
+    const step4 = scoped.filter((c) => ['negotiating', 'transacting', 'completed'].includes(c.status) || c.totalValue > 0).length;
+    const step5 = scoped.filter((c) => c.status === 'transacting' || c.status === 'completed' || c.totalValue > 0).length;
+    const conversionRate = totalPipeline > 0 ? Math.round((step5 / totalPipeline) * 100) : 0;
+
+    return {
+      steps: [
+        { stepNumber: 1, label: 'Khách hàng tiềm năng', count: totalPipeline, color: '#3b82f6' },
+        { stepNumber: 2, label: 'Khảo sát & tư vấn', count: step2, color: '#10b981' },
+        { stepNumber: 3, label: 'Báo giá đề xuất', count: step3, color: '#f59e0b' },
+        { stepNumber: 4, label: 'Đàm phán', count: step4, color: '#8b5cf6' },
+        { stepNumber: 5, label: 'Ký hợp đồng', count: step5, color: '#6366f1' },
+      ],
+      conversionRatePercent: conversionRate,
+      conversionRateTrend: step5 > 0 ? `Tỷ lệ ký kết thực tế ${conversionRate}%` : 'Chưa có hợp đồng ký',
+      isConversionPositive: conversionRate >= 20,
+      targetAchievementLabel: totalPipeline === 0 ? 'Chưa có dữ liệu' : conversionRate >= 20 ? 'Vượt chỉ tiêu' : 'Đang triển khai',
+      targetAchievementSub: `${step5}/${totalPipeline} KH đã ký hợp đồng`,
+    };
+  }, [data.customers, data.salesFunnel, funnelPeriod]);
+
+  const displayedGrowthPoints = useMemo(() => {
+    const allPoints = data.growthChart.dataPoints;
+    if (growthRange === '12m' || allPoints.length <= 3) return allPoints;
+    const currentMonthIndex = new Date().getMonth(); // 0..11
+    if (growthRange === 'this_quarter') {
+      const qStart = Math.floor(currentMonthIndex / 3) * 3;
+      return allPoints.slice(qStart, qStart + 3);
+    }
+    const count = growthRange === '6m' ? 6 : 3;
+    const endIdx = Math.min(allPoints.length, Math.max(count, currentMonthIndex + 1));
+    return allPoints.slice(Math.max(0, endIdx - count), endIdx);
+  }, [data.growthChart.dataPoints, growthRange]);
+
+  const activeFunnelLabel = FUNNEL_PERIOD_OPTIONS.find((opt) => opt.key === funnelPeriod)?.label ?? 'Tất cả';
+  const activeGrowthLabel = GROWTH_RANGE_OPTIONS.find((opt) => opt.key === growthRange)?.label ?? data.growthChart.timeRangeLabel;
 
   useEffect(() => {
     if (!isAddCustomerOpen) {
@@ -1009,14 +1115,40 @@ export default function CustomersPage() {
               <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">Phễu kinh doanh</h2>
             </div>
-            <button
-              type="button"
-              onClick={() => setCustomerSuccessNotice('📅 Đang lọc số liệu phễu kinh doanh: Tháng này')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-            >
-              Tháng này
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
+            <div className="relative" ref={funnelDropdownRef}>
+              <button
+                type="button"
+                aria-expanded={isFunnelDropdownOpen}
+                aria-label="Chọn kỳ lọc phễu kinh doanh"
+                onClick={() => setIsFunnelDropdownOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <span>{activeFunnelLabel}</span>
+                <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isFunnelDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {isFunnelDropdownOpen && (
+                <div className="absolute right-0 mt-1.5 w-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30">
+                  {FUNNEL_PERIOD_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        setFunnelPeriod(opt.key);
+                        setIsFunnelDropdownOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        funnelPeriod === opt.key
+                          ? 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 font-bold'
+                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {funnelPeriod === opt.key && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           {isLoading ? (
@@ -1038,7 +1170,7 @@ export default function CustomersPage() {
             <div className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
               {/* Funnel Shapes (Col 8) */}
               <div className="sm:col-span-8 flex flex-col items-center gap-1.5 w-full">
-                {data.salesFunnel.steps.map((step) => {
+                {displayedSalesFunnel.steps.map((step) => {
                   // Width progression for funnel trapezoids
                   const widths = ['w-full', 'w-[84%]', 'w-[68%]', 'w-[52%]', 'w-[38%]'];
                   const bgColors = [
@@ -1067,13 +1199,13 @@ export default function CustomersPage() {
               {/* Funnel Metrics &amp; Award (Col 4) */}
               <div className="sm:col-span-4 flex flex-col items-center sm:items-start text-center sm:text-left justify-center pl-0 sm:pl-2">
                 <div className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                  {data.salesFunnel.conversionRatePercent}%
+                  {displayedSalesFunnel.conversionRatePercent}%
                 </div>
                 <div className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5">
                   Tỷ lệ chuyển đổi
                 </div>
                 <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mt-1">
-                  {data.salesFunnel.conversionRateTrend}
+                  {displayedSalesFunnel.conversionRateTrend}
                 </div>
 
                 {/* Award Pill */}
@@ -1081,10 +1213,10 @@ export default function CustomersPage() {
                   <Trophy className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
                   <div className="text-[11px] leading-tight">
                     <span className="font-bold block">
-                      {data.salesFunnel.targetAchievementLabel}
+                      {displayedSalesFunnel.targetAchievementLabel}
                     </span>
                     <span className="text-[10px] text-emerald-600/90 dark:text-emerald-400/90">
-                      {data.salesFunnel.targetAchievementSub}
+                      {displayedSalesFunnel.targetAchievementSub}
                     </span>
                   </div>
                 </div>
@@ -1113,13 +1245,40 @@ export default function CustomersPage() {
                   Doanh thu (Tỷ VNĐ)
                 </span>
               </div>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-              >
-                {data.growthChart.timeRangeLabel}
-                <ChevronDown className="w-3 h-3 text-slate-400" />
-              </button>
+              <div className="relative" ref={growthDropdownRef}>
+                <button
+                  type="button"
+                  aria-expanded={isGrowthDropdownOpen}
+                  aria-label="Chọn khoảng thời gian biểu đồ tăng trưởng"
+                  onClick={() => setIsGrowthDropdownOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                >
+                  <span>{activeGrowthLabel}</span>
+                  <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isGrowthDropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {isGrowthDropdownOpen && (
+                  <div className="absolute right-0 mt-1.5 w-32 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-30">
+                    {GROWTH_RANGE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => {
+                          setGrowthRange(opt.key);
+                          setIsGrowthDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          growthRange === opt.key
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        {growthRange === opt.key && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1139,7 +1298,7 @@ export default function CustomersPage() {
 
                 {/* Dynamic Axis Scaling */}
                 {(() => {
-                  const points = data.growthChart.dataPoints;
+                  const points = displayedGrowthPoints;
                   const maxCust = Math.max(...points.map((p) => p.customerCount), 20);
                   const maxRev = Math.max(...points.map((p) => p.revenueBillion), 1);
                   const custStep = Math.ceil(maxCust / 3);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   FolderKanban,
@@ -126,6 +126,17 @@ export default function InteriorDashboardPage() {
   const [selectedWorkspaceProject, setSelectedWorkspaceProject] = useState<MockProject | null>(null);
   const [selectedPeriod, setSelectedPeriod] = useState<BusinessChainPeriodKey>('this_month');
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState(false);
+  const periodDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (periodDropdownRef.current && !periodDropdownRef.current.contains(event.target as Node)) {
+        setIsPeriodDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
   const [simulatedRole, setSimulatedRole] = useState<InteriorRoleKey | null>(null);
   const [selfRoleKey, setSelfRoleKey] = useState<InteriorRoleKey | null>(null);
   const [selfCaps, setSelfCaps] = useState<InteriorPwaCapabilityFlags | null>(null);
@@ -693,7 +704,7 @@ export default function InteriorDashboardPage() {
             </div>
 
             {/* Interactive Period Filter Dropdown */}
-            <div className="relative interior-period-selector">
+            <div className="relative interior-period-selector" ref={periodDropdownRef}>
               <button
                 type="button"
                 onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
